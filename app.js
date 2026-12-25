@@ -1359,6 +1359,38 @@
   // ---------- footer & start ----------
   $('foot').innerHTML = `<b>Perpetual Success Academy</b><br>${Object.values(C.contacts).map(c => `${esc(c.name)} (${esc(c.role)}): <a href="${wa(c.phone)}" target="_blank" rel="noopener">${esc(showPhone(c.phone))}</a>`).join('<br>')}<br><a href="${esc(C.youtube)}" target="_blank" rel="noopener">YouTube</a> · <a href="#staff">Staff</a>`;
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+
+  // ---------- install the app (home-screen icon) ----------
+  let installEvt = null;
+  const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function installBar() {
+    if (isStandalone() || store.get('installed') || store.get('installHide')) return '';
+    return `<div class="install"><img src="icon-192.png" alt="" width="44" height="44"><span><b>Get the PSA app</b>Opens full screen from your home screen.</span><button class="btn-or sm" type="button" data-install>📲 Install</button><button class="ix" type="button" data-install-x aria-label="Hide this">✕</button></div>`;
+  }
+  function refreshInstall() { document.querySelectorAll('[data-install-slot]').forEach(el => { el.innerHTML = installBar(); }); }
+  function installSteps() {
+    const ios = isIOS();
+    $('modalH').textContent = 'Add PSA to your home screen';
+    $('modalTxt').innerHTML = ios
+      ? '<ol class="steps"><li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button (the square with an arrow pointing up).</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>'
+      : '<ol class="steps"><li>Open this page in <b>Chrome</b>.</li><li>Tap the <b>⋮</b> menu at the top right.</li><li>Tap <b>Install app</b> or <b>Add to Home screen</b>, then <b>Install</b>.</li></ol>';
+    $('modalRow').innerHTML = '<button class="btn-or" type="button" data-close>OK, got it</button>';
+    $('modal').classList.remove('hide');
+  }
+  async function doInstall() {
+    if (!installEvt) { installSteps(); return; }
+    installEvt.prompt();
+    try { const r = await installEvt.userChoice; if (r && r.outcome === 'accepted') store.set('installed', 1); } catch (e) { }
+    installEvt = null; refreshInstall();
+  }
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; refreshInstall(); });
+  window.addEventListener('appinstalled', () => { installEvt = null; store.set('installed', 1); refreshInstall(); toast('✅ PSA is now on your home screen.'); });
+  document.addEventListener('click', e => {
+    if (e.target.closest('[data-install]')) { doInstall(); return; }
+    if (e.target.closest('[data-install-x]')) { store.set('installHide', 1); refreshInstall(); toast('Hidden. You can still install PSA from your browser menu.'); }
+  });
+  refreshInstall();
   drawNav(); route();
   loadPub().then(() => { const p = (location.hash || '#home').slice(1); if (p === 'home' || p === '') drawHome(); drawBanners(p); });
   setInterval(() => drawBanners((location.hash || '#home').slice(1)), 60000);

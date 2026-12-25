@@ -424,3 +424,10 @@ footer a{color:#fff}
 @media (max-width:600px){.banner.demo{font-size:11.5px;padding:6px 14px}.banner.demo .btn-cr{min-height:32px;font-size:12px}}
 .ci input::placeholder{font:500 15px Poppins,sans-serif;letter-spacing:0}
 .card.band-nv{background:var(--nv);color:#fff}
+
+.install{display:flex;align-items:center;gap:12px;margin:14px 0;padding:12px 14px;border:2px solid var(--or);border-radius:14px;background:#fff}
+.install img{border-radius:10px;flex:none}
+.install span{flex:1;font-size:14px;line-height:1.35}
+.install span b{display:block;font-size:16px;color:var(--nv)}
+.install .ix{background:none;border:0;font-size:18px;color:#888;padding:4px 6px;cursor:pointer}
+ol.steps{margin:8px 0 0 18px;padding:0;line-height:1.6}
