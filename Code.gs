@@ -152,6 +152,8 @@ function active_(expiry) { const e = endOfDay_(expiry); return !!e && e.getTime(
 function hash_(s) { return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s))); }
 function shuffle_(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 function clean_(s, n) { return String(s == null ? '' : s).slice(0, n || 500); }
+/** A question picture: a link, or a small built-in diagram (data:image/...;base64,...). */
+function img_(s) { s = String(s == null ? '' : s).trim(); return /^data:image\/(svg\+xml|png|jpeg|webp);base64,[A-Za-z0-9+\/=]+$/.test(s) ? s.slice(0, 45000) : s.slice(0, 400); }
 
 /** A tab as rows of objects. rows[i]._r is the sheet row number. */
 function tab_(name) {
@@ -902,7 +904,7 @@ const STAFF_API = {
       const ans = String(r.Answer || '').trim().toUpperCase();
       if (!subj || !r.Topic || !r.Question || !r.A || !r.B || !r.C || !r.D || 'ABCD'.indexOf(ans) < 0 || ans.length !== 1) { skipped++; return; }
       const qid = String(r.QID || '').trim() || newId_('P');
-      const vals = [qid, subj, clean_(r.Topic, 120), Math.min(3, Math.max(1, Number(r.Level) || 2)), clean_(r.Question, 3000), clean_(r.A, 600), clean_(r.B, 600), clean_(r.C, 600), clean_(r.D, 600), ans, clean_(r.Explanation, 2000), clean_(r.Image, 400)];
+      const vals = [qid, subj, clean_(r.Topic, 120), Math.min(3, Math.max(1, Number(r.Level) || 2)), clean_(r.Question, 3000), clean_(r.A, 600), clean_(r.B, 600), clean_(r.C, 600), clean_(r.D, 600), ans, clean_(r.Explanation, 2000), img_(r.Image)];
       const ex = at[qid];
       if (ex) {
         if (ex._new) { skipped++; return; } // same QID twice in one file
