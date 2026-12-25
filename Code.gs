@@ -522,7 +522,8 @@ const MEMBER_API = {
     const all = tab_('Questions').rows.filter(r => String(r.Status).toUpperCase() !== 'OFF');
     let out = [];
     subs.forEach(sj => {
-      const need = sj === 'English' ? 60 : 40;
+      const half = String(b.size) === 'half';
+      const need = sj === 'English' ? (half ? 30 : 60) : (half ? 20 : 40);
       const pool = all.filter(r => String(r.Subject) === sj);
       const fresh = shuffle_(pool.filter(r => !seen[String(r.QID)]));
       const old = shuffle_(pool.filter(r => seen[String(r.QID)]));

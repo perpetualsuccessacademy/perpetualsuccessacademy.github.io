@@ -285,6 +285,7 @@ textarea{font:16px Poppins,sans-serif;padding:12px 14px;border-radius:12px;borde
 .topic .tn small{font-size:12px;color:var(--or);font-weight:600}
 .topic:disabled{opacity:.55}
 .topic.saved{border-color:var(--yl);background:#fffbea}
+.topic.redo{border-color:var(--or);background:#fff3ec}
 .lv{background:var(--cr);border-radius:12px;padding:12px 14px}
 .lvb{display:grid;gap:8px}
 .lvb button{justify-content:flex-start}

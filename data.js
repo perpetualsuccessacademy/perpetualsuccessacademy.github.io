@@ -2,7 +2,8 @@
 window.SYLLABUS = {
   English: ['Comprehension', 'Summary', 'Cloze test', 'Synonyms', 'Antonyms', 'Idioms & expressions', 'Sentence completion',
     'Nouns & pronouns', 'Verbs & tenses', 'Adjectives & adverbs', 'Prepositions & conjunctions', 'Concord',
-    'Question tags', 'Direct & reported speech', 'Spelling', 'Vowels & consonants', 'Stress & intonation', 'Rhymes'],
+    'Question tags', 'Direct & reported speech', 'Spelling', 'Vowels & consonants', 'Stress & intonation', 'Rhymes',
+    'Wounds to Wings (novel)'],
   Mathematics: ['Number bases', 'Fractions, decimals & percentages', 'Indices & logarithms', 'Surds', 'Sets',
     'Algebra: equations', 'Polynomials', 'Variation', 'Inequalities', 'Progressions (AP & GP)', 'Binary operations',
     'Matrices & determinants', 'Geometry', 'Mensuration', 'Loci', 'Coordinate geometry', 'Trigonometry',

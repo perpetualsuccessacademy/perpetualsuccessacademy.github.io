@@ -381,8 +381,8 @@
     $('dAttend').innerHTML = attendBox(me, S.me.attendance);
     $('dMock').innerHTML = mockCard(S.me.mock, S.me.lastMock, me);
     const lock = !me.appActive;
-    const tiles = [['practice', 'Topic practice', 'Every topic, every level', lock], ['full', 'Full CBT mock', '180 questions · 2 hours', lock], ['mock', 'PSA Mock', 'Every 2 weeks · Sunday'], ['tracker', 'My progress', 'Readiness & weak topics'], ['saved', 'Saved questions', (store.get('saved', []).length) + ' saved', lock], ['books', 'PSA Books', 'Buy & read'], ['videos', 'Videos', 'Lessons on YouTube'], ['news', 'JAMB news', 'Latest updates']];
-    $('dTiles').innerHTML = tiles.map(([k, t, s, l]) => `<a class="tile ${l ? 'lock' : ''}" href="#${k === 'saved' ? 'practice' : k}" data-tile="${k}"><b>${esc(t)}</b><span>${esc(s)}</span>${l ? '<i>🔒 App Access</i>' : ''}</a>`).join('');
+    const tiles = [['practice', 'Topic practice', 'Every topic, every level', lock], ['full', 'Full CBT mock', '180 questions · 2 hours', lock], ['mock', 'PSA Mock', 'Every 2 weeks · Sunday'], ['tracker', 'My progress', 'Readiness & weak topics'], ['saved', 'Saved questions', (store.get('saved', []).length) + ' saved', lock], ['mistakes', 'Redo my mistakes', (store.get('wrongs', []).length) + ' to fix', lock], ['books', 'PSA Books', 'Buy & read'], ['videos', 'Videos', 'Lessons on YouTube'], ['news', 'JAMB news', 'Latest updates']];
+    $('dTiles').innerHTML = tiles.map(([k, t, s, l]) => `<a class="tile ${l ? 'lock' : ''}" href="#${k === 'saved' || k === 'mistakes' ? 'practice' : k}" data-tile="${k}"><b>${esc(t)}</b><span>${esc(s)}</span>${l ? '<i>🔒 App Access</i>' : ''}</a>`).join('');
     $('dDaily').innerHTML = dailyBox();
   }
   $('dAlerts').addEventListener('click', e => { const a = e.target.closest('[data-renew]'); if (a) { S.plan = a.dataset.renew; S.joinItem = null; } });
@@ -390,6 +390,7 @@
     const a = e.target.closest('[data-tile]'); if (!a) return;
     if (a.classList.contains('lock')) { e.preventDefault(); S.plan = meV().type === 'PREMIUM' ? 'APP_PREMIUM' : 'APP'; S.joinItem = null; location.hash = '#join'; return; }
     if (a.dataset.tile === 'saved') { e.preventDefault(); practiceSaved(); }
+    if (a.dataset.tile === 'mistakes') { e.preventDefault(); practiceMistakes(); }
   });
   $('dCard').addEventListener('click', e => { if (e.target.closest('[data-avatar]')) pickAvatar(); });
   function idCard(me) {
@@ -478,6 +479,50 @@
     store.set('daily', st); $('dDaily').innerHTML = dailyBox();
   });
 
+  // ---------- mistakes & weak topics ----------
+  // Every wrong answer is kept (newest first, up to 200) until the student gets that question right.
+  function noteAnswer(q, j) {
+    if (!q || !q.id) return;
+    let w = store.get('wrongs', []);
+    const had = w.findIndex(x => x.id === q.id);
+    if (j === q.a) { if (had >= 0) { w.splice(had, 1); store.set('wrongs', w); } return; }
+    if (had >= 0) w.splice(had, 1);
+    w.unshift({ id: q.id, s: q.s, t: q.t, l: q.l, q: q.q, o: q.o, a: q.a, e: q.e, img: q.img });
+    store.set('wrongs', w.slice(0, 200));
+  }
+  function practiceMistakes() {
+    const w = store.get('wrongs', []);
+    if (!w.length) { toast('No mistakes to redo. Well done! 🔥'); return; }
+    if (!meV() || !meV().appActive) { location.hash = '#practice'; return; }
+    const qs = shuffle(w.slice()).slice(0, 40);
+    startExam({ title: 'Redo my mistakes', mode: 'practice', instant: true, subjects: [...new Set(qs.map(q => q.s))], questions: qs, back: '#practice' });
+    toast('Get a question right and it leaves your mistakes list.', 4000);
+  }
+  function weakTopics(k) {
+    const ts = store.get('tstat', {});
+    return Object.entries(ts).filter(([, v]) => v.n >= 5).map(([key, v]) => ({ k: key, s: key.split('|')[0], t: key.split('|')[1], p: Math.round(v.c / v.n * 100), n: v.n }))
+      .filter(w => w.p < 70).sort((a, b) => a.p - b.p).slice(0, k || 5);
+  }
+  async function practiceWeak() {
+    const me = meV(); if (!me) return;
+    if (!me.appActive) { location.hash = '#practice'; return; }
+    const weak = weakTopics(3);
+    if (!weak.length) { toast('No weak topics yet. Answer at least 5 questions in a topic first.', 4000); return; }
+    toast('Getting questions from your weakest topics…');
+    try {
+      const seen = store.get('seen', {}), wr = new Set(store.get('wrongs', []).map(x => x.id));
+      let qs = [];
+      for (const w of weak) {
+        const d = await api('questions', { subject: w.s, topic: w.t }, 'member');
+        if (!d.ok) continue;
+        const rank = q => (wr.has(q.id) ? 0 : !seen[q.id] ? 1 : 2) + Math.random() * 0.5;
+        qs = qs.concat(d.questions.slice().sort((a, b) => rank(a) - rank(b)).slice(0, 10));
+      }
+      if (!qs.length) { toast('Could not get questions. Check your internet.'); return; }
+      startExam({ title: 'My weak topics', mode: 'practice', instant: true, subjects: [...new Set(qs.map(q => q.s))], questions: qs, back: '#tracker' });
+    } catch (err) { toast(errMsg(err)); }
+  }
+
   // ---------- practice ----------
   let prSub = 'English', prOpen = null;
   function topicCounts() { return (S.pub && S.pub.topics) || {}; }
@@ -489,7 +534,10 @@
     const extra = Object.keys(counts).filter(k => k.startsWith(prSub + '|')).map(k => k.split('|')[1]).filter(t => !window.SYLLABUS[prSub].includes(t));
     const saved = store.get('saved', []);
     const stats = store.get('tstat', {});
-    $('prTopics').innerHTML = (saved.length ? `<button type="button" class="topic saved" data-saved="1">⭐ My saved questions<span>${saved.length} saved</span></button>` : '') +
+    const wrongs = store.get('wrongs', []), weakN = weakTopics(3).length;
+    $('prTopics').innerHTML = (wrongs.length ? `<button type="button" class="topic redo" data-redo="1">❌ Redo my mistakes<span>${wrongs.length} to fix</span></button>` : '') +
+      (weakN ? `<button type="button" class="topic redo" data-weak="1">🎯 Practise my weak topics<span>${weakN} topic${weakN > 1 ? 's' : ''}</span></button>` : '') +
+      (saved.length ? `<button type="button" class="topic saved" data-saved="1">⭐ My saved questions<span>${saved.length} saved</span></button>` : '') +
       window.SYLLABUS[prSub].concat(extra).map(t => {
         const n = counts[prSub + '|' + t] || 0, st = stats[prSub + '|' + t];
         return `<div class="tp"><button type="button" class="topic" data-t="${esc(t)}" ${n ? '' : 'disabled'}><span class="tn">${esc(t)}${st && st.n ? `<small>${Math.round(st.c / st.n * 100)}% of ${st.n} answered</small>` : ''}</span><span>${n ? n + ' questions' : 'Coming soon'}</span></button>${prOpen === t ? '<div class="lv" id="lvBox"><p class="note">Loading…</p></div>' : ''}</div>`;
@@ -500,6 +548,8 @@
   $('prSubs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (b) { prSub = b.dataset.s; prOpen = null; drawPractice(); } });
   $('prTopics').addEventListener('click', e => {
     if (e.target.closest('[data-saved]')) { practiceSaved(); return; }
+    if (e.target.closest('[data-redo]')) { practiceMistakes(); return; }
+    if (e.target.closest('[data-weak]')) { practiceWeak(); return; }
     const lv = e.target.closest('[data-lv]');
     if (lv) { startTopic(lv.dataset.lv); return; }
     const b = e.target.closest('.topic'); if (!b || b.disabled) return;
@@ -551,22 +601,24 @@
   }
   $('fullLock').addEventListener('click', e => { const a = e.target.closest('[data-renew]'); if (a) { S.plan = a.dataset.renew; S.joinItem = null; } });
   subClick($('fullSubs'), $('fullErr'), () => fullPicked, v => fullPicked = v);
-  $('fullGo').onclick = async () => {
+  $('fullGo').onclick = () => startFull(false);
+  $('halfGo').onclick = () => startFull(true);
+  async function startFull(half) {
     const me = meV();
     if (!me.appActive) { S.plan = me.type === 'PREMIUM' ? 'APP_PREMIUM' : 'APP'; location.hash = '#join'; return; }
     if (fullPicked.length !== 4) { $('fullErr').textContent = 'Pick English and 3 other subjects.'; return; }
     $('fullErr').textContent = 'Getting your questions…';
     try {
       const seen = Object.keys(store.get('seen', {}));
-      const d = await api('fullMock', { subjects: fullPicked.join(','), seen }, 'member');
+      const d = await api('fullMock', { subjects: fullPicked.join(','), seen, size: half ? 'half' : 'full' }, 'member');
       if (!d.ok) { $('fullErr').textContent = d.msg; return; }
       if (!d.questions.length) { $('fullErr').textContent = 'The question bank for these subjects is still being filled. Check back soon.'; return; }
       $('fullErr').textContent = '';
-      const n = d.questions.length;
-      startExam({ title: 'Full CBT mock', mode: 'full', subjects: fullPicked.slice(), questions: d.questions, minutes: Math.max(10, Math.round(120 * n / 180)), scale400: true, back: '#full' });
-      if (n < 180) toast(`The bank has ${n} questions for these subjects so far, so your time is ${Math.max(10, Math.round(120 * n / 180))} minutes.`, 5000);
+      const n = d.questions.length, want = half ? 90 : 180;
+      startExam({ title: half ? 'Half CBT mock' : 'Full CBT mock', mode: 'full', subjects: fullPicked.slice(), questions: d.questions, minutes: Math.max(10, Math.round(120 * n / 180)), scale400: true, back: '#full' });
+      if (n < want) toast(`The bank has ${n} questions for these subjects so far, so your time is ${Math.max(10, Math.round(120 * n / 180))} minutes.`, 5000);
     } catch (err) { $('fullErr').textContent = errMsg(err); }
-  };
+  }
 
   // ---------- free sample ----------
   let freePicked = ['English'];
@@ -635,6 +687,7 @@
       const q = EX.bySub[EX.cur.s][EX.cur.i];
       const seen = store.get('seen', {}); seen[q.id] = 1; store.set('seen', seen);
       const ts = store.get('tstat', {}), tk = q.s + '|' + q.t; ts[tk] = ts[tk] || { c: 0, n: 0 }; ts[tk].n++; if (j === q.a) ts[tk].c++; store.set('tstat', ts);
+      noteAnswer(q, j);
     }
     if (EX.mode === 'mock') { clearTimeout(pick._t); pick._t = setTimeout(saveMock, 4000); }
     drawExam();
@@ -695,6 +748,7 @@
       EX.subjects.forEach(s => EX.bySub[s].forEach((q, i) => {
         if (EX.mode === 'full') seen[q.id] = 1;
         const a = EX.ans[key(s, i)]; if (a === undefined || !q.t) return;
+        if (EX.mode === 'full') noteAnswer(q, a);
         const tk = q.s + '|' + q.t; ts[tk] = ts[tk] || { c: 0, n: 0 }; ts[tk].n++; if (a === q.a) ts[tk].c++;
       }));
       store.set('seen', seen); store.set('tstat', ts);
@@ -906,8 +960,9 @@
   // ---------- progress ----------
   function drawTracker() {
     const done = store.get('topics', {}), hist = store.get('history', []), ts = store.get('tstat', {});
-    const weak = Object.entries(ts).filter(([, v]) => v.n >= 5).map(([k, v]) => ({ k, s: k.split('|')[0], t: k.split('|')[1], p: Math.round(v.c / v.n * 100), n: v.n })).sort((a, b) => a.p - b.p).slice(0, 3);
-    $('weak').innerHTML = weak.length ? `<div class="card weak"><h3 class="h3">Your 3 weakest topics</h3><p class="note">From your practice and tests. Work on these next.</p>${weak.map(w => `<div class="wk"><span><b>${esc(w.t)}</b><small>${esc(w.s)} · ${w.p}% of ${w.n}</small></span><button class="btn-or sm" type="button" data-wk="${esc(w.k)}">Practise</button></div>`).join('')}</div>` : `<div class="card weak"><h3 class="h3">Weak-topic finder</h3><p class="note">Answer at least 5 questions in a topic and your weakest topics show here.</p></div>`;
+    const weak = weakTopics(5), nw = store.get('wrongs', []).length;
+    $('weak').innerHTML = (weak.length ? `<div class="card weak"><h3 class="h3">My weak topics</h3><p class="note">Topics where you score under 70% (at least 5 questions answered). Work on these next.</p>${weak.map(w => `<div class="wk"><span><b>${esc(w.t)}</b><small>${esc(w.s)} · ${w.p}% of ${w.n}</small></span><button class="btn-line sm" type="button" data-wk="${esc(w.k)}">Open</button></div>`).join('')}<button class="btn-or" type="button" id="weakGo" style="width:100%;margin-top:10px">🎯 Practise my weak topics (mixed)</button></div>` : `<div class="card weak"><h3 class="h3">My weak topics</h3><p class="note">Answer at least 5 questions in a topic. Any topic where you score under 70% will show here.</p></div>`) +
+      (nw ? `<div class="card weak"><h3 class="h3">My mistakes</h3><p class="note">${nw} question${nw > 1 ? 's' : ''} you got wrong. Get one right and it leaves the list.</p><button class="btn-nv" type="button" id="redoGo" style="width:100%">❌ Redo my mistakes</button></div>` : '');
     $('trk').innerHTML = SUBJECTS.map(s => {
       const topics = window.SYLLABUS[s], got = topics.filter(t => done[s + '|' + t]).length;
       const cov = Math.round(got / topics.length * 100);
@@ -919,7 +974,7 @@
         ${topics.map(t => `<label class="chk"><input type="checkbox" data-k="${esc(s + '|' + t)}" ${done[s + '|' + t] ? 'checked' : ''}>${esc(t)}</label>`).join('')}</details>`;
     }).join('');
   }
-  $('weak').addEventListener('click', e => { const b = e.target.closest('[data-wk]'); if (!b) return; const [s, t] = b.dataset.wk.split('|'); prSub = s; prOpen = t; location.hash = '#practice'; });
+  $('weak').addEventListener('click', e => { if (e.target.closest('#weakGo')) { practiceWeak(); return; } if (e.target.closest('#redoGo')) { practiceMistakes(); return; } const b = e.target.closest('[data-wk]'); if (!b) return; const [s, t] = b.dataset.wk.split('|'); prSub = s; prOpen = t; location.hash = '#practice'; });
   $('trk').addEventListener('change', e => {
     if (e.target.type !== 'checkbox') return;
     const done = store.get('topics', {}); done[e.target.dataset.k] = e.target.checked; store.set('topics', done);
