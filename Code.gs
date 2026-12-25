@@ -32,7 +32,7 @@ const TABS = {
 };
 
 const DEFAULT_SETTINGS = [
-  ['reg_year', '27'],
+  ['reg_year', '2027'],
   ['utme_start', '2027-03-15'],
   ['utme_end', '2027-03-25'],
   ['jamb_mock', '2027-02-20'],
@@ -221,10 +221,11 @@ function findMember_(t, idOrPhone) {
     (pk.length === 10 ? t.rows.find(r => phoneKey_(r.Phone) === pk) : null) || null;
 }
 function nextRegNo_(t) {
-  const year = settings_().reg_year || '27';
+  let year = String(settings_().reg_year || '2027');
+  if (year.length === 2) year = '20' + year;
   let max = 0;
-  t.rows.forEach(r => { const m = String(r.ID).match(/^PSA\/\d+\/(\d+)$/); if (m) max = Math.max(max, Number(m[1])); });
-  return 'PSA/' + year + '/' + String(max + 1).padStart(4, '0');
+  t.rows.forEach(r => { const m = String(r.ID).match(/^PSA\/(?:UTME\/)?\d+\/(\d+)$/); if (m) max = Math.max(max, Number(m[1])); });
+  return 'PSA/UTME/' + year + '/' + String(max + 1).padStart(4, '0');
 }
 function memberView_(m) {
   const isPrem = String(m.Type).toUpperCase() === 'PREMIUM';

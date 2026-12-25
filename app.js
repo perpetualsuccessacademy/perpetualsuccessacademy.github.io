@@ -125,7 +125,7 @@
   function ytId(url) { const m = String(url).match(/(?:youtu\.be\/|v=|shorts\/|embed\/|live\/)([\w-]{6,})/); return m ? m[1] : ''; }
   function drawBanners(p) {
     const z = $('bannerZone'), out = [];
-    if (C.apiUrl === 'demo' && p !== 'exam') out.push(`<div class="banner demo"><span><b>DEMO</b> · Pretend data. Premium: <b>PSA/27/0001</b> PIN <b>1234</b> · App: <b>0809 111 2222</b> PIN <b>5678</b> · Staff: <b>CEO</b> 999999, <b>AYODELE</b> 333333</span><button class="btn-cr sm" type="button" id="demoReset">Reset demo</button></div>`);
+    if (C.apiUrl === 'demo' && p !== 'exam') out.push(`<div class="banner demo"><span><b>DEMO</b> · Pretend data. Premium: <b>PSA/UTME/2027/0001</b> PIN <b>1234</b> · App: <b>0809 111 2222</b> PIN <b>5678</b> · Staff: <b>CEO</b> 999999, <b>AYODELE</b> 333333</span><button class="btn-cr sm" type="button" id="demoReset">Reset demo</button></div>`);
     if (p !== 'exam') {
       const v = S.pub && S.pub.videos && S.pub.videos[0];
       const seen = store.get('vidSeen', '');
@@ -1144,6 +1144,8 @@
         <label class="chk"><input type="checkbox" id="stuFound"> ⭐ Founding Student badge</label>
         <div class="err" id="stuErr"></div><button class="btn-or" type="submit" style="width:100%">Add student</button><div id="stuOut"></div>
       </form>
+      <div class="card"><h3 class="h3">Add many at once</h3><p class="note">One student per line, in this order, separated by | :<br><b>Name | Phone | Subjects | Class expires | App expires | Founding</b><br>Example: Ada Okafor | 08031234567 | English, Physics, Chemistry, Biology | 2027-01-14 | | yes</p>
+        <textarea id="bulkIn" rows="6" placeholder="Paste the list here"></textarea><button class="btn-or" type="button" id="bulkGo" style="width:100%;margin-top:10px">Add all</button><div id="bulkOut" style="margin-top:10px"></div></div>
       <div class="card"><h3 class="h3">All students (${d.members.length})</h3><input id="stuFind" placeholder="Search name, reg number or phone"><div id="stuList" style="margin-top:10px"></div></div></div>`;
     let ty = 'PREMIUM';
     const paintList = () => {
@@ -1153,6 +1155,22 @@
     paintList(); $('stuFind').oninput = paintList;
     drawSubs($('stuSubs'), stuSubs); subClick($('stuSubs'), $('stuErr'), () => stuSubs, v => stuSubs = v);
     $('stuType').onclick = e => { const b = e.target.closest('[data-ty]'); if (!b) return; ty = b.dataset.ty; $('stuType').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); $('stuSubBox').classList.toggle('hide', ty === 'APP'); $('stuCeBox').classList.toggle('hide', ty === 'APP'); if (ty === 'APP' && !$('stuAe').value) $('stuAe').value = inMonth; };
+    $('bulkGo').onclick = async () => {
+      const lines = $('bulkIn').value.split('\n').map(l => l.trim()).filter(Boolean);
+      if (!lines.length) { toast('Paste the list first.'); return; }
+      const out = $('bulkOut'); out.innerHTML = ''; $('bulkGo').disabled = true;
+      for (const line of lines) {
+        const f = line.split('|').map(x => x.trim());
+        const appExp = f[4] || '', founding = /^(y|yes|true|1|founding)$/i.test(f[5] || '');
+        const subs = (f[2] || '').split(',').map(x => x.trim()).map(x => ({ eng: 'English', maths: 'Mathematics', math: 'Mathematics', mth: 'Mathematics', phy: 'Physics', chem: 'Chemistry', che: 'Chemistry', bio: 'Biology' }[x.toLowerCase()] || x));
+        try {
+          const r = await api('adminAddMember', { member: { type: 'PREMIUM', name: f[0], phone: f[1], subjects: subs.join(','), classExpiry: f[3] || '', appExpiry: appExp, founding } }, 'staff');
+          out.insertAdjacentHTML('beforeend', r.ok ? `<div class="sess"><div><b>✅ ${esc(r.name)}</b><small>${esc(r.id)} · PIN ${esc(r.pin)}</small></div></div>` : `<div class="sess"><div><b class="err">✗ ${esc(f[0] || line)}</b><small>${esc(r.msg)}</small></div></div>`);
+        } catch (err) { out.insertAdjacentHTML('beforeend', `<p class="err">${esc(f[0])}: ${esc(errMsg(err))}</p>`); }
+      }
+      $('bulkGo').disabled = false; $('bulkIn').value = '';
+      const m = await api('adminMembers', {}, 'staff'); if (m.ok) { d.members = m.members; paintList(); }
+    };
     $('stuForm').onsubmit = async ev => {
       ev.preventDefault();
       $('stuErr').textContent = 'Adding…';
