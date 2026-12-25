@@ -1,0 +1,6 @@
+QID,Subject,Topic,Level,Question,A,B,C,D,Answer,Explanation,Image
+SAMPLE-001,English,Synonyms,2,Choose the option nearest in meaning to the word in capitals: The manager was ADAMANT about the deadline.,flexible,unyielding,confused,indifferent,B,Adamant means refusing to change your mind: unyielding.,
+SAMPLE-002,English,Antonyms,2,Choose the option opposite in meaning to the word in capitals: His speech was VERBOSE.,wordy,lengthy,concise,boring,C,Verbose means using too many words; the opposite is concise.,
+SAMPLE-003,English,Sentence completion,2,He could not ___ the temptation to check his phone.,resist,insist,persist,assist,A,You resist a temptation.,
+SAMPLE-004,English,Spelling,2,Choose the correctly spelt word.,accomodation,accommodation,acommodation,accomodasion,B,Accommodation has double c and double m.,
+SAMPLE-005,Mathematics,Indices & logarithms,2,Simplify 2³ × 2⁴.,64,128,256,32,B,2³ × 2⁴ = 2⁷ = 128.,

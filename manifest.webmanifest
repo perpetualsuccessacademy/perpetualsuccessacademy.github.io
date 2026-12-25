@@ -1,0 +1,13 @@
+{
+  "name": "Perpetual Success Academy",
+  "short_name": "PSA",
+  "description": "UTME 2027 practice, Premium Class and PSA mocks.",
+  "start_url": "./#dash",
+  "display": "standalone",
+  "background_color": "#fff4e6",
+  "theme_color": "#f7580e",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

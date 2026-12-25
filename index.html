@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perpetual Success Academy · UTME 2027</title>
+<meta name="claude:search" content="App for a Nigerian UTME tutorial academy in orange and navy: student login with registration number and digital ID card, class attendance check-in codes, topic-by-topic practice questions, full JAMB CBT mocks, a biweekly mock with leaderboard and result slip, books, videos, news, and tutor and admin panels. Also called an exam prep portal or CBT app.">
+<meta name="description" content="Perpetual Success Academy (PSA): UTME 2027 CBT practice, Premium Class, biweekly mocks and our Wall of Champions.">
+<meta name="theme-color" content="#f7580e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Kalam:wght@700&family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a href="#home" aria-label="Perpetual Success Academy home"><img src="logo-white.png" alt="Perpetual Success Academy"></a>
+    <span id="timer" class="timer hide">00:00</span>
+    <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main"></nav>
+  </div>
+</header>
+
+<div id="bannerZone"></div>
+
+<main id="app">
+
+<!-- HOME -->
+<section class="page" id="p-home" style="padding:0">
+  <div class="band-or dots hero">
+    <div class="wrap">
+      <div>
+        <p class="kalam" style="font-size:24px;margin:0 0 6px;transform:rotate(-2deg)">For UTME 2027 candidates</p>
+        <h1>Practise like it's<br><span class="nvb">exam day.</span></h1>
+        <p class="lead">Topic-by-topic practice, full JAMB-style CBT mocks, the PSA biweekly mock and the Premium Class that produced 13 scores of 300+ in 2025.</p>
+        <div class="acts" id="heroActs"></div>
+      </div>
+      <div>
+        <div class="count" id="countdown"></div>
+        <div class="msgcard" id="homeMsg"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap" style="padding:44px 16px 10px">
+    <h2 class="h2">Pick your plan</h2>
+    <p class="note">All plans are monthly. Pay by transfer, POS or your bank app.</p>
+    <div class="plans" id="plans"></div>
+    <div class="card freebox">
+      <div><h3 style="font-size:26px;color:var(--nv)">Not sure yet?</h3><p style="margin:4px 0 0">Try a free sample CBT test. 10 questions per subject, 20 minutes.</p></div>
+      <a class="btn btn-nv" href="#free">Take the free test</a>
+    </div>
+  </div>
+
+  <div class="wrap" style="padding:34px 16px 50px">
+    <div class="grid2">
+      <div>
+        <h2 class="h2" style="font-size:38px">Latest PSA mock</h2>
+        <p class="note" id="lbTitle">Top scores from our last biweekly mock.</p>
+        <div class="lb" id="lbHome"></div>
+      </div>
+      <div>
+        <h2 class="h2" style="font-size:38px">2025 champions</h2>
+        <p class="note">Real JAMB results from PSA students.</p>
+        <div class="lb" id="champHome"></div>
+        <a class="btn btn-or" href="#champions" style="margin-top:14px">See the Wall of Champions</a>
+      </div>
+    </div>
+    <div id="homeNews" style="margin-top:34px"></div>
+  </div>
+</section>
+
+<!-- LOGIN -->
+<section class="page hide" id="p-login">
+  <div class="wrap grid2" style="align-items:start">
+    <div>
+      <h1 class="h1">Log in</h1>
+      <p><b>Premium Class students:</b> use your reg number, e.g. PSA/27/0001.<br><b>App Access students:</b> use your phone number.</p>
+      <p>Your PIN is the 4 digits PSA gave you after payment.</p>
+      <p class="note">Forgot your PIN? <a id="forgotPin" href="#" target="_blank" rel="noopener">Message Miss Dumsie on WhatsApp</a>.</p>
+      <p class="note">Tutor or admin? <a href="#staff">Staff login</a>.</p>
+    </div>
+    <form class="card" id="loginForm">
+      <h2 style="font-size:30px;color:var(--nv)">Welcome back</h2>
+      <label class="f" for="lgId">Reg number or phone</label>
+      <input id="lgId" type="text" autocomplete="username" placeholder="PSA/27/0001 or 0803…" autocapitalize="characters">
+      <label class="f" for="lgPin">PIN</label>
+      <input id="lgPin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" placeholder="4 digits">
+      <div class="err" id="lgErr"></div>
+      <button class="btn-or" type="submit" style="width:100%;margin-top:6px;font-size:18px">Log in</button>
+      <p class="note" style="text-align:center;margin:14px 0 0">New here? <a href="#join">Join PSA</a></p>
+    </form>
+  </div>
+</section>
+
+<!-- JOIN / PAY -->
+<section class="page hide" id="p-join">
+  <div class="wrap">
+    <h1 class="h1">Join PSA</h1>
+    <div id="joinStep1">
+      <p>Choose what you're paying for.</p>
+      <div class="plans pick" id="joinPlans"></div>
+      <form class="card" id="payForm" style="margin-top:18px">
+        <div class="grid2" style="gap:0 20px">
+          <div>
+            <label class="f" for="payName">Full name</label>
+            <input id="payName" type="text" autocomplete="name" placeholder="e.g. Ada Okafor">
+          </div>
+          <div>
+            <label class="f" for="payPhone">Phone number (WhatsApp)</label>
+            <input id="payPhone" type="tel" autocomplete="tel" placeholder="0803 123 4567">
+          </div>
+        </div>
+        <div id="payMonthsBox">
+          <label class="f">How many months?</label>
+          <div class="seg" id="payMonths"></div>
+        </div>
+        <div id="paySubsBox" class="hide">
+          <label class="f">Your 4 UTME subjects</label>
+          <div class="subs" id="paySubs"></div>
+        </div>
+        <div class="total" id="payTotal"></div>
+        <div class="err" id="payErr"></div>
+        <button class="btn-or" type="submit" style="width:100%;font-size:18px">Continue to payment</button>
+      </form>
+    </div>
+    <div id="joinStep2" class="hide">
+      <div class="grid2" style="align-items:start">
+        <div class="card band-nv" style="border:0">
+          <p class="kalam" style="font-size:22px;margin:0;color:var(--yl)">Step 1 · Pay</p>
+          <div class="bigamt" id="payAmt"></div>
+          <p style="margin:0 0 10px;color:#c9d3ee" id="payWhat"></p>
+          <div class="bank" id="payBank"></div>
+          <p class="note" style="color:#c9d3ee">Transfer, POS or card through your bank app. All work.</p>
+        </div>
+        <div class="card">
+          <p class="kalam" style="font-size:22px;margin:0;color:var(--or)">Step 2 · Send your receipt</p>
+          <p>After paying, send the receipt to Miss Dumsie on WhatsApp. Your message is ready, just attach the receipt.</p>
+          <a class="btn btn-or" id="payWa" href="#" target="_blank" rel="noopener" style="width:100%">Send receipt to Miss Dumsie</a>
+          <p class="kalam" style="font-size:22px;margin:22px 0 0;color:var(--or)">Step 3 · Get your login</p>
+          <p>Once Miss Dumsie confirms, your login appears here.</p>
+          <button class="btn-nv" id="payCheck" type="button" style="width:100%">Check my payment</button>
+          <div id="payStatus" style="margin-top:12px"></div>
+        </div>
+      </div>
+      <button class="btn-line" id="payBack" type="button" style="margin-top:16px">Back</button>
+    </div>
+  </div>
+</section>
+
+<!-- DASHBOARD -->
+<section class="page hide" id="p-dash">
+  <div class="wrap">
+    <div class="dash-head">
+      <div>
+        <p class="kalam" id="dGreet" style="font-size:22px;margin:0;color:var(--or)"></p>
+        <h1 class="h1" id="dName" style="font-size:clamp(40px,6vw,64px)"></h1>
+      </div>
+      <button class="btn-line" id="dRefresh" type="button">Refresh</button>
+    </div>
+    <div id="dAlerts"></div>
+    <div class="dgrid">
+      <div class="dcol">
+        <div id="dCard"></div>
+        <div id="dMsg" class="msgcard light"></div>
+        <div id="dAttend"></div>
+      </div>
+      <div class="dcol">
+        <div id="dMock"></div>
+        <div class="tiles" id="dTiles"></div>
+        <div id="dDaily"></div>
+      </div>
+    </div>
+    <button class="btn-line" id="dOut" type="button" style="margin-top:24px">Log out</button>
+  </div>
+</section>
+
+<!-- PRACTICE -->
+<section class="page hide" id="p-practice">
+  <div class="wrap">
+    <h1 class="h1">Topic practice</h1>
+    <p>PSA Practice Questions, written by PSA. Every level is open: start simple, finish with the hard ones.</p>
+    <div id="prLock"></div>
+    <div class="tabs" id="prSubs"></div>
+    <div class="topics" id="prTopics"></div>
+  </div>
+</section>
+
+<!-- FULL CBT -->
+<section class="page hide" id="p-full">
+  <div class="wrap grid2" style="align-items:start">
+    <div>
+      <h1 class="h1">Full CBT mock</h1>
+      <p>Exactly like JAMB: 180 questions, 2 hours. English 60, plus 40 each in your 3 subjects. Questions are mixed and shuffled.</p>
+      <ul><li>Every attempt brings questions you haven't seen yet, as long as the bank has them.</li><li>Scored out of 400, with corrections at the end.</li><li>Keys: <b>A B C D</b> answer, <b>N</b> next, <b>P</b> previous, <b>S</b> submit.</li></ul>
+      <div id="fullLock"></div>
+    </div>
+    <div class="card">
+      <h2 style="font-size:30px;color:var(--nv)">Pick your subjects</h2>
+      <div class="subs" id="fullSubs" style="margin-top:12px"></div>
+      <div class="err" id="fullErr"></div>
+      <button class="btn-or" id="fullGo" type="button" style="width:100%;font-size:18px">Start 2-hour mock</button>
+    </div>
+  </div>
+</section>
+
+<!-- FREE SAMPLE -->
+<section class="page hide" id="p-free">
+  <div class="wrap grid2" style="align-items:start">
+    <div>
+      <h1 class="h1">Free sample test</h1>
+      <p>A taste of the PSA app. 10 questions per subject, 20 minutes, then your score out of 400 with corrections.</p>
+      <ul><li>English is compulsory. Pick 3 more subjects.</li><li>It submits itself when time runs out.</li></ul>
+      <p class="note">Want every topic and full 180-question mocks? <a href="#join">Get App Access</a>.</p>
+    </div>
+    <form class="card" id="freeForm">
+      <h2 style="font-size:30px;color:var(--nv)">Start your test</h2>
+      <label class="f" for="freeName">Your name</label>
+      <input id="freeName" type="text" autocomplete="name" placeholder="e.g. Ada Okafor">
+      <label class="f">Subjects</label>
+      <div class="subs" id="freeSubs"></div>
+      <div class="err" id="freeErr"></div>
+      <button class="btn-or" type="submit" style="width:100%;margin-top:10px;font-size:18px">Start test</button>
+    </form>
+  </div>
+</section>
+
+<!-- EXAM -->
+<section class="page hide" id="p-exam">
+  <div class="wrap exam">
+    <div>
+      <div class="tabs" id="exTabs"></div>
+      <div class="card">
+        <div class="qno" id="exNo"></div>
+        <div class="qtext" id="exQ"></div>
+        <div class="opts" id="exOpts"></div>
+        <div id="exFeed"></div>
+        <div class="qnav"><button class="btn-line" id="exPrev" type="button">Previous</button><button class="btn-nv" id="exNext" type="button">Next</button></div>
+      </div>
+    </div>
+    <aside style="display:grid;gap:14px;align-content:start">
+      <div class="card map"><h3 style="font-size:20px;color:var(--nv);margin-bottom:10px">Question map</h3><div class="grid" id="exMap"></div><p class="note" id="exMapNote">Green: answered.</p></div>
+      <button class="btn-nv" id="calcBtn" type="button">Calculator</button>
+      <div class="calc hide" id="calc"><output id="calcOut">0</output><div class="keys" id="calcKeys"></div></div>
+      <button class="btn-or" id="exSubmit" type="button" style="background:var(--bad)">Submit</button>
+    </aside>
+  </div>
+</section>
+
+<!-- RESULT -->
+<section class="page hide" id="p-result">
+  <div class="wrap">
+    <div class="resbig">
+      <div class="score"><div class="v" id="resTot"></div><p id="resMsg" style="font-weight:600"></p></div>
+      <div class="card" style="display:grid;gap:14px;align-content:center" id="resBars"></div>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin:20px 0" id="resActs"></div>
+    <h2 style="font-size:32px;color:var(--nv);margin-bottom:12px">Corrections</h2>
+    <div id="resReview"></div>
+  </div>
+</section>
+
+<!-- BIWEEKLY MOCK -->
+<section class="page hide" id="p-mock">
+  <div class="wrap" id="mockBox"></div>
+</section>
+
+<!-- PROGRESS -->
+<section class="page hide" id="p-tracker">
+  <div class="wrap">
+    <h1 class="h1">My progress</h1>
+    <div id="weak"></div>
+    <p>Tick each topic when you have studied it. Readiness mixes how much of the syllabus you've covered with your recent scores. Saved on this phone.</p>
+    <div class="trk" id="trk"></div>
+  </div>
+</section>
+
+<!-- BOOKS -->
+<section class="page hide" id="p-books">
+  <div class="wrap">
+    <h1 class="h1">PSA Books</h1>
+    <p>Written by PSA. Buy once, open any time on the app.</p>
+    <div class="books" id="booksList"></div>
+  </div>
+</section>
+
+<!-- VIDEOS -->
+<section class="page hide" id="p-videos">
+  <div class="wrap">
+    <h1 class="h1">Videos</h1>
+    <div id="vidPrem"></div>
+    <h2 class="h2" style="font-size:34px;margin-top:10px">PSA on YouTube</h2>
+    <div class="vids" id="vidList"></div>
+  </div>
+</section>
+
+<!-- NEWS -->
+<section class="page hide" id="p-news">
+  <div class="wrap">
+    <h1 class="h1">JAMB news</h1>
+    <p class="note">Updates from PSA about JAMB and UTME 2027.</p>
+    <div id="newsList"></div>
+  </div>
+</section>
+
+<!-- CHAMPIONS -->
+<section class="page hide band-or dots" id="p-champions">
+  <div class="wrap">
+    <p class="kalam" style="font-size:24px;margin:0;color:#fff;transform:rotate(-2deg)">Real results. Real PSA students.</p>
+    <h1 style="font-size:clamp(54px,8vw,110px);color:#fff;text-transform:uppercase">Wall of <span class="block nv" style="transform:rotate(-1.5deg)">champions</span></h1>
+    <p style="font-weight:500;color:var(--nv);max-width:60ch">Our top 20 in the 2025 UTME. Tap a slip to see the real JAMB SMS. Registration numbers are hidden.</p>
+    <div class="champ podium" id="podium"></div>
+    <div class="champ" id="champGrid" style="margin-top:34px"></div>
+    <div class="card" style="margin-top:40px;background:var(--nv);color:#fff;border:0;display:flex;gap:18px;justify-content:space-between;align-items:center;flex-wrap:wrap">
+      <h2 style="font-size:clamp(34px,4vw,54px)">Your slip could be <span style="color:var(--or)">next.</span></h2>
+      <a class="btn btn-or" href="#join">Join PSA</a>
+    </div>
+  </div>
+</section>
+
+<!-- STAFF LOGIN -->
+<section class="page hide" id="p-staff">
+  <div class="wrap grid2" style="align-items:start">
+    <div>
+      <h1 class="h1">Staff login</h1>
+      <p>For PSA tutors and admins. Your Staff ID is your name, e.g. <b>FELIX</b> or <b>AISHAT</b>. Your PIN is in the Staff tab of the PSA sheet.</p>
+    </div>
+    <form class="card" id="staffForm">
+      <label class="f" for="stId">Staff ID</label>
+      <input id="stId" type="text" autocomplete="username" autocapitalize="characters" placeholder="e.g. AYODELE">
+      <label class="f" for="stPin">PIN</label>
+      <input id="stPin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8">
+      <div class="err" id="stErr"></div>
+      <button class="btn-nv" type="submit" style="width:100%;font-size:18px">Log in</button>
+    </form>
+  </div>
+</section>
+
+<!-- TUTOR / ADMIN PANEL -->
+<section class="page hide" id="p-panel">
+  <div class="wrap">
+    <div class="dash-head">
+      <div><p class="kalam" style="font-size:22px;margin:0;color:var(--or)" id="pnRole"></p><h1 class="h1" id="pnName" style="font-size:clamp(38px,6vw,60px)"></h1></div>
+      <button class="btn-line" id="pnOut" type="button">Log out</button>
+    </div>
+    <div class="tabs" id="pnTabs"></div>
+    <div id="pnBody"></div>
+  </div>
+</section>
+</main>
+
+<div class="modal hide" id="modal"><div class="box"><h3 id="modalH">Submit your exam?</h3><p id="modalTxt"></p><div class="row" id="modalRow"><button class="btn-line" id="modalNo" type="button">Go back</button><button class="btn-or" id="modalYes" type="button" style="background:var(--bad)">Yes, submit</button></div></div></div>
+<div class="lightbox hide" id="lightbox"><button class="btn-cr" id="lbClose" type="button">Close</button><img id="lbImg" alt=""></div>
+<div class="toast hide" id="toast" role="status"></div>
+
+<footer>
+  <div class="wrap">
+    <img src="logo-white.png" alt="Perpetual Success Academy">
+    <div id="foot"></div>
+  </div>
+</footer>
+
+<script src="config.js"></script>
+<script src="data.js"></script>
+<script src="messages.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

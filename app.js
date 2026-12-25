@@ -1,0 +1,1291 @@
+(function () {
+  'use strict';
+  const C = window.PSA, $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const OPT = ['A', 'B', 'C', 'D'];
+  const SUBJECTS = Object.keys(window.SYLLABUS);
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('psa_' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+    set(k, v) { try { if (v === null || v === undefined) localStorage.removeItem('psa_' + k); else localStorage.setItem('psa_' + k, JSON.stringify(v)); } catch (e) { } }
+  };
+  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const naira = n => '₦' + Number(n || 0).toLocaleString('en-NG');
+  const intl = p => { const d = String(p).replace(/\D/g, ''); return d.startsWith('234') ? d : '234' + d.replace(/^0/, ''); };
+  const wa = (phone, msg) => 'https://wa.me/' + intl(phone) + (msg ? '?text=' + encodeURIComponent(msg) : '');
+  const showPhone = p => { const d = String(p).replace(/\D/g, '').slice(-10); return d.length === 10 ? '0' + d.slice(0, 3) + ' ' + d.slice(3, 6) + ' ' + d.slice(6) : String(p); };
+  const FREE = window.FREE_QUESTIONS.map((q, i) => ({ id: 'F' + i, s: q[0], t: q[1], q: q[2], o: q[3], a: q[4], e: q[5] }));
+  const LAGOS = 'Africa/Lagos';
+  const fmtT = ms => new Date(ms).toLocaleString('en-NG', { timeZone: LAGOS, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
+  const fmtHM = ms => new Date(ms).toLocaleTimeString('en-NG', { timeZone: LAGOS, hour: 'numeric', minute: '2-digit', hour12: true });
+  const fmtD = v => new Date(typeof v === 'number' ? v : v + 'T12:00:00+01:00').toLocaleDateString('en-NG', { timeZone: LAGOS, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const lagosYmd = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: LAGOS, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms || Date.now()));
+  const lagosHour = () => Number(new Intl.DateTimeFormat('en-GB', { timeZone: LAGOS, hour: '2-digit', hour12: false }).format(new Date()));
+  const lagosMin = () => Number(new Intl.DateTimeFormat('en-GB', { timeZone: LAGOS, minute: '2-digit' }).format(new Date()));
+  const daysTo = ymd => Math.ceil((new Date(ymd + 'T08:00:00+01:00') - Date.now()) / 86400000);
+  const left = ms => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}h ${m}m` : m ? `${m} min` : `${s % 60}s`; };
+
+  // ---------- state ----------
+  const S = { pub: store.get('pub', null), tok: store.get('tok', null), me: store.get('me', null), stok: store.get('stok', null), staff: store.get('staff', null), home: null, joinItem: null };
+  function settings() { return Object.assign({}, C.defaults, (S.pub && S.pub.settings) || {}); }
+
+  function toast(msg, ms) { const t = $('toast'); t.textContent = msg; t.classList.remove('hide'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add('hide'), ms || 3200); }
+
+  // ---------- API ----------
+  async function api(action, data, who) {
+    if (!C.apiUrl) throw new Error('offline');
+    const body = Object.assign({ action }, data || {});
+    if (who === 'member') body.token = S.tok;
+    if (who === 'staff') body.token = S.stok;
+    let d;
+    if (C.apiUrl === 'demo') d = await window.PSA_DEMO.call(body);
+    else { const r = await fetch(C.apiUrl, { method: 'POST', body: JSON.stringify(body) }); d = await r.json(); }
+    if (d && d.auth === false) {
+      if (who === 'staff') staffLogout(); else if (who === 'member') logout();
+      toast(d.msg || 'Please log in again.');
+    }
+    return d;
+  }
+  const NET = 'Could not reach PSA. Check your internet and try again.';
+  const OFF = 'The app is not connected to the PSA sheet yet.';
+  const errMsg = e => e && e.message === 'offline' ? OFF : NET;
+
+  async function loadPub() {
+    if (!C.apiUrl) return;
+    try { const d = await api('pub'); if (d.ok) { d.at = Date.now(); S.pub = d; store.set('pub', d); } } catch (e) { }
+  }
+  async function loadMe() {
+    if (!S.tok) return null;
+    try { const d = await api('me', {}, 'member'); if (d.ok) { S.me = d; store.set('me', d); } return d; } catch (e) { return null; }
+  }
+  function logout() { S.tok = null; S.me = null; store.set('tok', null); store.set('me', null); drawNav(); if (/^#(dash|practice|full|mock)/.test(location.hash)) location.hash = '#home'; }
+  function staffLogout() { S.stok = null; S.staff = null; store.set('stok', null); store.set('staff', null); drawNav(); if (location.hash === '#panel') location.hash = '#staff'; }
+  const meV = () => (S.me && S.me.me) || null;
+
+  // ---------- nav ----------
+  function drawNav() {
+    let items;
+    if (S.stok) items = [['panel', S.staff && S.staff.role === 'ADMIN' ? 'Admin' : 'Tutor panel'], ['home', 'Home'], ['news', 'News']];
+    else if (S.tok) items = [['dash', 'My PSA'], ['practice', 'Practice'], ['full', 'Full CBT'], ['mock', 'PSA Mock'], ['books', 'Books'], ['videos', 'Videos'], ['news', 'News'], ['tracker', 'Progress']];
+    else items = [['home', 'Home'], ['free', 'Free test'], ['champions', 'Champions'], ['news', 'News'], ['join', 'Join'], ['login', 'Log in']];
+    $('nav').innerHTML = items.map(([h, l]) => `<a href="#${h}">${esc(l)}</a>`).join('');
+    markNav();
+  }
+  function markNav() { const h = (location.hash || '#home').split('?')[0]; document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === h)); }
+  $('menuBtn').onclick = () => { const o = $('nav').classList.toggle('open'); $('menuBtn').setAttribute('aria-expanded', String(o)); };
+
+  // ---------- router ----------
+  const PAGES = ['home', 'login', 'join', 'dash', 'practice', 'full', 'free', 'exam', 'result', 'mock', 'tracker', 'books', 'videos', 'news', 'champions', 'staff', 'panel'];
+  const NEED_MEMBER = ['dash', 'practice', 'full', 'mock'];
+  function route() {
+    let p = (location.hash || '#home').slice(1).split('?')[0];
+    if (!PAGES.includes(p)) p = 'home';
+    if (EX && p !== 'exam') { location.hash = '#exam'; askSubmit(); return; }
+    if ((p === 'exam' && !EX) || (p === 'result' && !RES)) p = S.tok ? 'dash' : 'home';
+    if (NEED_MEMBER.includes(p) && !S.tok) { p = 'login'; history.replaceState(null, '', '#login'); }
+    if (p === 'panel' && !S.stok) { p = 'staff'; history.replaceState(null, '', '#staff'); }
+    if (p === 'login' && S.tok) { p = 'dash'; history.replaceState(null, '', '#dash'); }
+    if (p === 'staff' && S.stok) { p = 'panel'; history.replaceState(null, '', '#panel'); }
+    PAGES.forEach(x => $('p-' + x).classList.toggle('hide', x !== p));
+    markNav();
+    $('nav').classList.remove('open'); $('menuBtn').setAttribute('aria-expanded', 'false');
+    $('timer').classList.toggle('hide', !(p === 'exam' && EX && EX.end));
+    drawBanners(p);
+    const draw = { home: drawHome, login: drawLogin, join: drawJoin, dash: drawDash, practice: drawPractice, full: drawFull, free: drawFree, mock: drawMock, tracker: drawTracker, books: drawBooks, videos: drawVideos, news: drawNews, champions: drawChampions, panel: drawPanel }[p];
+    if (draw) draw();
+    window.scrollTo(0, 0);
+  }
+  addEventListener('hashchange', route);
+
+  // ---------- messages, countdown, banners ----------
+  function todayMessage() {
+    const ymd = lagosYmd(), md = ymd.slice(5);
+    const pm = (S.pub && S.pub.today === ymd && S.pub.messages) || [];
+    const g = pm.find(m => m.type === 'GREETING'), mm = pm.find(m => m.type === 'MORNING');
+    if (g) return { kind: 'greet', text: g.text };
+    const st = settings();
+    if (ymd >= st.utmeStart && ymd <= st.utmeEnd) return { kind: 'greet', text: '📍 UTME is on! Stay calm, arrive early, read every question carefully. PSA is proud of you. You will make it.' };
+    if (window.PSA_DATED[ymd]) return { kind: 'greet', text: window.PSA_DATED[ymd] };
+    if (window.PSA_HOLIDAYS[md]) return { kind: 'greet', text: window.PSA_HOLIDAYS[md] };
+    if (mm) return { kind: 'morning', text: mm.text };
+    const L = window.PSA_MORNING, day = Math.floor((new Date(ymd + 'T12:00:00Z') - new Date('2026-01-01T12:00:00Z')) / 86400000);
+    return { kind: 'morning', text: L[((day % L.length) + L.length) % L.length] };
+  }
+  function msgHtml() {
+    const m = todayMessage();
+    return `<p class="kalam" style="margin:0;font-size:20px">${m.kind === 'greet' ? 'From all of us at PSA' : 'Today\'s word from PSA'}</p><p class="mt">${esc(m.text)}</p>`;
+  }
+  function countdownHtml() {
+    const st = settings(), d = daysTo(st.utmeStart), jm = daysTo(st.jambMock);
+    let main;
+    if (d > 0) main = `<b>${d}</b><span>days to UTME 2027<br><small>Starts ${esc(fmtD(st.utmeStart))}</small></span>`;
+    else if (lagosYmd() <= st.utmeEnd) main = `<span style="font-size:20px;font-weight:700">UTME 2027 is on. Best of luck!</span>`;
+    else main = `<span style="font-weight:700">UTME 2027 is over. Well done, everyone.</span>`;
+    return main + (jm > 0 ? `<em>JAMB's optional mock: ${esc(fmtD(st.jambMock))} (${jm} days)</em>` : '') + `<em class="fine">If JAMB changes any date, PSA updates it here.</em>`;
+  }
+  function ytId(url) { const m = String(url).match(/(?:youtu\.be\/|v=|shorts\/|embed\/|live\/)([\w-]{6,})/); return m ? m[1] : ''; }
+  function drawBanners(p) {
+    const z = $('bannerZone'), out = [];
+    if (C.apiUrl === 'demo' && p !== 'exam') out.push(`<div class="banner demo"><span><b>DEMO</b> · Pretend data. Premium: <b>PSA/27/0001</b> PIN <b>1234</b> · App: <b>0809 111 2222</b> PIN <b>5678</b> · Staff: <b>CEO</b> 999999, <b>AYODELE</b> 333333</span><button class="btn-cr sm" type="button" id="demoReset">Reset demo</button></div>`);
+    if (p !== 'exam') {
+      const v = S.pub && S.pub.videos && S.pub.videos[0];
+      const seen = store.get('vidSeen', '');
+      if (v && Date.now() - v.time < 3 * 86400000 && seen !== v.url) out.push(`<div class="banner red"><span>🔴 <b>New video:</b> ${esc(v.title)}</span><span><a class="btn btn-cr sm" href="${esc(v.url)}" target="_blank" rel="noopener" data-vid="${esc(v.url)}">Watch</a><button class="x" type="button" data-vid="${esc(v.url)}" aria-label="Dismiss">×</button></span></div>`);
+      const me = meV();
+      const h = lagosHour(), mi = lagosMin();
+      if (me && me.classActive && ((h === 22 && mi >= 45) || h === 23)) out.push(`<div class="banner nv"><span>🔥 <b>Don't forget your night study tonight.</b> Quiet hours are golden hours.</span></div>`);
+    }
+    z.innerHTML = out.join('');
+  }
+  $('bannerZone').addEventListener('click', e => { if (e.target.id === 'demoReset') { store.set('tok', null); store.set('me', null); store.set('stok', null); store.set('staff', null); store.set('lastPay', null); store.set('pub', null); window.PSA_DEMO.reset(); } });
+  $('bannerZone').addEventListener('click', e => { const t = e.target.closest('[data-vid]'); if (t) { store.set('vidSeen', t.dataset.vid); setTimeout(() => drawBanners('x'), 50); } });
+
+  // ---------- home ----------
+  function planCards(items, pickable) {
+    const pr = settings().prices;
+    const info = {
+      APP: { name: 'App Access', price: pr.APP, tag: 'For self-study', pts: ['Every topic in all 5 subjects', 'Unlimited practice questions with explanations', 'Full 180-question CBT mocks', 'Progress tracker, weak-topic finder', 'Early alerts for new PSA videos'] },
+      CLASS: { name: 'Premium Class', price: pr.CLASS, tag: 'Live classes', pts: ['Classes Monday to Saturday, 7pm & 9pm', 'Reg number and PSA student ID', 'Attendance with tutor follow-up', 'Biweekly PSA mock with ranking', 'Premium class videos'] },
+      CLASS_APP: { name: 'Premium + App', price: pr.CLASS_APP, tag: 'Class + app', pts: ['Everything in Premium Class', 'Plus full App Access', 'App at ' + naira(pr.APP_PREMIUM) + ' instead of ' + naira(pr.APP)], star: true },
+      APP_PREMIUM: { name: 'Add App Access', price: pr.APP_PREMIUM, tag: 'Premium student rate', pts: ['Every topic in all 5 subjects', 'Full 180-question CBT mocks', 'Runs on its own monthly date'] }
+    };
+    return items.map(k => {
+      const i = info[k];
+      return `<div class="plan ${i.star ? 'star' : ''} ${pickable && S.plan === k ? 'on' : ''}" ${pickable ? `role="button" tabindex="0" data-plan="${k}"` : ''}>
+        <div class="ph"><span>${esc(i.tag)}</span>${i.star ? '<i>BEST VALUE</i>' : ''}</div>
+        <h3>${esc(i.name)}</h3><div class="pp">${naira(i.price)}<small>/month</small></div>
+        <ul>${i.pts.map(p => `<li>${esc(p)}</li>`).join('')}</ul>
+        ${pickable ? `<span class="pick-ind">${S.plan === k ? '✓ Selected' : 'Tap to choose'}</span>` : `<a class="btn btn-or" href="#join" data-go="${k}">Choose</a>`}
+      </div>`;
+    }).join('');
+  }
+  function drawHome() {
+    $('heroActs').innerHTML = S.tok ? `<a class="btn btn-nv" href="#dash">Go to My PSA</a><a class="btn btn-cr" href="#practice">Practise now</a>` : `<a class="btn btn-nv" href="#login">Log in</a><a class="btn btn-cr" href="#join">Join PSA</a>`;
+    $('countdown').innerHTML = countdownHtml();
+    $('homeMsg').innerHTML = msgHtml();
+    $('plans').innerHTML = planCards(['APP', 'CLASS', 'CLASS_APP']);
+    $('champHome').innerHTML = window.CHAMPIONS.slice(0, 5).map((c, i) => `<div class="r"><b>${i + 1}</b><span>${esc(c[0])}</span><span class="s">${c[1]}</span></div>`).join('');
+    const news = (S.pub && S.pub.news) || [];
+    $('homeNews').innerHTML = news.length ? `<h2 class="h2" style="font-size:34px">JAMB news</h2>${news.slice(0, 2).map(newsItem).join('')}<a class="btn btn-line" href="#news">All news</a>` : '';
+    drawLeaderboard();
+  }
+  $('plans').addEventListener('click', e => { const a = e.target.closest('[data-go]'); if (a) { S.plan = a.dataset.go; S.joinItem = null; } });
+  async function drawLeaderboard() {
+    const el = $('lbHome');
+    if (!C.apiUrl) { el.innerHTML = '<p class="note">The leaderboard shows here after our first biweekly mock.</p>'; return; }
+    el.innerHTML = '<p class="note">Loading…</p>';
+    try {
+      const d = await api('leaderboard');
+      if (d.mock) $('lbTitle').textContent = 'Top scores from ' + d.mock.title + '.';
+      el.innerHTML = d.rows && d.rows.length ? d.rows.map((r, i) => `<div class="r"><b>${i + 1}</b><span>${esc(r.name)}</span><span class="s">${esc(r.total)}</span></div>`).join('') : '<p class="note">The leaderboard shows here after our first biweekly mock.</p>';
+    } catch (e) { el.innerHTML = '<p class="note">Could not load the leaderboard.</p>'; }
+  }
+
+  // ---------- login ----------
+  function drawLogin() { $('forgotPin').href = wa(C.contacts.dsa.phone, 'Hello Miss Dumsie, I need my PSA app PIN. My name is '); }
+  $('loginForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const id = $('lgId').value.trim(), pin = $('lgPin').value.trim();
+    if (!id || !pin) { $('lgErr').textContent = 'Enter your reg number (or phone) and PIN.'; return; }
+    $('lgErr').textContent = 'Checking…';
+    try {
+      const d = await api('login', { id, pin });
+      if (!d.ok) { $('lgErr').textContent = d.msg; return; }
+      S.tok = d.token; store.set('tok', d.token); S.me = { me: d.me }; store.set('me', S.me);
+      $('lgErr').textContent = ''; $('lgPin').value = '';
+      drawNav(); location.hash = '#dash';
+    } catch (err) { $('lgErr').textContent = errMsg(err); }
+  });
+
+  // ---------- join / pay ----------
+  let payMonths = 1, paySubs = ['English'];
+  function claim() { let c = store.get('claim', ''); if (!c) { c = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join(''); store.set('claim', c); } return c; }
+  function joinItems() {
+    const me = meV();
+    if (S.joinItem && S.joinItem.startsWith('BOOK:')) return [S.joinItem];
+    return me && me.type === 'PREMIUM' ? ['CLASS', 'APP_PREMIUM', 'CLASS_APP'] : ['APP', 'CLASS', 'CLASS_APP'];
+  }
+  function itemLabel(it) {
+    if (it.startsWith('BOOK:')) { const b = ((S.pub && S.pub.books) || []).find(x => 'BOOK:' + x.id === it); return b ? 'Book: ' + b.title : 'Book'; }
+    return { APP: 'App Access', APP_PREMIUM: 'App Access (premium rate)', CLASS: 'Premium Class', CLASS_APP: 'Premium Class + App' }[it];
+  }
+  function itemPrice(it) {
+    if (it.startsWith('BOOK:')) { const b = ((S.pub && S.pub.books) || []).find(x => 'BOOK:' + x.id === it); return b ? b.price : 0; }
+    return settings().prices[it];
+  }
+  function drawJoin() {
+    const last = store.get('lastPay', null);
+    if (last && Date.now() - last.at < 10 * 86400000 && !last.done) { showPayStep2(last); return; }
+    $('joinStep1').classList.remove('hide'); $('joinStep2').classList.add('hide');
+    const items = joinItems();
+    if (!items.includes(S.plan)) S.plan = items.length === 1 ? items[0] : (S.plan && items.includes(S.plan) ? S.plan : null);
+    if (items[0].startsWith('BOOK:')) {
+      const b = ((S.pub && S.pub.books) || []).find(x => 'BOOK:' + x.id === items[0]);
+      $('joinPlans').innerHTML = `<div class="plan on"><div class="ph"><span>PSA Book</span></div><h3>${esc(b ? b.title : 'Book')}</h3><div class="pp">${naira(b ? b.price : 0)}</div><p>${esc(b ? b.desc : '')}</p></div>`;
+    } else $('joinPlans').innerHTML = planCards(items, true);
+    const me = meV();
+    if (me) { if (!$('payName').value) $('payName').value = me.name; if (!$('payPhone').value) $('payPhone').value = showPhone(me.phone); if (me.subjects && me.subjects.length === 4) paySubs = me.subjects.slice(); }
+    drawPayForm();
+  }
+  function drawPayForm() {
+    const isBook = S.plan && S.plan.startsWith('BOOK:');
+    $('payMonthsBox').classList.toggle('hide', isBook);
+    $('payMonths').innerHTML = [1, 2, 3].map(n => `<button type="button" class="${n === payMonths ? 'on' : ''}" data-m="${n}">${n} month${n > 1 ? 's' : ''}</button>`).join('');
+    const needSubs = S.plan === 'CLASS' || S.plan === 'CLASS_APP';
+    $('paySubsBox').classList.toggle('hide', !needSubs);
+    if (needSubs) drawSubs($('paySubs'), paySubs);
+    $('payTotal').innerHTML = S.plan ? `<span>${esc(itemLabel(S.plan))}${isBook ? '' : ' × ' + payMonths + ' month' + (payMonths > 1 ? 's' : '')}</span><b>${naira(itemPrice(S.plan) * (isBook ? 1 : payMonths))}</b>` : '<span>Choose a plan above</span>';
+  }
+  $('joinPlans').addEventListener('click', e => { const p = e.target.closest('[data-plan]'); if (p) { S.plan = p.dataset.plan; $('joinPlans').innerHTML = planCards(joinItems(), true); drawPayForm(); } });
+  $('joinPlans').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.plan) { e.preventDefault(); e.target.click(); } });
+  $('payMonths').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) { payMonths = +b.dataset.m; drawPayForm(); } });
+  subClick($('paySubs'), $('payErr'), () => paySubs, v => { paySubs = v; drawPayForm(); });
+  $('payForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = $('payName').value.trim(), phone = $('payPhone').value.trim();
+    if (!S.plan) { $('payErr').textContent = 'Choose a plan above.'; return; }
+    if (name.length < 3) { $('payErr').textContent = 'Type your full name.'; return; }
+    if (String(phone).replace(/\D/g, '').length < 10) { $('payErr').textContent = 'Type your phone number, e.g. 0803 123 4567.'; return; }
+    const needSubs = S.plan === 'CLASS' || S.plan === 'CLASS_APP';
+    if (needSubs && paySubs.length !== 4) { $('payErr').textContent = 'Pick English and 3 other subjects.'; return; }
+    $('payErr').textContent = 'Saving…';
+    try {
+      const months = S.plan.startsWith('BOOK:') ? 1 : payMonths;
+      const d = await api('pay', { name, phone, item: S.plan, months, subjects: needSubs ? paySubs.join(',') : '', claim: claim() });
+      if (!d.ok) { $('payErr').textContent = d.msg; return; }
+      $('payErr').textContent = '';
+      const last = { at: Date.now(), name, phone, item: S.plan, label: itemLabel(S.plan), months, amount: d.amount };
+      store.set('lastPay', last); showPayStep2(last);
+    } catch (err) { $('payErr').textContent = errMsg(err); }
+  });
+  function showPayStep2(last) {
+    $('joinStep1').classList.add('hide'); $('joinStep2').classList.remove('hide');
+    $('payAmt').textContent = naira(last.amount);
+    $('payWhat').textContent = last.label + (last.item.startsWith('BOOK:') ? '' : ' · ' + last.months + ' month' + (last.months > 1 ? 's' : ''));
+    $('payBank').innerHTML = bankRows();
+    $('payWa').href = wa(C.contacts.dsa.phone, `Hello Miss Dumsie, I just paid ${naira(last.amount)} for PSA ${last.label}${last.item.startsWith('BOOK:') ? '' : ' (' + last.months + ' month' + (last.months > 1 ? 's' : '') + ')'}.\nName: ${last.name}\nPhone: ${last.phone}\nMy receipt is attached.`);
+    $('payStatus').innerHTML = C.apiUrl === 'demo' ? `<button class="btn-line sm" type="button" id="demoTick">Demo only: tick the box as Miss Dumsie</button>` : '';
+    if ($('demoTick')) $('demoTick').onclick = () => { window.PSA_DEMO.tick(last.name); toast('Ticked. Now tap "Check my payment".'); };
+  }
+  function bankRows() {
+    return [['Account name', C.bank.name], ['Account number', C.bank.number], ['Bank', C.bank.bank]].map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b>${k === 'Account number' ? `<button class="copy" type="button" data-copy="${esc(v)}">Copy</button>` : ''}</div>`).join('');
+  }
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-copy]'); if (!b) return;
+    try { await navigator.clipboard.writeText(b.dataset.copy); toast('Copied: ' + b.dataset.copy); } catch (err) { toast(b.dataset.copy); }
+  });
+  $('payBack').onclick = () => { store.set('lastPay', null); drawJoin(); };
+  $('payCheck').onclick = async () => {
+    const last = store.get('lastPay', null); if (!last) return;
+    $('payStatus').innerHTML = '<p class="note">Checking…</p>';
+    try {
+      const d = await api('checkPay', { phone: last.phone, claim: claim() });
+      if (!d.ok) { $('payStatus').innerHTML = `<p class="err">${esc(d.msg)}</p>`; return; }
+      if (d.status === 'pending') { $('payStatus').innerHTML = `<div class="pend">⏳ <b>Not confirmed yet.</b> Miss Dumsie will confirm once she sees your payment. Check again in a little while.</div>`; return; }
+      last.done = true; store.set('lastPay', last);
+      $('payStatus').innerHTML = `<div class="okbox"><b>✅ Payment confirmed!</b><div class="cred"><span>${d.type === 'PREMIUM' ? 'Reg number' : 'Login'}</span><b>${esc(d.id.length === 10 && /^\d+$/.test(d.id) ? showPhone(d.id) : d.id)}</b><span>PIN</span><b>${esc(d.pin)}</b></div><p class="note">Write these down or screenshot them.</p><button class="btn-or" type="button" id="payLogin" style="width:100%">Log in now</button></div>`;
+      $('payLogin').onclick = async () => {
+        try {
+          const r = await api('login', { id: d.id, pin: d.pin });
+          if (r.ok) { S.tok = r.token; store.set('tok', r.token); S.me = { me: r.me }; store.set('me', S.me); store.set('lastPay', null); drawNav(); location.hash = '#dash'; }
+          else toast(r.msg);
+        } catch (err) { toast(NET); }
+      };
+    } catch (err) { $('payStatus').innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; }
+  };
+
+  // ---------- subject picker ----------
+  function drawSubs(el, picked) {
+    el.innerHTML = SUBJECTS.map(s => `<button type="button" class="sub ${picked.includes(s) ? 'on' : ''}" data-s="${esc(s)}"><span class="tk">${picked.includes(s) ? '✓' : ''}</span>${esc(s)}${s === 'English' ? ' (compulsory)' : ''}</button>`).join('');
+  }
+  function subClick(box, err, get, set) {
+    box.addEventListener('click', e => {
+      const b = e.target.closest('.sub'); if (!b || b.dataset.s === 'English') return;
+      let picked = get().slice(); const s = b.dataset.s;
+      if (picked.includes(s)) picked = picked.filter(x => x !== s);
+      else if (picked.length < 4) picked.push(s);
+      else { err.textContent = 'Only 3 subjects besides English. Untick one first.'; return; }
+      err.textContent = ''; set(picked); drawSubs(box, picked);
+    });
+  }
+
+  // ---------- avatars ----------
+  const AV = {
+    a1: ['#f7580e', '<circle cx="32" cy="32" r="5" fill="#fff"/><ellipse cx="32" cy="32" rx="20" ry="8" fill="none" stroke="#fff" stroke-width="3"/><ellipse cx="32" cy="32" rx="20" ry="8" fill="none" stroke="#fff" stroke-width="3" transform="rotate(60 32 32)"/><ellipse cx="32" cy="32" rx="20" ry="8" fill="none" stroke="#fff" stroke-width="3" transform="rotate(-60 32 32)"/>'],
+    a2: ['#0c1c46', '<path d="M26 14h12M28 14v14L17 46a4 4 0 0 0 3.5 6h23a4 4 0 0 0 3.5-6L36 28V14" fill="none" stroke="#ffce26" stroke-width="3.5" stroke-linejoin="round"/><path d="M22 42h20l3 6H19z" fill="#ffce26"/>'],
+    a3: ['#1c8c40', '<path d="M18 46C18 26 30 16 48 16c0 20-10 32-30 30z" fill="#fff"/><path d="M18 46L38 26" stroke="#1c8c40" stroke-width="3"/>'],
+    a4: ['#7a2fbf', '<path d="M14 18h15a5 5 0 0 1 5 5v25a4 4 0 0 0-4-4H14zM50 18H35a5 5 0 0 0-1 0v30a4 4 0 0 1 4-4h12z" fill="#fff"/>'],
+    a5: ['#cf2026', '<path d="M32 12l6 13 14 2-10 10 2 14-12-7-12 7 2-14-10-10 14-2z" fill="#ffce26"/>'],
+    a6: ['#0b7a8f', '<path d="M32 12a14 14 0 0 1 8 25v5H24v-5a14 14 0 0 1 8-25z" fill="#ffce26"/><rect x="25" y="45" width="14" height="4" rx="2" fill="#fff"/><rect x="27" y="51" width="10" height="3" rx="1.5" fill="#fff"/>'],
+    a7: ['#16141a', '<path d="M14 44l4-22 10 10 4-14 4 14 10-10 4 22z" fill="#ffce26"/><rect x="14" y="46" width="36" height="5" rx="2" fill="#f7580e"/>'],
+    a8: ['#d9467a', '<path d="M40 12l6 6-26 26-8 2 2-8z" fill="#fff"/><path d="M36 16l6 6" stroke="#d9467a" stroke-width="3"/><path d="M14 52h36" stroke="#fff" stroke-width="3" stroke-linecap="round"/>']
+  };
+  function avatarSvg(id, name, size) {
+    size = size || 64;
+    const a = AV[id];
+    if (a) return `<svg viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true"><rect width="64" height="64" rx="32" fill="${a[0]}"/>${a[1]}</svg>`;
+    const ini = String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+    return `<svg viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true"><rect width="64" height="64" rx="32" fill="#f7580e"/><text x="32" y="41" text-anchor="middle" font-family="Anton,Impact,sans-serif" font-size="26" fill="#fff">${esc(ini)}</text></svg>`;
+  }
+  function pickAvatar() {
+    const me = meV(); if (!me) return;
+    $('modalH').textContent = 'Choose your avatar';
+    $('modalTxt').innerHTML = `<div class="avgrid">${['', ...Object.keys(AV)].map(k => `<button type="button" data-av="${k}" class="${me.avatar === k ? 'on' : ''}" aria-label="${k ? 'Avatar ' + k.slice(1) : 'Your initials'}">${avatarSvg(k, me.name, 56)}</button>`).join('')}</div>`;
+    $('modalRow').innerHTML = '<button class="btn-line" type="button" data-close>Close</button>';
+    $('modal').classList.remove('hide');
+  }
+  $('modal').addEventListener('click', async e => {
+    if (e.target.closest('[data-close]') || e.target.id === 'modal') { closeModal(); return; }
+    const b = e.target.closest('[data-av]'); if (!b) return;
+    const k = b.dataset.av; const me = meV(); me.avatar = k; store.set('me', S.me); closeModal(); drawDash();
+    try { await api('avatar', { avatar: k }, 'member'); } catch (err) { }
+  });
+  function closeModal() { $('modal').classList.add('hide'); resetModal(); }
+  function resetModal() {
+    $('modalH').textContent = 'Submit your exam?';
+    $('modalRow').innerHTML = '<button class="btn-line" id="modalNo" type="button">Go back</button><button class="btn-or" id="modalYes" type="button" style="background:var(--bad)">Yes, submit</button>';
+    $('modalNo').onclick = () => closeModal(); $('modalYes').onclick = () => finish(true);
+  }
+  function confirmBox(title, html, yes, onYes) {
+    $('modalH').textContent = title; $('modalTxt').innerHTML = html;
+    $('modalRow').innerHTML = `<button class="btn-line" type="button" data-close>Cancel</button><button class="btn-or" type="button" id="cfYes">${esc(yes)}</button>`;
+    $('modal').classList.remove('hide');
+    $('cfYes').onclick = () => { closeModal(); onYes(); };
+  }
+
+  // ---------- dashboard ----------
+  async function drawDash() {
+    renderDash();
+    if (!drawDash.busy) { drawDash.busy = true; await Promise.all([loadMe(), S.pub && Date.now() - (S.pub.at || 0) < 300000 ? null : loadPub()]); drawDash.busy = false; if (location.hash.startsWith('#dash')) renderDash(); }
+  }
+  $('dRefresh').onclick = async () => { $('dRefresh').textContent = 'Refreshing…'; await Promise.all([loadMe(), loadPub()]); $('dRefresh').textContent = 'Refresh'; renderDash(); };
+  function renderDash() {
+    const me = meV(); if (!me) return;
+    const h = lagosHour();
+    $('dGreet').textContent = h < 12 ? 'Good morning,' : h < 16 ? 'Good afternoon,' : 'Good evening,';
+    $('dName').textContent = me.name.split(' ')[0];
+    // alerts
+    const al = [];
+    const exp = (label, ymd, item) => {
+      if (!ymd) return;
+      const d = daysTo(ymd) ;
+      const end = new Date(ymd + 'T23:59:00+01:00').getTime();
+      if (end < Date.now()) al.push(`<div class="alert bad"><span><b>Your ${label} expired on ${esc(fmtD(ymd))}.</b> Renew to continue.</span><a class="btn btn-cr sm" href="#join" data-renew="${item}">Renew</a></div>`);
+      else if (end - Date.now() < 3 * 86400000) al.push(`<div class="alert warn"><span><b>Your ${label} ends ${d <= 0 ? 'today' : 'in ' + d + ' day' + (d > 1 ? 's' : '')}.</b> Renew now so nothing locks.</span><a class="btn btn-nv sm" href="#join" data-renew="${item}">Renew now</a></div>`);
+    };
+    if (me.type === 'PREMIUM') exp('Premium Class', me.classExpiry, 'CLASS');
+    if (me.appExpiry) exp('App Access', me.appExpiry, me.type === 'PREMIUM' ? 'APP_PREMIUM' : 'APP');
+    if (!C.apiUrl) al.push(`<div class="alert warn"><span>${OFF}</span></div>`);
+    $('dAlerts').innerHTML = al.join('');
+    $('dCard').innerHTML = idCard(me);
+    $('dMsg').innerHTML = msgHtml();
+    $('dAttend').innerHTML = attendBox(me, S.me.attendance);
+    $('dMock').innerHTML = mockCard(S.me.mock, S.me.lastMock, me);
+    const lock = !me.appActive;
+    const tiles = [['practice', 'Topic practice', 'Every topic, every level', lock], ['full', 'Full CBT mock', '180 questions · 2 hours', lock], ['mock', 'PSA Mock', 'Every 2 weeks · Sunday'], ['tracker', 'My progress', 'Readiness & weak topics'], ['saved', 'Saved questions', (store.get('saved', []).length) + ' saved', lock], ['books', 'PSA Books', 'Buy & read'], ['videos', 'Videos', 'Lessons on YouTube'], ['news', 'JAMB news', 'Latest updates']];
+    $('dTiles').innerHTML = tiles.map(([k, t, s, l]) => `<a class="tile ${l ? 'lock' : ''}" href="#${k === 'saved' ? 'practice' : k}" data-tile="${k}"><b>${esc(t)}</b><span>${esc(s)}</span>${l ? '<i>🔒 App Access</i>' : ''}</a>`).join('');
+    $('dDaily').innerHTML = dailyBox();
+  }
+  $('dAlerts').addEventListener('click', e => { const a = e.target.closest('[data-renew]'); if (a) { S.plan = a.dataset.renew; S.joinItem = null; } });
+  $('dTiles').addEventListener('click', e => {
+    const a = e.target.closest('[data-tile]'); if (!a) return;
+    if (a.classList.contains('lock')) { e.preventDefault(); S.plan = meV().type === 'PREMIUM' ? 'APP_PREMIUM' : 'APP'; S.joinItem = null; location.hash = '#join'; return; }
+    if (a.dataset.tile === 'saved') { e.preventDefault(); practiceSaved(); }
+  });
+  $('dCard').addEventListener('click', e => { if (e.target.closest('[data-avatar]')) pickAvatar(); });
+  function idCard(me) {
+    if (me.type === 'PREMIUM') {
+      const plan = me.appActive ? 'Premium + App' : 'Premium Class';
+      const act = me.classActive;
+      return `<div class="idcard ${act ? '' : 'expired'}">
+        <div class="idtop"><img src="logo-white.png" alt=""><span>STUDENT ID · UTME 2027</span></div>
+        <div class="idbody">
+          <button type="button" class="idav" data-avatar aria-label="Change avatar">${avatarSvg(me.avatar, me.name, 76)}<em>Change</em></button>
+          <div class="idinfo"><h3>${esc(me.name)}</h3>
+            <dl><dt>Reg No</dt><dd class="reg">${esc(me.id)}</dd><dt>Plan</dt><dd>${esc(plan)}</dd><dt>Subjects</dt><dd>${esc(me.subjects.join(', '))}</dd><dt>Class expires</dt><dd>${esc(me.classExpiry ? fmtD(me.classExpiry) : '–')}</dd>${me.appExpiry ? `<dt>App expires</dt><dd>${esc(fmtD(me.appExpiry))}</dd>` : ''}</dl>
+          </div>
+        </div>
+        <div class="idfoot"><span class="st">${act ? '● ACTIVE' : '● EXPIRED'}</span>${/FOUND/i.test(me.badge) ? '<span class="badge">⭐ Founding Student</span>' : ''}</div>
+      </div>`;
+    }
+    if (me.type === 'APP') return `<div class="idcard app ${me.appActive ? '' : 'expired'}"><div class="idtop"><img src="logo-white.png" alt=""><span>APP ACCESS</span></div><div class="idbody"><button type="button" class="idav" data-avatar aria-label="Change avatar">${avatarSvg(me.avatar, me.name, 76)}<em>Change</em></button><div class="idinfo"><h3>${esc(me.name)}</h3><dl><dt>Login</dt><dd>${esc(showPhone(me.phone))}</dd><dt>Expires</dt><dd>${esc(me.appExpiry ? fmtD(me.appExpiry) : '–')}</dd></dl></div></div><div class="idfoot"><span class="st">${me.appActive ? '● ACTIVE' : '● EXPIRED'}</span></div></div>`;
+    return `<div class="card"><h3 style="font-size:26px;color:var(--nv)">${esc(me.name)}</h3><p>Your PSA account holds your books. Add App Access for every topic and full CBT mocks.</p><a class="btn btn-or" href="#join" data-renew="APP">Get App Access</a></div>`;
+  }
+  function attendBox(me, a) {
+    if (me.type !== 'PREMIUM') return '';
+    if (!me.classActive) return `<div class="card"><h3 class="h3">Attendance</h3><p>Renew your Premium Class to check in to classes.</p></div>`;
+    a = a || { total: 0, attended: 0, pct: null, missedRow: 0, streak: 0, recent: [], openNow: [] };
+    const open = (a.openNow || []).map(o => `<div class="live ${o.checked ? 'done' : ''}"><span>${o.checked ? '✅' : '🟢'} <b>${esc(o.subject)}</b> · ${esc(o.slot)}</span><span>${o.checked ? 'Checked in' : 'Class on now'}</span></div>`).join('');
+    let warn = '';
+    const dsa = wa(C.contacts.dsa.phone, `Hello Miss Dumsie, this is ${me.name} (${me.id}). I missed class because `);
+    if (a.missedRow >= 5) warn = `<div class="alert bad"><span><b>⚠️ You've missed ${a.missedRow} classes in a row.</b> Your UTME is almost here. Don't continue this way.</span><a class="btn btn-cr sm" href="${dsa}" target="_blank" rel="noopener">Talk to Miss Dumsie</a></div>`;
+    else if (a.missedRow >= 3) warn = `<div class="alert bad"><span><b>⚠️ You've missed ${a.missedRow} classes in a row.</b> Please don't fall behind. If something is wrong, tell us.</span><a class="btn btn-cr sm" href="${dsa}" target="_blank" rel="noopener">Message Miss Dumsie</a></div>`;
+    else if (a.missedRow >= 1 && a.last) warn = `<div class="alert soft"><span>You missed <b>${esc(a.last.subject)}</b> (${esc(fmtD(a.last.date))}). If anything is wrong, message Miss Dumsie, our Director of Students' Affairs.</span><a class="btn btn-nv sm" href="${dsa}" target="_blank" rel="noopener">Message her</a></div>`;
+    return `<div class="card attend"><h3 class="h3">Class check-in</h3>
+      ${open}
+      <form id="ciForm" class="ci"><input id="ciCode" inputmode="numeric" maxlength="4" placeholder="4-digit code" aria-label="Class code" autocomplete="off"><button class="btn-or" type="submit">Check in</button></form>
+      <p class="note" id="ciMsg">Your tutor reads the code at the start of class. It works for 15 minutes.</p>
+      ${warn}
+      <div class="astats"><div><b>${a.pct == null ? '–' : a.pct + '%'}</b><span>attendance</span></div><div><b>${a.streak ? '🔥' + a.streak : '0'}</b><span>in a row</span></div><div><b>${a.attended}/${a.total}</b><span>classes</span></div></div>
+      ${a.recent && a.recent.length ? `<div class="arec">${a.recent.map(r => `<span class="${r.present ? 'p' : 'x'}" title="${esc(r.subject + ' · ' + r.date)}">${r.present ? '✓' : '✗'} ${esc(r.subject.slice(0, 3))} ${esc(r.date.slice(8))}/${esc(r.date.slice(5, 7))}</span>`).join('')}</div>` : ''}
+    </div>`;
+  }
+  $('dAttend').addEventListener('submit', async e => {
+    if (e.target.id !== 'ciForm') return;
+    e.preventDefault();
+    const code = $('ciCode').value.trim();
+    if (!/^\d{4}$/.test(code)) { $('ciMsg').textContent = 'The code has 4 digits.'; return; }
+    $('ciMsg').textContent = 'Checking in…';
+    try {
+      const d = await api('checkin', { code }, 'member');
+      if (!d.ok) { $('ciMsg').innerHTML = `<span class="err">${esc(d.msg)}</span>`; return; }
+      toast(d.already ? 'You were already checked in for ' + d.subject + '.' : '✅ Checked in for ' + d.subject + '. Enjoy the class!');
+      if (d.attendance) { S.me.attendance = d.attendance; store.set('me', S.me); }
+      renderDash();
+    } catch (err) { $('ciMsg').textContent = errMsg(err); }
+  });
+  function mockCard(mk, last, me) {
+    const lastBtn = last ? `<a class="btn btn-line sm" href="#mock" data-view="${esc(last.id)}">Last result: ${esc(last.title)}</a>` : '';
+    if (!mk) return `<div class="card mockc"><h3 class="h3">PSA Mock</h3><p>The next biweekly mock will show here.</p>${lastBtn}</div>`;
+    let body = '', btn = '';
+    if (!mk.allowed) body = `<p>${esc(mk.why)}</p>`;
+    else if (mk.status === 'soon') { body = `<p>Opens <b>${esc(fmtT(mk.opens))}</b>. You can start any time until ${esc(fmtHM(mk.closes))} sharp.</p>`; }
+    else if (mk.status === 'open') {
+      if (mk.attempt === 'submitted' || mk.attempt === 'timeup') body = `<p>✅ Submitted. Results drop at <b>${esc(fmtHM(mk.resultsAt))}</b>.</p>`;
+      else { body = `<p><b>It's open now!</b> Closes at ${esc(fmtHM(mk.closes))} sharp. ${left(mk.closes - Date.now())} left.</p>`; btn = `<a class="btn btn-or" href="#mock">${mk.attempt === 'running' ? 'Continue my mock' : 'Start the mock'}</a>`; }
+    } else if (mk.status === 'closed') body = mk.attempt !== 'none' ? `<p>✅ Submitted. Results drop at <b>${esc(fmtHM(mk.resultsAt))}</b>.</p>` : `<p>This mock has closed. Results drop at ${esc(fmtHM(mk.resultsAt))}.</p>`;
+    else { body = mk.attempt !== 'none' ? '<p><b>Results are out!</b></p>' : '<p>Results are out. You did not sit this one.</p>'; if (mk.attempt !== 'none') btn = `<a class="btn btn-or" href="#mock" data-view="${esc(mk.id)}">See my result</a>`; }
+    return `<div class="card mockc"><div class="mh"><h3 class="h3">${esc(mk.title)}</h3><span class="pill">${esc(mk.perSubject)} per subject · ${esc(mk.minutes)} min</span></div>${body}<div class="row">${btn}${lastBtn}</div></div>`;
+  }
+  $('dMock').addEventListener('click', e => { const a = e.target.closest('[data-view]'); S.viewMock = a ? a.dataset.view : null; });
+  function dailyBox() {
+    const ymd = lagosYmd(), day = Math.floor(new Date(ymd + 'T12:00:00Z') / 86400000);
+    const q = FREE[day % FREE.length], st = store.get('daily', { last: '', streak: 0, ans: {} });
+    const mine = st.ans && st.ans[ymd];
+    const streak = st.streak || 0;
+    return `<div class="card daily"><div class="mh"><h3 class="h3">Question of the day</h3><span class="pill">${streak ? '🔥 ' + streak + '-day streak' : 'Start a streak'}</span></div>
+      <p class="note">${esc(q.s)} · ${esc(q.t)}</p><p class="dq">${esc(q.q)}</p>
+      <div class="opts sm">${q.o.map((o, j) => `<button type="button" class="opt ${mine != null ? (j === q.a ? 'right' : j === mine ? 'wrong' : '') : ''}" data-dj="${j}" ${mine != null ? 'disabled' : ''}><span class="k">${OPT[j]}</span><span>${esc(o)}</span></button>`).join('')}</div>
+      ${mine != null ? `<div class="feed ${mine === q.a ? 'ok' : 'no'}"><b>${mine === q.a ? '✅ Correct!' : '❌ The answer is ' + OPT[q.a]}</b><p>${esc(q.e)}</p><p class="note">Come back tomorrow for a new one.</p></div>` : ''}
+    </div>`;
+  }
+  $('dDaily').addEventListener('click', e => {
+    const b = e.target.closest('[data-dj]'); if (!b) return;
+    const ymd = lagosYmd(), st = store.get('daily', { last: '', streak: 0, ans: {} });
+    if (st.ans && st.ans[ymd] != null) return;
+    const y = new Date(new Date(ymd + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
+    st.streak = st.last === y ? (st.streak || 0) + 1 : 1; st.last = ymd;
+    st.ans = { [ymd]: +b.dataset.dj };
+    store.set('daily', st); $('dDaily').innerHTML = dailyBox();
+  });
+
+  // ---------- practice ----------
+  let prSub = 'English', prOpen = null;
+  function topicCounts() { return (S.pub && S.pub.topics) || {}; }
+  function drawPractice() {
+    const me = meV(); if (!me) return;
+    $('prLock').innerHTML = me.appActive ? '' : `<div class="alert warn"><span><b>🔒 Topic practice is part of App Access.</b> You can see every topic, but you need App Access to practise.</span><a class="btn btn-nv sm" href="#join" data-renew="${me.type === 'PREMIUM' ? 'APP_PREMIUM' : 'APP'}">Get App Access</a></div>`;
+    $('prSubs').innerHTML = SUBJECTS.map(s => `<button type="button" class="tab ${s === prSub ? 'on' : ''}" data-s="${esc(s)}">${esc(s)}</button>`).join('');
+    const counts = topicCounts();
+    const extra = Object.keys(counts).filter(k => k.startsWith(prSub + '|')).map(k => k.split('|')[1]).filter(t => !window.SYLLABUS[prSub].includes(t));
+    const saved = store.get('saved', []);
+    const stats = store.get('tstat', {});
+    $('prTopics').innerHTML = (saved.length ? `<button type="button" class="topic saved" data-saved="1">⭐ My saved questions<span>${saved.length} saved</span></button>` : '') +
+      window.SYLLABUS[prSub].concat(extra).map(t => {
+        const n = counts[prSub + '|' + t] || 0, st = stats[prSub + '|' + t];
+        return `<div class="tp"><button type="button" class="topic" data-t="${esc(t)}" ${n ? '' : 'disabled'}><span class="tn">${esc(t)}${st && st.n ? `<small>${Math.round(st.c / st.n * 100)}% of ${st.n} answered</small>` : ''}</span><span>${n ? n + ' questions' : 'Coming soon'}</span></button>${prOpen === t ? '<div class="lv" id="lvBox"><p class="note">Loading…</p></div>' : ''}</div>`;
+      }).join('');
+    if (prOpen) loadTopic(prOpen);
+  }
+  $('prLock').addEventListener('click', e => { const a = e.target.closest('[data-renew]'); if (a) { S.plan = a.dataset.renew; S.joinItem = null; } });
+  $('prSubs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (b) { prSub = b.dataset.s; prOpen = null; drawPractice(); } });
+  $('prTopics').addEventListener('click', e => {
+    if (e.target.closest('[data-saved]')) { practiceSaved(); return; }
+    const lv = e.target.closest('[data-lv]');
+    if (lv) { startTopic(lv.dataset.lv); return; }
+    const b = e.target.closest('.topic'); if (!b || b.disabled) return;
+    if (!meV().appActive) { S.plan = meV().type === 'PREMIUM' ? 'APP_PREMIUM' : 'APP'; S.joinItem = null; location.hash = '#join'; return; }
+    prOpen = prOpen === b.dataset.t ? null : b.dataset.t; drawPractice();
+  });
+  let topicQs = [];
+  async function loadTopic(t) {
+    try {
+      const d = await api('questions', { subject: prSub, topic: t }, 'member');
+      const box = $('lvBox'); if (!box) return;
+      if (!d.ok) { box.innerHTML = `<p class="err">${esc(d.msg)}</p>`; return; }
+      topicQs = d.questions;
+      const by = [1, 2, 3].map(l => topicQs.filter(q => q.l === l).length);
+      const seen = store.get('seen', {});
+      const fresh = topicQs.filter(q => !seen[q.id]).length;
+      box.innerHTML = `<p class="note">${topicQs.length} questions · ${fresh} you haven't tried. All levels are open.</p><div class="lvb">
+        <button type="button" class="btn-or" data-lv="all">All, simple to hard (${topicQs.length})</button>
+        ${by[0] ? `<button type="button" class="btn-line" data-lv="1">🟢 Level 1 · Foundation (${by[0]})</button>` : ''}
+        ${by[1] ? `<button type="button" class="btn-line" data-lv="2">🟡 Level 2 · JAMB standard (${by[1]})</button>` : ''}
+        ${by[2] ? `<button type="button" class="btn-line" data-lv="3">🔴 Level 3 · Hard (${by[2]})</button>` : ''}
+        ${fresh && fresh < topicQs.length ? `<button type="button" class="btn-line" data-lv="new">Only ones I haven't tried (${fresh})</button>` : ''}
+      </div>`;
+    } catch (err) { const box = $('lvBox'); if (box) box.innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; }
+  }
+  function startTopic(lv) {
+    const seen = store.get('seen', {});
+    let qs = topicQs.slice();
+    if (lv === 'new') qs = qs.filter(q => !seen[q.id]);
+    else if (lv !== 'all') qs = qs.filter(q => q.l === +lv);
+    if (!qs.length) return;
+    const names = { all: '', 1: ' · Level 1', 2: ' · Level 2', 3: ' · Level 3', new: ' · New' };
+    startExam({ title: prSub + ': ' + prOpen + names[lv], mode: 'practice', instant: true, subjects: [prSub], questions: qs, back: '#practice' });
+  }
+  function practiceSaved() {
+    const saved = store.get('saved', []);
+    if (!saved.length) { toast('No saved questions yet. Tap ☆ Save on any practice question.'); return; }
+    if (!meV() || !meV().appActive) { location.hash = '#practice'; return; }
+    startExam({ title: 'My saved questions', mode: 'practice', instant: true, subjects: [...new Set(saved.map(q => q.s))], questions: saved, back: '#practice' });
+  }
+
+  // ---------- full CBT ----------
+  let fullPicked = ['English'];
+  function drawFull() {
+    const me = meV(); if (!me) return;
+    if (me.subjects && me.subjects.length === 4 && fullPicked.length === 1) fullPicked = me.subjects.slice();
+    $('fullLock').innerHTML = me.appActive ? '' : `<div class="alert warn"><span><b>🔒 Full CBT mocks are part of App Access.</b></span><a class="btn btn-nv sm" href="#join" data-renew="${me.type === 'PREMIUM' ? 'APP_PREMIUM' : 'APP'}">Get App Access</a></div>`;
+    drawSubs($('fullSubs'), fullPicked);
+  }
+  $('fullLock').addEventListener('click', e => { const a = e.target.closest('[data-renew]'); if (a) { S.plan = a.dataset.renew; S.joinItem = null; } });
+  subClick($('fullSubs'), $('fullErr'), () => fullPicked, v => fullPicked = v);
+  $('fullGo').onclick = async () => {
+    const me = meV();
+    if (!me.appActive) { S.plan = me.type === 'PREMIUM' ? 'APP_PREMIUM' : 'APP'; location.hash = '#join'; return; }
+    if (fullPicked.length !== 4) { $('fullErr').textContent = 'Pick English and 3 other subjects.'; return; }
+    $('fullErr').textContent = 'Getting your questions…';
+    try {
+      const seen = Object.keys(store.get('seen', {}));
+      const d = await api('fullMock', { subjects: fullPicked.join(','), seen }, 'member');
+      if (!d.ok) { $('fullErr').textContent = d.msg; return; }
+      if (!d.questions.length) { $('fullErr').textContent = 'The question bank for these subjects is still being filled. Check back soon.'; return; }
+      $('fullErr').textContent = '';
+      const n = d.questions.length;
+      startExam({ title: 'Full CBT mock', mode: 'full', subjects: fullPicked.slice(), questions: d.questions, minutes: Math.max(10, Math.round(120 * n / 180)), scale400: true, back: '#full' });
+      if (n < 180) toast(`The bank has ${n} questions for these subjects so far, so your time is ${Math.max(10, Math.round(120 * n / 180))} minutes.`, 5000);
+    } catch (err) { $('fullErr').textContent = errMsg(err); }
+  };
+
+  // ---------- free sample ----------
+  let freePicked = ['English'];
+  function drawFree() { $('freeName').value = store.get('name', ''); drawSubs($('freeSubs'), freePicked); }
+  subClick($('freeSubs'), $('freeErr'), () => freePicked, v => freePicked = v);
+  $('freeForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const name = $('freeName').value.trim();
+    if (!name) { $('freeErr').textContent = 'Please type your name.'; return; }
+    if (freePicked.length !== 4) { $('freeErr').textContent = 'Pick 3 subjects besides English.'; return; }
+    store.set('name', name);
+    const qs = []; freePicked.forEach(s => qs.push(...shuffle(FREE.filter(q => q.s === s)).slice(0, 10)));
+    startExam({ title: 'Free sample test', mode: 'free', name, subjects: freePicked.slice(), questions: qs, minutes: 20, scale400: true, back: '#free' });
+  });
+
+  // ---------- exam engine ----------
+  let EX = null, RES = null, tick = null, autosave = null;
+  function startExam(cfg) {
+    if (!cfg.questions.length) { toast('No questions available for this yet.'); return; }
+    const subs = cfg.subjects.filter(s => cfg.questions.some(q => q.s === s));
+    const end = cfg.end || (cfg.minutes ? Date.now() + cfg.minutes * 60000 : null);
+    EX = Object.assign({ name: (meV() && meV().name) || store.get('name', 'Student') }, cfg, { subjects: subs, ans: cfg.ans || {}, cur: { s: subs[0], i: 0 }, end });
+    EX.bySub = {}; subs.forEach(s => EX.bySub[s] = cfg.questions.filter(q => q.s === s));
+    $('exSubmit').textContent = cfg.mode === 'practice' ? 'Finish' : 'Submit';
+    $('exMapNote').textContent = cfg.instant ? 'Green: right · red: wrong.' : 'Green: answered.';
+    location.hash = '#exam'; drawExam(); runTimer();
+    clearInterval(autosave);
+    if (cfg.mode === 'mock') autosave = setInterval(saveMock, 30000);
+  }
+  const key = (s, i) => s + ':' + i;
+  function drawExam() {
+    if (!EX) return;
+    const { s, i } = EX.cur, list = EX.bySub[s], q = list[i], mine = EX.ans[key(s, i)];
+    const reveal = EX.instant && mine !== undefined;
+    $('exTabs').innerHTML = EX.subjects.length > 1 ? EX.subjects.map(x => `<button type="button" class="tab ${x === s ? 'on' : ''}" data-s="${esc(x)}">${esc(x)}</button>`).join('') : `<span class="block nv" style="font-size:20px">${esc(EX.title)}</span>`;
+    $('exNo').textContent = `${s} · Question ${i + 1} of ${list.length}${q.l ? ' · Level ' + q.l : ''}`;
+    $('exQ').innerHTML = esc(q.q).replace(/\n/g, '<br>') + (q.img ? `<img class="qimg" src="${esc(q.img)}" alt="Diagram for this question" loading="lazy">` : '');
+    $('exOpts').innerHTML = q.o.map((o, j) => {
+      let cls = mine === j ? 'on' : '';
+      if (reveal) cls = j === q.a ? 'right' : j === mine ? 'wrong' : 'dim';
+      return `<button type="button" class="opt ${cls}" data-j="${j}" ${reveal ? 'disabled' : ''}><span class="k">${OPT[j]}</span><span>${esc(o)}</span></button>`;
+    }).join('');
+    if (reveal) {
+      const saved = store.get('saved', []).some(x => x.id === q.id);
+      $('exFeed').innerHTML = `<div class="feed ${mine === q.a ? 'ok' : 'no'}"><b>${mine === q.a ? '✅ Correct!' : '❌ Not quite. The answer is ' + OPT[q.a] + '.'}</b>${q.e ? `<div class="ex">${fmtExpl(q.e)}</div>` : ''}<div class="fb"><button type="button" class="btn-line sm" id="exSave">${saved ? '★ Saved' : '☆ Save'}</button><button type="button" class="btn-line sm" id="exReport">Report a mistake</button></div></div>`;
+    } else $('exFeed').innerHTML = '';
+    $('exMap').innerHTML = list.map((qq, j) => {
+      const a = EX.ans[key(s, j)];
+      let c = a !== undefined ? 'done' : '';
+      if (EX.instant && a !== undefined) c = a === qq.a ? 'done' : 'bad';
+      return `<button type="button" class="n ${c} ${j === i ? 'cur' : ''}" data-i="${j}">${j + 1}</button>`;
+    }).join('');
+  }
+  function fmtExpl(e) { return esc(e).replace(/\n/g, '<br>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); }
+  function move(d) {
+    let { s, i } = EX.cur, si = EX.subjects.indexOf(s); i += d;
+    if (i >= EX.bySub[s].length) { if (si < EX.subjects.length - 1) { s = EX.subjects[si + 1]; i = 0; } else i = EX.bySub[s].length - 1; }
+    if (i < 0) { if (si > 0) { s = EX.subjects[si - 1]; i = EX.bySub[s].length - 1; } else i = 0; }
+    EX.cur = { s, i }; drawExam();
+  }
+  function pick(j) {
+    const k = key(EX.cur.s, EX.cur.i);
+    if (EX.instant && EX.ans[k] !== undefined) return;
+    EX.ans[k] = j;
+    if (EX.instant) {
+      const q = EX.bySub[EX.cur.s][EX.cur.i];
+      const seen = store.get('seen', {}); seen[q.id] = 1; store.set('seen', seen);
+      const ts = store.get('tstat', {}), tk = q.s + '|' + q.t; ts[tk] = ts[tk] || { c: 0, n: 0 }; ts[tk].n++; if (j === q.a) ts[tk].c++; store.set('tstat', ts);
+    }
+    if (EX.mode === 'mock') { clearTimeout(pick._t); pick._t = setTimeout(saveMock, 4000); }
+    drawExam();
+  }
+  function runTimer() {
+    clearInterval(tick);
+    if (!EX.end) { $('timer').classList.add('hide'); return; }
+    $('timer').classList.remove('hide');
+    const f = () => {
+      if (!EX) return clearInterval(tick);
+      const l = Math.max(0, EX.end - Date.now()), h = Math.floor(l / 3600000), m = Math.floor(l / 60000) % 60, sec = Math.floor(l / 1000) % 60;
+      $('timer').textContent = (h ? h + ':' : '') + `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+      $('timer').classList.toggle('low', l < 120000);
+      if (l <= 0) finish(true);
+    };
+    f(); tick = setInterval(f, 500);
+  }
+  function askSubmit() {
+    if (!EX) return;
+    resetModal();
+    const total = EX.questions.length, done = Object.keys(EX.ans).length;
+    $('modalH').textContent = EX.mode === 'practice' ? 'Finish practice?' : 'Submit your exam?';
+    $('modalTxt').textContent = `You have answered ${done} of ${total} questions.${done < total && EX.mode !== 'practice' ? ' Unanswered questions score zero.' : ''}`;
+    $('modalYes').textContent = EX.mode === 'practice' ? 'Yes, finish' : 'Yes, submit';
+    $('modal').classList.remove('hide'); $('modalYes').focus();
+  }
+  function mockAnswers() { const out = {}; EX.subjects.forEach(s => EX.bySub[s].forEach((q, i) => { const a = EX.ans[key(s, i)]; if (a !== undefined) out[q.id] = a; })); return out; }
+  async function saveMock() { if (!EX || EX.mode !== 'mock') return; try { await api('mockSave', { mockId: EX.mockId, answers: mockAnswers() }, 'member'); } catch (e) { } }
+  async function finish() {
+    if (!EX) return;
+    clearInterval(tick); clearInterval(autosave); closeModal();
+    if (EX.mode === 'mock') {
+      const ex = EX, answers = mockAnswers();
+      EX = null; $('timer').classList.add('hide');
+      $('mockBox').innerHTML = '<div class="card"><p>Submitting your answers…</p></div>';
+      location.hash = '#mock';
+      for (let t = 0; t < 3; t++) {
+        try {
+          const d = await api('mockSubmit', { mockId: ex.mockId, answers }, 'member');
+          if (d.ok) { toast('✅ Mock submitted. Results drop at ' + (d.resultsAt ? fmtHM(d.resultsAt) : '11:00 pm') + '.', 5000); await loadMe(); drawMock(); return; }
+          $('mockBox').innerHTML = `<div class="card"><p class="err">${esc(d.msg || 'Could not submit.')}</p></div>`; return;
+        } catch (err) { await new Promise(r => setTimeout(r, 2500)); }
+      }
+      $('mockBox').innerHTML = `<div class="card"><p class="err">We could not reach PSA to submit. Your answers were saved every 30 seconds, and the last save will be marked. Check your internet.</p><button class="btn-or" type="button" id="retrySub">Try again</button></div>`;
+      $('retrySub').onclick = async () => { try { const d = await api('mockSubmit', { mockId: ex.mockId, answers }, 'member'); if (d.ok) { await loadMe(); drawMock(); } } catch (e) { toast(NET); } };
+      return;
+    }
+    const per = {};
+    EX.subjects.forEach(s => {
+      const list = EX.bySub[s]; let c = 0, n = 0;
+      list.forEach((q, i) => { const a = EX.ans[key(s, i)]; if (EX.mode === 'practice' && a === undefined) return; n++; if (a === q.a) c++; });
+      if (EX.mode !== 'practice') n = list.length;
+      per[s] = { c, n, pct: n ? Math.round(c / n * 100) : 0 };
+    });
+    const total = EX.scale400 ? Object.values(per).reduce((a, x) => a + x.pct, 0) : null;
+    if (EX.mode === 'full' || EX.mode === 'free') {
+      const seen = store.get('seen', {}), ts = store.get('tstat', {});
+      EX.subjects.forEach(s => EX.bySub[s].forEach((q, i) => {
+        if (EX.mode === 'full') seen[q.id] = 1;
+        const a = EX.ans[key(s, i)]; if (a === undefined || !q.t) return;
+        const tk = q.s + '|' + q.t; ts[tk] = ts[tk] || { c: 0, n: 0 }; ts[tk].n++; if (a === q.a) ts[tk].c++;
+      }));
+      store.set('seen', seen); store.set('tstat', ts);
+    }
+    RES = { ex: EX, per, total, at: Date.now() };
+    const hist = store.get('history', []);
+    hist.unshift({ at: RES.at, mode: EX.mode, title: EX.title, per: Object.fromEntries(Object.entries(per).map(([k, v]) => [k, v.pct])), total });
+    store.set('history', hist.slice(0, 60));
+    if (S.tok && EX.mode !== 'free') api('result', { mode: EX.mode, title: EX.title, subjects: EX.subjects.join(', '), scores: EX.subjects.map(s => s + ' ' + per[s].pct).join(', '), total: total == null ? per[EX.subjects[0]].pct + '%' : total }, 'member').catch(() => { });
+    EX = null; location.hash = '#result'; drawResult();
+  }
+  function drawResult() {
+    const { ex, per, total } = RES;
+    const name = ex.name || 'Student';
+    if (total != null) {
+      const max = ex.subjects.length * 100;
+      $('resTot').innerHTML = `${total}<small>/${max}</small>`;
+      $('resMsg').textContent = max === 400 ? (total >= 300 ? `Excellent, ${name}! That is a 300+ score.` : total >= 250 ? `Good work, ${name}. A little more and you hit 300.` : total >= 200 ? `Fair attempt, ${name}. Study the corrections and try again.` : `Don't give up, ${name}. Go through the corrections below.`) : `Well done, ${name}.`;
+    } else {
+      const s0 = per[ex.subjects[0]], c = Object.values(per).reduce((a, x) => a + x.c, 0), n = Object.values(per).reduce((a, x) => a + x.n, 0), p = n ? Math.round(c / n * 100) : 0;
+      $('resTot').innerHTML = `${p}<small>%</small>`;
+      $('resMsg').textContent = `${c} right out of ${n} answered. ` + (p >= 80 ? `Strong, ${name}! You know this.` : p >= 50 ? `Getting there, ${name}. Read the explanations below.` : `This needs more work, ${name}. Study the corrections.`);
+      void s0;
+    }
+    $('resBars').innerHTML = ex.subjects.map(s => `<div class="bar"><div class="l"><span>${esc(s)}</span><span>${per[s].pct}${total != null ? '/100' : '%'} · ${per[s].c} of ${per[s].n}</span></div><div class="t"><i style="width:${per[s].pct}%"></i></div></div>`).join('');
+    $('resActs').innerHTML = `<a class="btn btn-or" href="${esc(ex.back || '#dash')}">${ex.mode === 'practice' ? 'More practice' : 'Take another test'}</a><button class="btn-nv" id="resCopy" type="button">Copy my result</button>${ex.mode === 'free' ? '<a class="btn btn-line" href="#join">Get every topic</a>' : ''}`;
+    $('resCopy').onclick = async () => {
+      const txt = `PSA result (${ex.title})\nName: ${ex.name}\n` + ex.subjects.map(s => `${s}: ${per[s].pct}${total != null ? '/100' : '%'}`).join('\n') + (total != null ? `\nTotal: ${total}/${ex.subjects.length * 100}` : '');
+      try { await navigator.clipboard.writeText(txt); toast('Copied. Paste it in your class group.'); } catch (e) { toast(txt); }
+    };
+    $('resReview').innerHTML = reviewHtml(ex.subjects.flatMap(s => ex.bySub[s].map((q, i) => Object.assign({}, q, { mine: ex.ans[key(s, i)] }))), ex.mode === 'practice');
+  }
+  function reviewHtml(list, skipUnanswered) {
+    return list.filter(q => !(skipUnanswered && q.mine === undefined)).map((q, i) => {
+      const a = q.mine, ok = a === q.a;
+      return `<div class="ri ${ok ? '' : 'x'}"><div class="q">${esc(q.s)} ${i + 1}. ${esc(q.q)}</div>${q.img ? `<img class="qimg" src="${esc(q.img)}" alt="" loading="lazy">` : ''}<div class="a">Your answer: <b class="${ok ? 'ok' : 'no'}">${a === undefined || a === null ? 'Not answered' : OPT[a] + '. ' + esc(q.o[a])}</b>${ok ? '' : ` · Correct: <b class="ok">${OPT[q.a]}. ${esc(q.o[q.a])}</b>`}</div>${q.e ? `<div class="e">${fmtExpl(q.e)}</div>` : ''}</div>`;
+    }).join('');
+  }
+  $('exTabs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (b) { EX.cur = { s: b.dataset.s, i: 0 }; drawExam(); } });
+  $('exOpts').addEventListener('click', e => { const b = e.target.closest('.opt'); if (b && !b.disabled) pick(+b.dataset.j); });
+  $('exMap').addEventListener('click', e => { const b = e.target.closest('.n'); if (b) { EX.cur.i = +b.dataset.i; drawExam(); } });
+  $('exFeed').addEventListener('click', e => {
+    if (!EX) return;
+    const q = EX.bySub[EX.cur.s][EX.cur.i];
+    if (e.target.id === 'exSave') {
+      let saved = store.get('saved', []);
+      if (saved.some(x => x.id === q.id)) saved = saved.filter(x => x.id !== q.id); else saved.unshift({ id: q.id, s: q.s, t: q.t, l: q.l, q: q.q, o: q.o, a: q.a, e: q.e, img: q.img });
+      store.set('saved', saved.slice(0, 300)); drawExam();
+    }
+    if (e.target.id === 'exReport') {
+      confirmBox('Report a mistake', '<label class="f" for="repNote">What is wrong with this question?</label><textarea id="repNote" rows="3" placeholder="e.g. The answer should be B because…"></textarea>', 'Send report', async () => {
+        const note = ($('repNote') || {}).value || '';
+        try { await api('report', { qid: q.id, note: q.s + ' · ' + q.t + ' · ' + note }, 'member'); toast('Thank you! The tutor will check it.'); } catch (err) { toast(NET); }
+      });
+      setTimeout(() => $('repNote') && $('repNote').focus(), 50);
+    }
+  });
+  $('exPrev').onclick = () => move(-1); $('exNext').onclick = () => move(1);
+  $('exSubmit').onclick = askSubmit;
+  resetModal();
+  addEventListener('keydown', e => {
+    if (!EX || location.hash !== '#exam' || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key.toUpperCase();
+    if (!$('modal').classList.contains('hide')) { if (k === 'ESCAPE') closeModal(); return; }
+    const j = OPT.indexOf(k);
+    if (j >= 0) pick(j); else if (k === 'N') move(1); else if (k === 'P') move(-1); else if (k === 'S') askSubmit();
+  });
+
+  // calculator
+  let cexp = '';
+  const CK = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '0', '.', 'C', '+', '(', ')', '⌫', '='];
+  $('calcKeys').innerHTML = CK.map(k => `<button type="button" class="${k === '=' ? 'eq' : ''}" data-k="${k}">${k}</button>`).join('');
+  $('calcKeys').addEventListener('click', e => {
+    const k = e.target.closest('button')?.dataset.k; if (!k) return;
+    if (k === 'C') cexp = ''; else if (k === '⌫') cexp = cexp.slice(0, -1);
+    else if (k === '=') {
+      const ex = cexp.replace(/÷/g, '/').replace(/×/g, '*').replace(/−/g, '-');
+      if (/^[0-9+\-*/().\s]+$/.test(ex)) { try { const v = Function('"use strict";return (' + ex + ')')(); cexp = Number.isFinite(v) ? String(+v.toFixed(8)) : ''; } catch (err) { cexp = 'Error'; } } else cexp = 'Error';
+    } else { if (cexp === 'Error') cexp = ''; cexp += k; }
+    $('calcOut').textContent = cexp || '0';
+  });
+  $('calcBtn').onclick = () => $('calc').classList.toggle('hide');
+
+  // ---------- biweekly mock ----------
+  let mockPicked = ['English'];
+  async function drawMock() {
+    const box = $('mockBox');
+    if (S.viewMock) { const id = S.viewMock; S.viewMock = null; showMockResult(id); return; }
+    box.innerHTML = '<p class="note">Loading…</p>';
+    await loadMe();
+    const mk = S.me && S.me.mock, me = meV();
+    if (!mk) { box.innerHTML = `<h1 class="h1">PSA Mock</h1><div class="card"><p>No mock is scheduled right now. The next biweekly mock will show here.</p>${S.me && S.me.lastMock ? `<button class="btn-or" type="button" data-res="${esc(S.me.lastMock.id)}">See my last result</button>` : ''}</div>`; return; }
+    const info = `<div class="mockinfo"><div><b>${esc(fmtD(mk.opens))}</b><span>date</span></div><div><b>${esc(fmtHM(mk.opens))} – ${esc(fmtHM(mk.closes))}</b><span>start any time in this window</span></div><div><b>${esc(mk.perSubject * 4)} questions</b><span>${esc(mk.perSubject)} per subject</span></div><div><b>${esc(mk.minutes)} minutes</b><span>once you start</span></div><div><b>${esc(fmtHM(mk.resultsAt))}</b><span>results for everyone</span></div></div>`;
+    let act = '';
+    if (!mk.allowed) act = `<div class="alert warn"><span>${esc(mk.why)}</span>${me.type !== 'PREMIUM' ? '<a class="btn btn-nv sm" href="#join" data-renew="CLASS">Join the Premium Class</a>' : '<a class="btn btn-nv sm" href="#join" data-renew="CLASS">Renew</a>'}</div>`;
+    else if (mk.status === 'soon') act = `<div class="bigcount" data-to="${mk.opens}"></div><p>Opens <b>${esc(fmtT(mk.opens))}</b>. 9pm is a hard close, so start early to get your full ${esc(mk.minutes)} minutes.</p>`;
+    else if (mk.status === 'open' && mk.attempt !== 'submitted' && mk.attempt !== 'timeup') {
+      act = `<p><b>The mock is open.</b> It closes at ${esc(fmtHM(mk.closes))} sharp. <span class="bigcount inline" data-to="${mk.closes}"></span> left.</p>`;
+      if (mk.attempt === 'none' && mk.needSubjects) act += `<label class="f">Pick your subjects</label><div class="subs" id="mkSubs"></div><div class="err" id="mkErr"></div>`;
+      act += `<button class="btn-or big" type="button" id="mkStart">${mk.attempt === 'running' ? 'Continue my mock' : 'Start the mock'}</button>`;
+    } else if (mk.status !== 'results') act = `<div class="okbox"><b>✅ ${mk.attempt === 'none' ? 'This mock has closed.' : 'Submitted.'}</b> Results drop for everyone at ${esc(fmtHM(mk.resultsAt))}.</div><div class="bigcount" data-to="${mk.resultsAt}"></div>`;
+    else act = mk.attempt !== 'none' ? `<button class="btn-or big" type="button" data-res="${esc(mk.id)}">See my result</button>` : '<p>Results are out. You did not sit this mock.</p>';
+    box.innerHTML = `<p class="kalam" style="font-size:22px;margin:0;color:var(--or)">Every 2 weeks · ${esc(new Date(mk.opens).toLocaleDateString('en-NG', { timeZone: LAGOS, weekday: 'long' }))}</p><h1 class="h1">${esc(mk.title)}</h1>${info}<div class="card" style="margin-top:16px">${act}</div>${S.me.lastMock && S.me.lastMock.id !== mk.id ? `<button class="btn-line" type="button" data-res="${esc(S.me.lastMock.id)}" style="margin-top:14px">My last result: ${esc(S.me.lastMock.title)}</button>` : ''}`;
+    if ($('mkSubs')) { if (me.subjects && me.subjects.length === 4) mockPicked = me.subjects.slice(); drawSubs($('mkSubs'), mockPicked); subClick($('mkSubs'), $('mkErr'), () => mockPicked, v => mockPicked = v); }
+    if ($('mkStart')) $('mkStart').onclick = () => {
+      if (mk.attempt === 'none') {
+        if (mk.needSubjects && mockPicked.length !== 4) { $('mkErr').textContent = 'Pick English and 3 other subjects.'; return; }
+        const rem = mk.closes - Date.now();
+        if (rem < mk.minutes * 60000) { confirmBox('Late start', `<p>⚠️ The mock closes at <b>${esc(fmtHM(mk.closes))}</b>. You'll only have <b>${Math.max(1, Math.ceil(rem / 60000))} minute${Math.ceil(rem / 60000) > 1 ? 's' : ''}</b>, not ${esc(mk.minutes)} minutes. Start anyway?</p>`, 'Start anyway', () => startMock(mk)); return; }
+      }
+      startMock(mk);
+    };
+    tickCounts();
+  }
+  $('mockBox').addEventListener('click', e => {
+    const r = e.target.closest('[data-res]'); if (r) { showMockResult(r.dataset.res); return; }
+    const a = e.target.closest('[data-renew]'); if (a) { S.plan = a.dataset.renew; S.joinItem = null; }
+  });
+  function tickCounts() {
+    clearInterval(tickCounts._t);
+    const f = () => {
+      const els = document.querySelectorAll('.bigcount[data-to]');
+      if (!els.length || !location.hash.startsWith('#mock')) { clearInterval(tickCounts._t); return; }
+      els.forEach(el => {
+        const ms = Number(el.dataset.to) - Date.now();
+        if (ms <= 0) { clearInterval(tickCounts._t); drawMock(); return; }
+        const s = Math.floor(ms / 1000), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
+        el.textContent = el.classList.contains('inline') ? left(ms) : (d ? d + 'd ' : '') + `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+      });
+    };
+    f(); tickCounts._t = setInterval(f, 1000);
+  }
+  async function startMock(mk) {
+    try {
+      $('mkStart') && ($('mkStart').textContent = 'Opening your paper…');
+      const d = await api('mockStart', { mockId: mk.id, subjects: mockPicked.join(',') }, 'member');
+      if (!d.ok) { toast(d.msg, 5000); drawMock(); return; }
+      const qs = d.questions.map(q => ({ id: q.id, s: q.s, q: q.q, o: q.o, img: q.img }));
+      const ans = {};
+      d.subjects.forEach(s => qs.filter(q => q.s === s).forEach((q, i) => { if (d.answers[q.id] !== undefined) ans[s + ':' + i] = Number(d.answers[q.id]); }));
+      startExam({ title: d.title, mode: 'mock', mockId: mk.id, subjects: d.subjects, questions: qs, end: Date.now() + (d.endsAt - d.now), ans, scale400: true });
+    } catch (err) { toast(errMsg(err)); drawMock(); }
+  }
+  async function showMockResult(id) {
+    const box = $('mockBox');
+    box.innerHTML = '<p class="note">Loading your result…</p>';
+    try {
+      const d = await api('mockResult', { mockId: id }, 'member');
+      if (!d.ok) { box.innerHTML = `<div class="card"><p>${esc(d.msg)}</p><a class="btn btn-line" href="#dash">Back</a></div>`; return; }
+      const me = meV(), subs = Object.keys(d.scores);
+      const ord = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
+      box.innerHTML = `<p class="kalam" style="font-size:22px;margin:0;color:var(--or)">${esc(fmtD(d.date))}</p><h1 class="h1">${esc(d.title)} result</h1>
+        <div class="resbig"><div class="score"><div class="v">${d.total}<small>/400</small></div><p style="font-weight:700;font-size:20px;margin:6px 0 0">${ord(d.position)} of ${d.of}</p></div>
+        <div class="card" style="display:grid;gap:14px;align-content:center">${subs.map(s => `<div class="bar"><div class="l"><span>${esc(s)}</span><span>${d.scores[s].score}/100 · ${d.scores[s].c} of ${d.scores[s].n}</span></div><div class="t"><i style="width:${d.scores[s].score}%"></i></div></div>`).join('')}</div></div>
+        <div class="row" style="margin:18px 0"><button class="btn-or" type="button" id="slipBtn">Get my result slip</button><a class="btn btn-line" href="#dash">Back to My PSA</a></div>
+        <div id="slipOut"></div>
+        <h2 class="h2" style="font-size:34px">Top 10</h2><div class="lb">${d.top.map((r, i) => `<div class="r ${r.name === me.name ? 'me' : ''}"><b>${i + 1}</b><span>${esc(r.name)}</span><span class="s">${r.total}</span></div>`).join('')}</div>
+        <h2 class="h2" style="font-size:34px;margin-top:26px">Corrections</h2>${reviewHtml(d.review.map(q => Object.assign({}, q, { mine: q.mine === null ? undefined : q.mine })))}`;
+      $('slipBtn').onclick = () => makeSlip(d, me, ord(d.position));
+    } catch (err) { box.innerHTML = `<div class="card"><p class="err">${esc(errMsg(err))}</p></div>`; }
+  }
+  async function makeSlip(d, me, pos) {
+    const out = $('slipOut'); out.innerHTML = '<p class="note">Making your slip…</p>';
+    try { await Promise.all([document.fonts.load('80px Anton'), document.fonts.load('700 30px Poppins'), document.fonts.load('30px Kalam')]); } catch (e) { }
+    const W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#f7580e'; g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgba(0,0,0,.09)'; for (let y = 11; y < H; y += 26) for (let x = 11; x < W; x += 26) { g.beginPath(); g.arc(x, y, 2.6, 0, 7); g.fill(); }
+    const logo = new Image(); logo.src = 'logo-white.png';
+    await new Promise(r => { logo.onload = r; logo.onerror = r; });
+    if (logo.naturalWidth) { const lh = 92, lw = lh * logo.naturalWidth / logo.naturalHeight; g.drawImage(logo, 70, 60, lw, lh); }
+    g.save(); g.translate(70, 210); g.rotate(-0.025);
+    g.fillStyle = '#0c1c46'; g.fillRect(0, 0, 640, 104);
+    g.fillStyle = '#fff'; g.font = '84px Anton, Impact, sans-serif'; g.fillText('MOCK RESULT', 24, 88); g.restore();
+    g.fillStyle = '#fff'; g.font = '34px Kalam, cursive'; g.fillText(d.title + ' · ' + fmtD(d.date), 74, 370);
+    // card
+    const cx = 70, cy = 420, cw = W - 140, ch = 700;
+    g.fillStyle = '#c94204'; g.fillRect(cx + 18, cy + 18, cw, ch);
+    g.fillStyle = '#fff4e6'; g.fillRect(cx, cy, cw, ch);
+    g.fillStyle = '#0c1c46'; g.font = '700 46px Poppins, sans-serif'; g.fillText(me.name.length > 26 ? me.name.slice(0, 25) + '…' : me.name, cx + 46, cy + 86);
+    g.fillStyle = '#5b6170'; g.font = '600 28px Poppins, sans-serif'; g.fillText(me.type === 'PREMIUM' ? me.id : 'PSA App student', cx + 46, cy + 130);
+    g.fillStyle = '#f7580e'; g.font = '230px Anton, Impact, sans-serif'; g.fillText(String(d.total), cx + 40, cy + 380);
+    const tw = g.measureText(String(d.total)).width;
+    g.fillStyle = '#0c1c46'; g.font = '80px Anton, Impact, sans-serif'; g.fillText('/400', cx + 56 + tw, cy + 380);
+    g.save(); g.translate(cx + cw - 250, cy + 210); g.rotate(0.08);
+    g.strokeStyle = '#cf2026'; g.lineWidth = 7; g.strokeRect(0, 0, 220, 120);
+    g.fillStyle = '#cf2026'; g.font = '64px Anton, Impact, sans-serif'; g.textAlign = 'center'; g.fillText(pos.toUpperCase(), 110, 74);
+    g.font = '26px Anton, Impact, sans-serif'; g.fillText('OF ' + d.of, 110, 106); g.restore(); g.textAlign = 'left';
+    let y = cy + 450;
+    Object.keys(d.scores).forEach(s => {
+      g.fillStyle = '#0c1c46'; g.font = '600 32px Poppins, sans-serif'; g.fillText(s, cx + 46, y);
+      g.textAlign = 'right'; g.font = '44px Anton, Impact, sans-serif'; g.fillText(String(d.scores[s].score), cx + cw - 46, y + 4); g.textAlign = 'left';
+      g.fillStyle = '#f0dccd'; g.fillRect(cx + 330, y - 22, cw - 470, 16);
+      g.fillStyle = '#f7580e'; g.fillRect(cx + 330, y - 22, (cw - 470) * d.scores[s].score / 100, 16);
+      y += 62;
+    });
+    g.fillStyle = '#0c1c46'; g.font = '44px Anton, Impact, sans-serif'; g.fillText('UTME 2027: THE 300+ JOURNEY', 74, 1210);
+    g.fillStyle = '#fff'; g.font = '600 26px Poppins, sans-serif'; g.fillText('Perpetual Success Academy · perpetualsuccessacademy.github.io', 74, 1262);
+    cv.toBlob(blob => {
+      const url = URL.createObjectURL(blob);
+      out.innerHTML = `<img class="slipimg" src="${url}" alt="Your PSA mock result slip"><div class="row" style="margin:12px 0 26px"><a class="btn btn-or" href="${url}" download="PSA-mock-result.png">Download</a>${navigator.canShare ? '<button class="btn-nv" type="button" id="slipShare">Share to WhatsApp Status</button>' : ''}</div>`;
+      if ($('slipShare')) $('slipShare').onclick = async () => {
+        const file = new File([blob], 'PSA-mock-result.png', { type: 'image/png' });
+        try { if (navigator.canShare({ files: [file] })) await navigator.share({ files: [file], text: 'My PSA mock result 🔥 #PSA300Plus' }); else toast('Download it, then post it from your gallery.'); } catch (e) { }
+      };
+    }, 'image/png');
+  }
+
+  // ---------- progress ----------
+  function drawTracker() {
+    const done = store.get('topics', {}), hist = store.get('history', []), ts = store.get('tstat', {});
+    const weak = Object.entries(ts).filter(([, v]) => v.n >= 5).map(([k, v]) => ({ k, s: k.split('|')[0], t: k.split('|')[1], p: Math.round(v.c / v.n * 100), n: v.n })).sort((a, b) => a.p - b.p).slice(0, 3);
+    $('weak').innerHTML = weak.length ? `<div class="card weak"><h3 class="h3">Your 3 weakest topics</h3><p class="note">From your practice and tests. Work on these next.</p>${weak.map(w => `<div class="wk"><span><b>${esc(w.t)}</b><small>${esc(w.s)} · ${w.p}% of ${w.n}</small></span><button class="btn-or sm" type="button" data-wk="${esc(w.k)}">Practise</button></div>`).join('')}</div>` : `<div class="card weak"><h3 class="h3">Weak-topic finder</h3><p class="note">Answer at least 5 questions in a topic and your weakest topics show here.</p></div>`;
+    $('trk').innerHTML = SUBJECTS.map(s => {
+      const topics = window.SYLLABUS[s], got = topics.filter(t => done[s + '|' + t]).length;
+      const cov = Math.round(got / topics.length * 100);
+      const recent = hist.filter(h => h.per && h.per[s] != null).slice(0, 3).map(h => h.per[s]);
+      const avg = recent.length ? Math.round(recent.reduce((a, b) => a + b, 0) / recent.length) : null;
+      const ready = avg == null ? cov : Math.round(cov * 0.5 + avg * 0.5);
+      return `<details><summary><div><h3>${esc(s)}</h3><span class="note">${got} of ${topics.length} topics covered${avg != null ? ` · recent scores ${avg}%` : ' · take a test to sharpen this'}</span></div><div style="text-align:right"><div class="ready">${ready}%</div><span class="note">ready</span></div></summary>
+        <div class="bar" style="margin:10px 0"><div class="t"><i style="width:${cov}%;background:var(--or)"></i></div></div>
+        ${topics.map(t => `<label class="chk"><input type="checkbox" data-k="${esc(s + '|' + t)}" ${done[s + '|' + t] ? 'checked' : ''}>${esc(t)}</label>`).join('')}</details>`;
+    }).join('');
+  }
+  $('weak').addEventListener('click', e => { const b = e.target.closest('[data-wk]'); if (!b) return; const [s, t] = b.dataset.wk.split('|'); prSub = s; prOpen = t; location.hash = '#practice'; });
+  $('trk').addEventListener('change', e => {
+    if (e.target.type !== 'checkbox') return;
+    const done = store.get('topics', {}); done[e.target.dataset.k] = e.target.checked; store.set('topics', done);
+    const open = [...document.querySelectorAll('#trk details')].map(d => d.open);
+    drawTracker(); document.querySelectorAll('#trk details').forEach((d, i) => d.open = open[i]);
+  });
+
+  // ---------- books, videos, news ----------
+  async function drawBooks() {
+    if (!S.pub) await loadPub();
+    const books = (S.pub && S.pub.books) || [], owned = (S.me && S.me.books) || [];
+    $('booksList').innerHTML = books.length ? books.map(b => {
+      const mine = owned.includes(b.id);
+      return `<div class="book"><div class="cover">${b.cover ? `<img src="${esc(b.cover)}" alt="" loading="lazy">` : `<span>PSA</span><b>${esc(b.title)}</b>`}</div><div class="bi"><h3>${esc(b.title)}</h3><p>${esc(b.desc)}</p>
+        ${b.status !== 'LIVE' ? '<span class="pill">Coming soon</span>' : mine ? `<button class="btn-or" type="button" data-open="${esc(b.id)}">Open book</button>` : `<button class="btn-or" type="button" data-buy="${esc(b.id)}">Buy · ${naira(b.price)}</button>`}</div></div>`;
+    }).join('') : `<div class="card"><h3 class="h3">PSA books are coming</h3><p>Our tutors are writing PSA books. They'll show here, each with its own price, as soon as they're ready.</p></div>`;
+  }
+  $('booksList').addEventListener('click', async e => {
+    const buy = e.target.closest('[data-buy]'), open = e.target.closest('[data-open]');
+    if (buy) { S.joinItem = 'BOOK:' + buy.dataset.buy; S.plan = S.joinItem; store.set('lastPay', null); location.hash = '#join'; }
+    if (open) {
+      const w = window.open('', '_blank');
+      try { const d = await api('book', { bookId: open.dataset.open }, 'member'); if (d.ok) { if (w) w.location = d.url; else location.href = d.url; } else { if (w) w.close(); toast(d.msg); } } catch (err) { if (w) w.close(); toast(errMsg(err)); }
+    }
+  });
+  function vidCard(v) {
+    const id = ytId(v.url);
+    return `<a class="vid" href="${esc(v.url)}" target="_blank" rel="noopener"><div class="th">${id ? `<img src="https://i.ytimg.com/vi/${esc(id)}/hqdefault.jpg" alt="" loading="lazy">` : ''}<span>▶</span></div><b>${esc(v.title)}</b><small>${v.time ? esc(fmtD(v.time)) : ''}${Date.now() - v.time < 3 * 86400000 ? ' · <i>NEW</i>' : ''}</small></a>`;
+  }
+  async function drawVideos() {
+    if (S.tok) loadMe().then(() => { if (location.hash === '#videos') paintVideos(); });
+    paintVideos();
+  }
+  function paintVideos() {
+    const gen = (S.pub && S.pub.videos) || [], prem = (S.me && S.me.premiumVideos) || [];
+    const me = meV();
+    $('vidPrem').innerHTML = me && me.classActive ? `<h2 class="h2" style="font-size:34px">Premium class videos</h2><div class="vids">${prem.length ? prem.map(vidCard).join('') : '<p class="note">Premium class videos will show here.</p>'}</div>` : '';
+    $('vidList').innerHTML = (gen.length ? gen.map(vidCard).join('') : '<p class="note">Our latest YouTube lessons will show here.</p>') ;
+    $('vidList').insertAdjacentHTML('afterend', '');
+  }
+  function newsItem(n) { return `<article class="news"><small>${n.time ? esc(fmtD(n.time)) : ''}</small><h3>${esc(n.title)}</h3><p>${esc(n.body).replace(/\n/g, '<br>')}</p></article>`; }
+  async function drawNews() {
+    const paint = () => { const n = (S.pub && S.pub.news) || []; $('newsList').innerHTML = n.length ? n.map(newsItem).join('') : '<div class="card"><p>No news yet. PSA posts JAMB updates here.</p></div>'; };
+    paint(); await loadPub(); paint();
+  }
+
+  // ---------- champions ----------
+  function slip(c, i) {
+    const [name, agg, subs, shot] = c;
+    return `<article class="slip"><div class="tape"></div>${i < 3 ? `<div class="medal">${['1st', '2nd', '3rd'][i]}</div>` : ''}
+      <div class="row"><div><div class="rk">2025 UTME · Rank ${i + 1}</div><h3>${esc(name)}</h3></div><div class="agg">${agg}</div></div>
+      ${subs.length ? `<div class="chips">${subs.map(p => `<span>${esc(p[0])} ${p[1]}</span>`).join('')}</div>` : '<p class="note" style="margin:10px 0 0">Subject breakdown not available. Aggregate from PSA\'s official 2025 results list.</p>'}
+      ${shot ? `<button type="button" class="shot" data-src="${esc(shot)}" aria-label="See ${esc(name)}'s JAMB SMS"><img src="${esc(shot)}" alt="JAMB result SMS for ${esc(name)}, aggregate ${agg}" loading="lazy"></button>` : ''}
+      <span class="stamp">PSA CHAMPION</span></article>`;
+  }
+  function drawChampions() {
+    const L = window.CHAMPIONS;
+    $('podium').innerHTML = L.slice(0, 3).map(slip).join('');
+    $('champGrid').innerHTML = L.slice(3).map((c, i) => slip(c, i + 3)).join('');
+  }
+  $('p-champions').addEventListener('click', e => {
+    const b = e.target.closest('.shot'); if (!b) return;
+    $('lbImg').src = b.dataset.src; $('lbImg').alt = b.querySelector('img').alt; $('lightbox').classList.remove('hide'); $('lbClose').focus();
+  });
+  $('lbClose').onclick = () => $('lightbox').classList.add('hide');
+  $('lightbox').addEventListener('click', e => { if (e.target.id === 'lightbox') $('lightbox').classList.add('hide'); });
+
+  // ---------- staff ----------
+  $('staffForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const id = $('stId').value.trim(), pin = $('stPin').value.trim();
+    if (!id || !pin) { $('stErr').textContent = 'Enter your Staff ID and PIN.'; return; }
+    $('stErr').textContent = 'Checking…';
+    try {
+      const d = await api('staffLogin', { id, pin });
+      if (!d.ok) { $('stErr').textContent = d.msg; return; }
+      S.stok = d.token; S.staff = d.staff; store.set('stok', d.token); store.set('staff', d.staff);
+      $('stErr').textContent = ''; $('stPin').value = ''; PN.tab = null;
+      drawNav(); location.hash = '#panel';
+    } catch (err) { $('stErr').textContent = errMsg(err); }
+  });
+  $('pnOut').onclick = () => staffLogout();
+
+  const PN = { tab: null, home: null, mock: null, subj: null, edit: null };
+  function drawPanel() {
+    const st = S.staff; if (!st) return;
+    const admin = st.role === 'ADMIN';
+    $('pnRole').textContent = admin ? 'Admin' : st.subject + ' tutor';
+    $('pnName').textContent = st.name;
+    const tabs = admin ? [['over', 'Overview'], ['students', 'Students'], ['class', 'Classes'], ['mocks', 'Mocks'], ['mockq', 'Mock questions'], ['bank', 'Question bank'], ['posts', 'Posts'], ['set', 'Settings']] : [['class', 'Start class'], ['mockq', 'Mock questions']];
+    if (!PN.tab || !tabs.some(t => t[0] === PN.tab)) PN.tab = tabs[0][0];
+    $('pnTabs').innerHTML = tabs.map(([k, l]) => `<button type="button" class="tab ${PN.tab === k ? 'on' : ''}" data-pt="${k}">${esc(l)}</button>`).join('');
+    ({ over: pOver, students: pStudents, class: pClass, mocks: pMocks, mockq: pMockQ, bank: pBank, posts: pPosts, set: pSet })[PN.tab]();
+  }
+  $('pnTabs').addEventListener('click', e => { const b = e.target.closest('[data-pt]'); if (b) { PN.tab = b.dataset.pt; PN.edit = null; drawPanel(); } });
+  const body = () => $('pnBody');
+  async function staffHome() { const d = await api('staffHome', {}, 'staff'); if (d.ok) PN.home = d; return d; }
+  function waitBody() { body().innerHTML = '<p class="note">Loading…</p>'; }
+
+  async function pClass() {
+    waitBody();
+    try { await staffHome(); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
+    const st = S.staff, h = PN.home, admin = st.role === 'ADMIN';
+    const sess = h.sessions.sort((a, b) => b.startedAt - a.startedAt);
+    body().innerHTML = `<div class="grid2" style="align-items:start">
+      <div class="card"><h3 class="h3">Start a class</h3>
+        <p class="note">Tap at the start of class. Read the code out. Students have 15 minutes to enter it.</p>
+        ${admin ? `<label class="f" for="scSub">Subject</label><select id="scSub">${SUBJECTS.map(s => `<option>${esc(s)}</option>`).join('')}</select>` : `<p><b>${esc(st.subject)}</b></p>`}
+        <label class="f" for="scSlot">Class</label><select id="scSlot">${h.slots.map(s => `<option>${esc(s)}</option>`).join('')}</select>
+        <button class="btn-or big" type="button" id="scGo" style="margin-top:14px;width:100%">Start class & get code</button>
+        <div id="scOut"></div>
+      </div>
+      <div class="card"><h3 class="h3">Today's classes</h3>${sess.length ? sess.map(s => `<div class="sess"><div><b>${esc(s.subject)}</b> · ${esc(s.slot)}<small>Code ${esc(s.code)} · ${Date.now() < s.closesAt ? 'open for ' + left(s.closesAt - Date.now()) : 'closed'}</small></div><button class="btn-line sm" type="button" data-sess="${esc(s.id)}">Who checked in</button></div>`).join('') : '<p class="note">No classes started today yet.</p>'}<div id="sessOut"></div></div>
+    </div>`;
+    const hr = lagosHour(); if (hr >= 21) $('scSlot').value = h.slots[1];
+    $('scGo').onclick = async () => {
+      $('scGo').textContent = 'Starting…';
+      try {
+        const d = await api('startClass', { subject: admin ? $('scSub').value : st.subject, slot: $('scSlot').value }, 'staff');
+        $('scGo').textContent = 'Start class & get code';
+        if (!d.ok) { toast(d.msg); return; }
+        const s = d.session;
+        const keepSub = admin ? $('scSub').value : null, keepSlot = $('scSlot').value;
+        await pClass();
+        if (keepSub) $('scSub').value = keepSub; $('scSlot').value = keepSlot;
+        $('scOut').innerHTML = `<div class="codebox"><span>${esc(s.subject)} · ${esc(s.slot)}</span><b>${esc(s.code)}</b><em class="bigcount inline" data-to2="${s.closesAt}"></em>${d.existing ? '<small>This class was already started. Same code.</small>' : ''}</div>`;
+        const t = setInterval(() => { const el = document.querySelector('[data-to2]'); if (!el) return clearInterval(t); const ms = s.closesAt - Date.now(); el.textContent = ms > 0 ? 'Closes in ' + left(ms) : 'Check-in closed'; if (ms <= 0) clearInterval(t); }, 1000);
+      } catch (err) { $('scGo').textContent = 'Start class & get code'; toast(errMsg(err)); }
+    };
+  }
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-sess]'); if (!b) return;
+    const out = $('sessOut'); out.innerHTML = '<p class="note">Loading…</p>';
+    try {
+      const d = await api('sessionList', { sessionId: b.dataset.sess }, 'staff');
+      if (!d.ok) { out.innerHTML = `<p class="err">${esc(d.msg)}</p>`; return; }
+      out.innerHTML = `<h4>${esc(d.session.subject)} · ${esc(d.session.slot)}</h4><p><b>Present (${d.present.length}):</b> ${d.present.map(p => esc(p.name)).join(', ') || 'none yet'}</p><p><b>Absent (${d.absent.length}):</b> ${d.absent.map(p => esc(p.name)).join(', ') || 'nobody'}</p>`;
+    } catch (err) { out.innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; }
+  });
+
+  async function pMockQ() {
+    waitBody();
+    try { await staffHome(); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
+    const st = S.staff, admin = st.role === 'ADMIN', mocks = PN.home.mocks;
+    if (!mocks.length) { body().innerHTML = '<div class="card"><p>No mocks yet. An admin creates them in the Mocks tab.</p></div>'; return; }
+    if (!PN.mock || !mocks.some(m => m.id === PN.mock)) { const up = mocks.filter(m => m.closes > Date.now()).sort((a, b) => a.opens - b.opens)[0]; PN.mock = (up || mocks[0]).id; }
+    if (!PN.subj) PN.subj = admin ? 'English' : st.subject;
+    body().innerHTML = `<div class="card"><div class="grid2" style="gap:0 18px"><div><label class="f" for="mqMock">Mock</label><select id="mqMock">${mocks.map(m => `<option value="${esc(m.id)}" ${m.id === PN.mock ? 'selected' : ''}>${esc(m.title)} · ${esc(fmtD(m.opens))}</option>`).join('')}</select></div>
+      ${admin ? `<div><label class="f" for="mqSub">Subject</label><select id="mqSub">${SUBJECTS.map(s => `<option ${s === PN.subj ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>` : ''}</div></div><div id="mqBody"><p class="note">Loading…</p></div>`;
+    $('mqMock').onchange = () => { PN.mock = $('mqMock').value; PN.edit = null; loadMockQ(); };
+    if ($('mqSub')) $('mqSub').onchange = () => { PN.subj = $('mqSub').value; PN.edit = null; loadMockQ(); };
+    loadMockQ();
+  }
+  let MQ = null;
+  async function loadMockQ() {
+    const out = $('mqBody'); if (!out) return;
+    try {
+      MQ = await api('mockQs', { mockId: PN.mock, subject: PN.subj }, 'staff');
+      if (!MQ.ok) { out.innerHTML = `<p class="err">${esc(MQ.msg)}</p>`; return; }
+      paintMockQ();
+    } catch (err) { out.innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; }
+  }
+  function paintMockQ() {
+    const out = $('mqBody'), d = MQ, need = d.mock.perSubject, n = d.questions.length;
+    const e = PN.edit != null ? d.questions.find(q => q.qid === PN.edit) : null;
+    out.innerHTML = `<div class="mqhead"><div class="counter ${n >= need ? 'full' : ''}"><b>${n}/${need}</b><span>${esc(d.subject)}</span></div><div><p style="margin:0"><b>Deadline:</b> ${d.deadline ? esc(fmtT(d.deadline)) : '–'}${d.locked ? ' · <span class="err">closed</span>' : ''}</p><p class="note" style="margin:4px 0 0">Only the answer is required. Explanations are optional; leave blank ones and PSA fills them in on Saturday.</p></div></div>
+      ${d.locked ? '<div class="alert warn"><span>The deadline has passed. Only admins can change these questions now.</span></div>' : `
+      <form class="card qform" id="qForm"><h3 class="h3">${e ? 'Edit question' : 'Add question ' + (n + 1)}</h3>
+        <label class="f" for="qQ">Question</label><textarea id="qQ" rows="3" placeholder="Type the question">${esc(e ? e.q : '')}</textarea>
+        <label class="f" for="qImg">Diagram or picture (optional)</label><input id="qImg" type="file" accept="image/*">${e && e.img ? `<img class="qimg" src="${esc(e.img)}" alt=""><label class="chk"><input type="checkbox" id="qImgDel"> Remove picture</label>` : ''}
+        ${OPT.map((o, j) => `<div class="optin"><label class="rad"><input type="radio" name="qA" value="${o}" ${e && e.a === o ? 'checked' : ''}><span>${o}</span></label><input id="qO${j}" type="text" placeholder="Option ${o}" value="${esc(e ? e.o[j] : '')}"></div>`).join('')}
+        <p class="note">Tick the circle beside the correct answer.</p>
+        <label class="f" for="qE">Explanation (optional)</label><textarea id="qE" rows="2" placeholder="Short working or reason. Leave blank if you like.">${esc(e ? e.e : '')}</textarea>
+        <div class="err" id="qErr"></div>
+        <div class="row"><button class="btn-or" type="submit">${e ? 'Save changes' : 'Save question'}</button>${e ? '<button class="btn-line" type="button" id="qCancel">Cancel</button>' : ''}</div>
+      </form>`}
+      <div class="qlist">${d.questions.map((q, i) => `<div class="qi"><div><b>${i + 1}.</b> ${esc(q.q).slice(0, 220)}${q.img ? ' 🖼️' : ''}<small>Answer ${esc(q.a)}${q.e ? ' · has explanation' : ' · no explanation'}</small></div>${d.locked ? '' : `<span><button class="btn-line sm" type="button" data-qe="${esc(q.qid)}">Edit</button><button class="btn-line sm danger" type="button" data-qd="${esc(q.qid)}">Delete</button></span>`}</div>`).join('') || '<p class="note">No questions yet.</p>'}</div>`;
+    const f = $('qForm'); if (!f) return;
+    if ($('qCancel')) $('qCancel').onclick = () => { PN.edit = null; paintMockQ(); };
+    f.onsubmit = async ev => {
+      ev.preventDefault();
+      const a = (f.querySelector('input[name=qA]:checked') || {}).value;
+      const q = { qid: e ? e.qid : '', q: $('qQ').value.trim(), o: [0, 1, 2, 3].map(j => $('qO' + j).value.trim()), a, e: $('qE').value.trim(), img: e && e.img && !($('qImgDel') && $('qImgDel').checked) ? e.img : '' };
+      if (!q.q && !$('qImg').files[0]) { $('qErr').textContent = 'Type the question.'; return; }
+      if (q.o.some(x => !x)) { $('qErr').textContent = 'Fill all four options.'; return; }
+      if (!a) { $('qErr').textContent = 'Tick the correct answer.'; return; }
+      $('qErr').textContent = 'Saving…';
+      try {
+        if ($('qImg').files[0]) q.imgData = await shrink($('qImg').files[0]);
+        const r = await api('saveMockQ', { mockId: PN.mock, subject: PN.subj, q }, 'staff');
+        if (!r.ok) { $('qErr').textContent = r.msg; return; }
+        toast('✅ Saved'); PN.edit = null; loadMockQ();
+      } catch (err) { $('qErr').textContent = errMsg(err); }
+    };
+  }
+  document.addEventListener('click', async e => {
+    const ed = e.target.closest('[data-qe]'), del = e.target.closest('[data-qd]');
+    if (ed) { PN.edit = ed.dataset.qe; paintMockQ(); $('qForm') && $('qForm').scrollIntoView({ behavior: 'smooth' }); }
+    if (del) confirmBox('Delete question?', '<p>This removes it from the mock.</p>', 'Delete', async () => { try { const r = await api('deleteMockQ', { qid: del.dataset.qd }, 'staff'); if (!r.ok) toast(r.msg); loadMockQ(); } catch (err) { toast(errMsg(err)); } });
+  });
+  function shrink(file) {
+    return new Promise((res, rej) => {
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = () => { const k = Math.min(1, 1100 / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.85)); };
+      img.onerror = rej; img.src = url;
+    });
+  }
+
+  let stuSubs = ['English'];
+  async function pStudents() {
+    waitBody();
+    let d; try { d = await api('adminMembers', {}, 'staff'); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
+    if (!d.ok) { body().innerHTML = `<p class="err">${esc(d.msg)}</p>`; return; }
+    const inMonth = (() => { const t = new Date(Date.now() + 30 * 86400000); return lagosYmd(t.getTime()); })();
+    body().innerHTML = `<div class="grid2" style="align-items:start">
+      <form class="card" id="stuForm"><h3 class="h3">Add a student</h3><p class="note">For students who paid before the app, or paid in person. New payments through the app create accounts by themselves.</p>
+        <label class="f">Type</label><div class="seg" id="stuType"><button type="button" class="on" data-ty="PREMIUM">Premium Class</button><button type="button" data-ty="APP">App Access only</button></div>
+        <label class="f" for="stuName">Full name</label><input id="stuName">
+        <label class="f" for="stuPhone">Phone</label><input id="stuPhone" type="tel">
+        <div id="stuSubBox"><label class="f">Subjects</label><div class="subs" id="stuSubs"></div></div>
+        <div class="grid2" style="gap:0 12px"><div id="stuCeBox"><label class="f" for="stuCe">Class expires</label><input id="stuCe" type="date" value="${inMonth}"></div><div><label class="f" for="stuAe">App expires (blank = no app)</label><input id="stuAe" type="date"></div></div>
+        <label class="chk"><input type="checkbox" id="stuFound"> ⭐ Founding Student badge</label>
+        <div class="err" id="stuErr"></div><button class="btn-or" type="submit" style="width:100%">Add student</button><div id="stuOut"></div>
+      </form>
+      <div class="card"><h3 class="h3">All students (${d.members.length})</h3><input id="stuFind" placeholder="Search name, reg number or phone"><div id="stuList" style="margin-top:10px"></div></div></div>`;
+    let ty = 'PREMIUM';
+    const paintList = () => {
+      const q = $('stuFind').value.trim().toLowerCase();
+      $('stuList').innerHTML = d.members.filter(m => !q || (m.name + ' ' + m.id + ' 0' + m.phone).toLowerCase().includes(q)).map(m => `<div class="sess"><div><b>${esc(m.name)}</b> · ${esc(m.type === 'PREMIUM' ? m.id : showPhone(m.phone))}<small>${['PIN ' + esc(m.pin), m.type === 'PREMIUM' ? 'Class ' + (m.classActive ? 'till ' + esc(fmtD(m.classExpiry)) : 'expired') : '', m.appExpiry ? 'App ' + (m.appActive ? 'till ' + esc(fmtD(m.appExpiry)) : 'expired') : '', m.badge ? '⭐' : ''].filter(Boolean).join(' · ')}</small></div><a class="btn btn-line sm" target="_blank" rel="noopener" href="${wa(m.phone, `Hello ${m.name.split(' ')[0]}, here is your PSA app login 🔥\n- Link: https://perpetualsuccessacademy.github.io\n- ${m.type === 'PREMIUM' ? 'Reg number: ' + m.id : 'Phone: ' + showPhone(m.phone)}\n- PIN: ${m.pin}\nKeep your PIN private.`)}">Send login</a></div>`).join('') || '<p class="note">No students yet.</p>';
+    };
+    paintList(); $('stuFind').oninput = paintList;
+    drawSubs($('stuSubs'), stuSubs); subClick($('stuSubs'), $('stuErr'), () => stuSubs, v => stuSubs = v);
+    $('stuType').onclick = e => { const b = e.target.closest('[data-ty]'); if (!b) return; ty = b.dataset.ty; $('stuType').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); $('stuSubBox').classList.toggle('hide', ty === 'APP'); $('stuCeBox').classList.toggle('hide', ty === 'APP'); if (ty === 'APP' && !$('stuAe').value) $('stuAe').value = inMonth; };
+    $('stuForm').onsubmit = async ev => {
+      ev.preventDefault();
+      $('stuErr').textContent = 'Adding…';
+      try {
+        const r = await api('adminAddMember', { member: { type: ty, name: $('stuName').value, phone: $('stuPhone').value, subjects: stuSubs.join(','), classExpiry: $('stuCe').value, appExpiry: $('stuAe').value, founding: $('stuFound').checked } }, 'staff');
+        if (!r.ok) { $('stuErr').textContent = r.msg; return; }
+        $('stuErr').textContent = '';
+        $('stuOut').innerHTML = `<div class="okbox" style="margin-top:12px"><b>✅ ${esc(r.name)} added.</b><div class="cred"><span>Login</span><b>${esc(/^\d{10}$/.test(r.id) ? showPhone(r.id) : r.id)}</b><span>PIN</span><b>${esc(r.pin)}</b></div></div>`;
+        $('stuName').value = ''; $('stuPhone').value = '';
+        const m = await api('adminMembers', {}, 'staff'); if (m.ok) { d.members = m.members; paintList(); }
+      } catch (err) { $('stuErr').textContent = errMsg(err); }
+    };
+  }
+
+  async function pOver() {
+    waitBody();
+    let d;
+    try { d = await api('adminOverview', {}, 'staff'); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
+    if (!d.ok) { body().innerHTML = `<p class="err">${esc(d.msg)}</p>`; return; }
+    const waL = (p, msg) => `<a class="btn btn-line sm" href="${wa(p, msg)}" target="_blank" rel="noopener">WhatsApp</a>`;
+    body().innerHTML = `<div class="kpis"><div><b>${d.counts.premium}</b><span>active Premium</span></div><div><b>${d.counts.app}</b><span>active App Access</span></div><div><b>${d.pending.length}</b><span>payments waiting</span></div><div><b>${d.counts.questions}</b><span>bank questions</span></div></div>
+      <div class="grid2" style="align-items:start;margin-top:18px">
+        <div class="card"><h3 class="h3">Payments waiting for Miss Dumsie</h3><p class="note">She ticks the box in the Payments tab of the sheet after checking her account.</p>${d.pending.map(p => `<div class="sess"><div><b>${esc(p.name)}</b> · ${naira(p.amount)}<small>${esc(p.item)} · ${esc(showPhone(p.phone))} · ${esc(fmtT(p.time))}</small></div></div>`).join('') || '<p class="note">Nothing waiting.</p>'}</div>
+        <div class="card"><h3 class="h3">Missed 3+ classes in a row</h3>${d.atRisk.map(a => `<div class="sess"><div><b>${esc(a.name)}</b> · ${esc(a.id)}<small>Missed ${a.missedRow} in a row · attendance ${a.pct == null ? '–' : a.pct + '%'}</small></div>${waL(a.phone, `Hello ${a.name.split(' ')[0]}, this is PSA. We noticed you've missed ${a.missedRow} classes in a row. Is everything okay?`)}</div>`).join('') || '<p class="note">Everyone is attending. 🔥</p>'}</div>
+        <div class="card"><h3 class="h3">Expiring in 3 days</h3>${d.expiring.map(a => `<div class="sess"><div><b>${esc(a.name)}</b><small>${a.classExpiry ? 'Class ' + esc(fmtD(a.classExpiry)) : ''} ${a.appExpiry ? '· App ' + esc(fmtD(a.appExpiry)) : ''}</small></div>${waL(a.phone, `Hello ${a.name.split(' ')[0]}, your PSA plan ends soon. Renew in the app so nothing locks. 🔥`)}</div>`).join('') || '<p class="note">None.</p>'}</div>
+        <div class="card"><h3 class="h3">Question reports</h3>${d.reports.map(r => `<div class="sess"><div><b>${esc(r.qid)}</b><small>${esc(r.note)}</small></div><button class="btn-line sm" type="button" data-rep="${esc(r.qid)}">Done</button></div>`).join('') || '<p class="note">No reports.</p>'}</div>
+      </div>`;
+  }
+  document.addEventListener('click', async e => { const b = e.target.closest('[data-rep]'); if (!b) return; try { await api('adminReportDone', { qid: b.dataset.rep }, 'staff'); b.closest('.sess').remove(); } catch (err) { toast(errMsg(err)); } });
+
+  async function pMocks() {
+    waitBody();
+    try { await staffHome(); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
+    const mocks = PN.home.mocks, e = PN.edit ? mocks.find(m => m.id === PN.edit) : null;
+    const hm = ms => new Intl.DateTimeFormat('en-GB', { timeZone: LAGOS, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ms));
+    body().innerHTML = `<div class="grid2" style="align-items:start">
+      <form class="card" id="mkForm"><h3 class="h3">${e ? 'Edit mock' : 'New mock'}</h3>
+        <label class="f" for="mkT">Title</label><input id="mkT" value="${esc(e ? e.title : 'PSA Mock ' + (mocks.length + 1))}">
+        <label class="f" for="mkD">Date</label><input id="mkD" type="date" value="${e ? lagosYmd(e.opens) : ''}">
+        <div class="grid3" style="gap:0 12px"><div><label class="f" for="mkO">Opens</label><input id="mkO" type="time" value="${e ? hm(e.opens) : '15:00'}"></div><div><label class="f" for="mkC">Closes</label><input id="mkC" type="time" value="${e ? hm(e.closes) : '21:00'}"></div><div><label class="f" for="mkR">Results</label><input id="mkR" type="time" value="${e ? hm(e.resultsAt) : '23:00'}"></div></div>
+        <div class="grid3" style="gap:0 12px"><div><label class="f" for="mkP">Questions per subject</label><input id="mkP" type="number" min="1" max="100" value="${e ? e.perSubject : 15}"></div><div><label class="f" for="mkM">Minutes</label><input id="mkM" type="number" min="5" max="300" value="${e ? e.minutes : 30}"></div><div><label class="f" for="mkA">Who can sit</label><select id="mkA"><option value="PREMIUM">Premium only</option><option value="ALL" ${e && e.audience === 'ALL' ? 'selected' : ''}>Premium + App</option></select></div></div>
+        <label class="f" for="mkDl">Tutor deadline (11pm on this day)</label><input id="mkDl" type="date" value="${e && e.deadline ? lagosYmd(e.deadline) : ''}"><p class="note">Leave empty for the Friday before the mock.</p>
+        <div class="err" id="mkErr2"></div><div class="row"><button class="btn-or" type="submit">${e ? 'Save changes' : 'Create mock'}</button>${e ? '<button class="btn-line" type="button" id="mkCancel">Cancel</button>' : ''}</div>
+      </form>
+      <div class="card"><h3 class="h3">Mocks</h3>${mocks.map(m => `<div class="sess"><div><b>${esc(m.title)}</b> · ${esc(fmtD(m.opens))}<small>${esc(fmtHM(m.opens))}–${esc(fmtHM(m.closes))} · ${m.perSubject}/subject · ${m.minutes} min · ${m.audience === 'ALL' ? 'Premium + App' : 'Premium'}<br>${SUBJECTS.map(s => s.slice(0, 3) + ' ' + (m.counts[s] || 0)).join(' · ')}</small></div><span><button class="btn-line sm" type="button" data-mke="${esc(m.id)}">Edit</button><button class="btn-line sm" type="button" data-mkr="${esc(m.id)}">Results</button></span></div>`).join('') || '<p class="note">No mocks yet.</p>'}<div id="mkRes"></div></div></div>`;
+    if ($('mkCancel')) $('mkCancel').onclick = () => { PN.edit = null; pMocks(); };
+    $('mkForm').onsubmit = async ev => {
+      ev.preventDefault();
+      const m = { id: e ? e.id : '', title: $('mkT').value, date: $('mkD').value, opens: $('mkO').value, closes: $('mkC').value, results: $('mkR').value, perSubject: $('mkP').value, minutes: $('mkM').value, audience: $('mkA').value, deadline: $('mkDl').value };
+      $('mkErr2').textContent = 'Saving…';
+      try { const r = await api('adminSaveMock', { mock: m }, 'staff'); if (!r.ok) { $('mkErr2').textContent = r.msg; return; } toast('✅ Mock saved'); PN.edit = null; pMocks(); } catch (err) { $('mkErr2').textContent = errMsg(err); }
+    };
+  }
+  document.addEventListener('click', async e => {
+    const ed = e.target.closest('[data-mke]'), rs = e.target.closest('[data-mkr]');
+    if (ed) { PN.edit = ed.dataset.mke; pMocks(); }
+    if (rs) {
+      const out = $('mkRes'); out.innerHTML = '<p class="note">Loading…</p>';
+      try { const d = await api('adminMockResults', { mockId: rs.dataset.mkr }, 'staff'); out.innerHTML = d.ok ? `<h4>${esc(d.title)}: ${d.rows.length} sat</h4><div class="lb">${d.rows.map((r, i) => `<div class="r"><b>${i + 1}</b><span>${esc(r.name)}<small> ${esc(r.id)}</small></span><span class="s">${r.total}</span></div>`).join('') || '<p class="note">Nobody yet.</p>'}</div>` : `<p class="err">${esc(d.msg)}</p>`; } catch (err) { out.innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; }
+    }
+  });
+
+  function pBank() {
+    body().innerHTML = `<div class="grid2" style="align-items:start"><div class="card"><h3 class="h3">Upload questions</h3>
+      <p>Pick the question file (.csv) Claude sends each week. The questions go live for students immediately.</p>
+      <input type="file" id="csvIn" accept=".csv,text/csv"><div id="csvOut" style="margin-top:12px"></div></div>
+      <div class="card"><h3 class="h3">File format</h3><p class="note">Columns: QID, Subject, Topic, Level, Question, A, B, C, D, Answer, Explanation, Image. Level is 1, 2 or 3. Answer is A, B, C or D. Rows with a QID already in the bank are skipped, so uploading the same file twice is safe.</p><a class="btn btn-line" href="questions-template.csv" download>Download the template</a></div></div>`;
+    $('csvIn').onchange = async () => {
+      const f = $('csvIn').files[0]; if (!f) return;
+      const out = $('csvOut');
+      const rows = parseCsv(await f.text());
+      if (rows.length < 2) { out.innerHTML = '<p class="err">That file looks empty.</p>'; return; }
+      const head = rows[0].map(h => h.trim()), list = rows.slice(1).filter(r => r.some(c => c.trim())).map(r => Object.fromEntries(head.map((h, i) => [h, r[i] || ''])));
+      out.innerHTML = `<p><b>${list.length}</b> questions found. Uploading…</p><div class="bar"><div class="t"><i id="csvBar" style="width:0%"></i></div></div><p id="csvMsg" class="note"></p>`;
+      let added = 0, skipped = 0;
+      for (let i = 0; i < list.length; i += 150) {
+        try { const r = await api('adminUpload', { rows: list.slice(i, i + 150) }, 'staff'); if (!r.ok) { $('csvMsg').textContent = r.msg; return; } added += r.added; skipped += r.skipped; }
+        catch (err) { $('csvMsg').textContent = errMsg(err) + ' Upload the same file again; questions already added are skipped.'; return; }
+        $('csvBar').style.width = Math.round(Math.min(list.length, i + 150) / list.length * 100) + '%';
+      }
+      $('csvMsg').innerHTML = `<b>✅ Done.</b> ${added} added${skipped ? `, ${skipped} skipped (already in the bank or incomplete)` : ''}.`;
+      loadPub();
+    };
+  }
+  function parseCsv(t) {
+    const rows = []; let row = [], cell = '', q = false;
+    t = t.replace(/^\uFEFF/, '');
+    for (let i = 0; i < t.length; i++) {
+      const c = t[i];
+      if (q) { if (c === '"') { if (t[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+      else if (c === '"') q = true;
+      else if (c === ',') { row.push(cell); cell = ''; }
+      else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+      else if (c !== '\r') cell += c;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+  }
+
+  function pPosts() {
+    const today = lagosYmd();
+    body().innerHTML = `<div class="grid2" style="align-items:start">
+      <form class="card" data-post="video"><h3 class="h3">Add a YouTube video</h3><label class="f">Title</label><input name="title" required><label class="f">YouTube link</label><input name="url" placeholder="https://youtu.be/…" required><label class="f">Who sees it</label><select name="audience"><option value="GENERAL">Everyone (new-video banner shows)</option><option value="PREMIUM">Premium Class students only</option></select><button class="btn-or" type="submit">Post video</button></form>
+      <form class="card" data-post="news"><h3 class="h3">Post JAMB news</h3><label class="f">Headline</label><input name="title" required><label class="f">Details</label><textarea name="body" rows="4"></textarea><button class="btn-or" type="submit">Post news</button></form>
+      <form class="card" data-post="message"><h3 class="h3">Morning message or greeting</h3><p class="note">Replaces the automatic message for that day.</p><label class="f">Date</label><input name="date" type="date" value="${today}"><label class="f">Type</label><select name="type"><option value="MORNING">Morning message</option><option value="GREETING">Special greeting (holiday, Sallah, a student's win)</option></select><label class="f">Message</label><textarea name="text" rows="3" required></textarea><button class="btn-or" type="submit">Save message</button></form>
+      <form class="card" data-post="book"><h3 class="h3">Add a PSA book</h3><label class="f">Title</label><input name="title" required><label class="f">Price (₦)</label><input name="price" type="number" min="0"><label class="f">Short description</label><textarea name="desc" rows="2"></textarea><label class="f">Cover picture link (optional)</label><input name="cover"><label class="f">Book file link (Google Drive)</label><input name="file"><label class="f">Status</label><select name="status"><option value="SOON">Coming soon</option><option value="LIVE">On sale</option></select><button class="btn-or" type="submit">Add book</button><p class="note">To change or remove a book later, edit the Books tab in the sheet.</p></form>
+    </div>`;
+  }
+  document.addEventListener('submit', async e => {
+    const f = e.target.closest('[data-post]'); if (!f) return;
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(f).entries()); data.kind = f.dataset.post;
+    const btn = f.querySelector('button[type=submit]'), lab = btn.textContent; btn.textContent = 'Posting…';
+    try { const r = await api('adminPost', data, 'staff'); btn.textContent = lab; if (!r.ok) { toast(r.msg); return; } toast('✅ Posted'); f.reset(); loadPub(); } catch (err) { btn.textContent = lab; toast(errMsg(err)); }
+  });
+
+  async function pSet() {
+    waitBody();
+    let d; try { d = await api('adminOverview', {}, 'staff'); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
+    const s = d.settings || {};
+    const rows = [['utme_start', 'UTME starts', 'date'], ['utme_end', 'UTME ends', 'date'], ['jamb_mock', "JAMB's optional mock", 'date'], ['price_app', 'App Access (₦/month)', 'number'], ['price_app_premium', 'App Access for Premium students (₦/month)', 'number'], ['price_class', 'Premium Class (₦/month)', 'number']];
+    body().innerHTML = `<div class="card"><h3 class="h3">Dates & prices</h3><p class="note">If JAMB changes a date, change it here and every student's countdown updates.</p>${rows.map(([k, l, t]) => `<form class="setrow" data-set="${k}"><label for="set_${k}">${esc(l)}</label><input id="set_${k}" type="${t}" value="${esc(s[k] || '')}"><button class="btn-nv sm" type="submit">Save</button></form>`).join('')}</div>`;
+  }
+  document.addEventListener('submit', async e => {
+    const f = e.target.closest('[data-set]'); if (!f) return;
+    e.preventDefault();
+    try { const r = await api('adminSetting', { key: f.dataset.set, value: f.querySelector('input').value }, 'staff'); toast(r.ok ? '✅ Saved' : r.msg); if (r.ok) loadPub(); } catch (err) { toast(errMsg(err)); }
+  });
+
+  // ---------- footer & start ----------
+  $('foot').innerHTML = `<b>Perpetual Success Academy</b><br>${Object.values(C.contacts).map(c => `${esc(c.name)} (${esc(c.role)}): <a href="${wa(c.phone)}" target="_blank" rel="noopener">${esc(showPhone(c.phone))}</a>`).join('<br>')}<br><a href="${esc(C.youtube)}" target="_blank" rel="noopener">YouTube</a> · <a href="#staff">Staff</a>`;
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+  drawNav(); route();
+  loadPub().then(() => { const p = (location.hash || '#home').slice(1); if (p === 'home' || p === '') drawHome(); drawBanners(p); });
+  setInterval(() => drawBanners((location.hash || '#home').slice(1)), 60000);
+})();

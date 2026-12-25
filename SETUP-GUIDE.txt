@@ -1,0 +1,112 @@
+PSA APP: SETUP GUIDE (all on your phone)
+=========================================
+Your app link will be: https://perpetualsuccessacademy.github.io
+Time needed: about 40 minutes, once.
+
+Before you start
+- Unzip PSA-app.zip. On Android: open Files, tap the zip, tap Extract.
+- Use Chrome, signed in with the PSA Gmail.
+- NEVER send passwords or PINs in a chat with anyone.
+
+
+PART A: GITHUB (puts the app online)
+------------------------------------
+1. In Chrome, open github.com and log in (Continue with Google, PSA Gmail).
+2. Tap the + at the top, then "New repository".
+3. Repository name: type exactly
+       perpetualsuccessacademy.github.io
+   Choose Public. Tap "Create repository".
+4. On the next page, tap the link "uploading an existing file".
+5. Tap "choose your files". Open the unzipped PSA-app folder and select ALL the files.
+   (Tap and hold the first file, then tap "Select all".)
+6. Wait for every file to finish uploading. Scroll down and tap "Commit changes".
+7. Go to Settings (top of the repository) > Pages.
+   Under "Branch" choose "main" and "/ (root)". Tap Save.
+8. Wait 2 minutes, then open https://perpetualsuccessacademy.github.io
+   The app opens. It says "not connected to the PSA sheet yet". That's expected. Part B fixes it.
+
+
+PART B: THE GOOGLE SHEET (the app's brain)
+------------------------------------------
+1. In Chrome, open sheets.new (signed in with the PSA Gmail). A new sheet opens.
+   Name it "PSA App" (tap "Untitled spreadsheet" at the top).
+2. Tap Chrome's ⋮ menu and tick "Desktop site". The full Google Sheets screen loads.
+3. Tap Extensions > Apps Script. A code page opens in a new tab.
+4. Get the code: in another tab, open
+       https://github.com/perpetualsuccessacademy/perpetualsuccessacademy.github.io/blob/main/Code.gs
+   Tap the "Copy raw file" button (two squares icon, top right of the code).
+   If you can't see it, tap "Raw", then select all the text and copy.
+5. Back in Apps Script: tap inside the code box, select everything, delete it, paste.
+   Tap the Save icon (floppy disk).
+6. At the top, next to "Debug", choose the function "setup". Tap Run.
+   Google asks for permission:
+   Review permissions > choose the PSA Gmail > Advanced > Go to PSA App (unsafe) > Allow.
+   ("Unsafe" only means Google hasn't reviewed our own script. It's yours.)
+   Wait until it says "Execution completed".
+7. Tap Deploy (top right) > New deployment.
+   Tap the gear next to "Select type" > Web app.
+   Execute as: Me.   Who has access: Anyone.
+   Tap Deploy. Allow again if asked.
+8. Copy the "Web app URL" (it ends in /exec).
+9. Back on GitHub: open your repository, tap config.js, tap the pencil (Edit).
+   Find   apiUrl: '',   and paste the link between the quotes, like:
+       apiUrl: 'https://script.google.com/macros/s/AKfy.../exec',
+   Tap "Commit changes".
+10. Wait 1 to 2 minutes and open https://perpetualsuccessacademy.github.io again. Done!
+
+11. Open the sheet's "Staff" tab. Each tutor has a Staff ID and PIN. Send each tutor ONLY their own:
+       Mr. Felix: FELIX · Mr. Samuel: SAMUEL · Mr. Ayodele: AYODELE · Mr. Prince: PRINCE
+       Miss Aishat: AISHAT · You: CEO · Mr. Favour: FAVOUR
+    They log in at the bottom of the app: tap "Staff".
+12. Share the sheet with Miss Dumsie (Share button > her Gmail > Editor), so she can tick payments.
+
+
+PART C: EVERYDAY USE
+--------------------
+PAYMENTS (Miss Dumsie)
+- Students pay and send their receipt to her on WhatsApp.
+- She opens the sheet > Payments tab, checks her bank app, and TICKS the box in the Approved column.
+- The student is unlocked. They tap "Check my payment" in the app and see their login.
+- The Status column then shows their reg number and PIN, in case they ask.
+
+YOUR CURRENT PREMIUM STUDENTS
+- Admin login > Students tab > Add a student. Tick "Founding Student" for the first set.
+- Tap "Send login" to send each one their link, reg number and PIN on WhatsApp.
+
+CLASSES (tutors)
+- At the start of class: Staff login > "Start class" > pick 7pm or 9pm > read the 4-digit code out.
+- Students enter it within 15 minutes. "Who checked in" shows present and absent.
+
+THE BIWEEKLY MOCK
+- Admin > Mocks: create each mock (date, 3pm–9pm, results 11pm, 15 per subject, 30 minutes).
+  The setup already made the first one for the coming Sunday.
+- Tutors add their 15 questions in "Mock questions" before Friday 11pm. Only the answer is required.
+- Saturday: check everything in Admin > Mock questions (you can see all subjects).
+  For explanations left blank, send Claude the questions and Claude writes them.
+
+QUESTION BANK
+- Claude sends a question file (.csv) every week.
+- Admin > Question bank > pick the file. Questions go live immediately.
+- Uploading the same file twice is safe; repeats are skipped.
+
+VIDEOS, NEWS, MESSAGES, BOOKS
+- Admin > Posts. A general video shows a "New video" banner for 3 days.
+- Morning messages run by themselves. Post one for a date to replace that day's message.
+
+DATES AND PRICES
+- Admin > Settings. If JAMB changes the UTME date, change it there and every countdown updates.
+
+IF A STUDENT FORGETS THEIR PIN
+- Admin > Students: search their name, tap "Send login".
+
+PAUSING A STUDENT
+- In the Members tab, type NO in their Active column. Type YES to restore.
+
+
+PART D: WHEN CLAUDE SENDS AN UPDATE
+-----------------------------------
+- App files: upload them to the GitHub repository again (same steps as Part A, 4 to 6).
+  config.js keeps your link, so don't replace it unless Claude says so.
+- Code.gs: paste the new code in Apps Script, Save, then
+  Deploy > Manage deployments > pencil (Edit) > Version: New version > Deploy.
+  This keeps the same link, so config.js does not change.
