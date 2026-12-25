@@ -103,10 +103,17 @@ function setup() {
 
 function textCols_(tab, names) {
   const sh = SpreadsheetApp.getActive().getSheetByName(tab);
-  names.forEach(n => {
-    const c = TABS[tab].indexOf(n) + 1;
-    if (c > 0) sh.getRange(1, c, 3000, 1).setNumberFormat('@');
+  room_(sh, Math.max(3000, sh.getLastRow() + 1000));
+  const n = sh.getMaxRows();
+  names.forEach(h => {
+    const c = TABS[tab].indexOf(h) + 1;
+    if (c > 0) sh.getRange(1, c, n, 1).setNumberFormat('@');
   });
+}
+/** Makes sure the tab has at least `last` rows, so writes below row 1000 never fail. */
+function room_(sh, last) {
+  const have = sh.getMaxRows();
+  if (have < last) sh.insertRowsAfter(have, last - have);
 }
 
 function newMockRow_(sh, ymd, title) {
@@ -173,7 +180,8 @@ function nextRow_(sh) {
 function append_(name, obj) {
   const sh = SpreadsheetApp.getActive().getSheetByName(name);
   const row = TABS[name].map(h => obj[h] === undefined ? '' : obj[h]);
-  sh.getRange(nextRow_(sh), 1, 1, row.length).setValues([row]);
+  const r = nextRow_(sh); room_(sh, r + 50);
+  sh.getRange(r, 1, 1, row.length).setValues([row]);
 }
 
 function settings_() {
@@ -791,6 +799,7 @@ const STAFF_API = {
     let img = clean_(q.img, 400);
     if (q.imgData) img = saveImage_(q.imgData, 'mock');
     const mq = tab_('MockQuestions');
+    textCols_('MockQuestions', ['Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image']);
     const row = q.qid ? mq.rows.find(r => String(r.QID) === String(q.qid) && String(r.MockID) === String(mk.MockID)) : null;
     const data = { MockID: String(mk.MockID), QID: row ? String(row.QID) : newId_('Q'), Subject: subject, Question: clean_(q.q, 3000), A: opts[0], B: opts[1], C: opts[2], D: opts[3], Answer: String(q.a), Explanation: clean_(q.e, 2000), Image: img, StaffID: staff.id, Updated: new Date() };
     if (row) TABS.MockQuestions.forEach(h => setCell_(mq, row, h, data[h]));
@@ -882,22 +891,34 @@ const STAFF_API = {
   },
 
   adminUpload(b) {
+    // Adds new questions; a QID already in the bank is UPDATED in place (its Status, e.g. OFF, is kept).
     const rows = b.rows || [];
     const t = tab_('Questions');
-    const have = {}; t.rows.forEach(r => have[String(r.QID)] = 1);
-    const out = []; let skipped = 0;
+    textCols_('Questions', ['QID', 'Topic', 'Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image']);
+    const at = {}; t.rows.forEach(r => at[String(r.QID)] = r);
+    const out = [], upd = []; let skipped = 0, same = 0;
     rows.forEach(r => {
       const subj = SUBJECTS.find(s => s.toLowerCase() === String(r.Subject || '').trim().toLowerCase());
       const ans = String(r.Answer || '').trim().toUpperCase();
       if (!subj || !r.Topic || !r.Question || !r.A || !r.B || !r.C || !r.D || 'ABCD'.indexOf(ans) < 0 || ans.length !== 1) { skipped++; return; }
       const qid = String(r.QID || '').trim() || newId_('P');
-      if (have[qid]) { skipped++; return; }
-      have[qid] = 1;
-      out.push([qid, subj, clean_(r.Topic, 120), Math.min(3, Math.max(1, Number(r.Level) || 2)), clean_(r.Question, 3000), clean_(r.A, 600), clean_(r.B, 600), clean_(r.C, 600), clean_(r.D, 600), ans, clean_(r.Explanation, 2000), clean_(r.Image, 400), 'LIVE']);
+      const vals = [qid, subj, clean_(r.Topic, 120), Math.min(3, Math.max(1, Number(r.Level) || 2)), clean_(r.Question, 3000), clean_(r.A, 600), clean_(r.B, 600), clean_(r.C, 600), clean_(r.D, 600), ans, clean_(r.Explanation, 2000), clean_(r.Image, 400)];
+      const ex = at[qid];
+      if (ex) {
+        if (ex._new) { skipped++; return; } // same QID twice in one file
+        const cur = TABS.Questions.slice(0, 12).map(h => String(ex[h]));
+        if (cur.join('\u0001') === vals.map(String).join('\u0001')) { same++; return; }
+        upd.push({ r: ex._r, vals: vals.concat([ex.Status || 'LIVE']) });
+        TABS.Questions.slice(0, 12).forEach((h, j) => ex[h] = vals[j]);
+        return;
+      }
+      at[qid] = { _new: true };
+      out.push(vals.concat(['LIVE']));
     });
-    if (out.length) t.sh.getRange(nextRow_(t.sh), 1, out.length, out[0].length).setValues(out);
+    upd.forEach(u => t.sh.getRange(u.r, 1, 1, u.vals.length).setValues([u.vals]));
+    if (out.length) { const r0 = nextRow_(t.sh); room_(t.sh, r0 + out.length + 50); t.sh.getRange(r0, 1, out.length, out[0].length).setValues(out); }
     CacheService.getScriptCache().remove('topics');
-    return { ok: true, added: out.length, skipped };
+    return { ok: true, added: out.length, updated: upd.length, same, skipped };
   },
 
   adminPost(b) { // videos, news, messages

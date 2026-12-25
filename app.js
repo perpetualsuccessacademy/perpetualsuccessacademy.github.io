@@ -1237,7 +1237,7 @@
     body().innerHTML = `<div class="grid2" style="align-items:start"><div class="card"><h3 class="h3">Upload questions</h3>
       <p>Pick the question file (.csv) Claude sends each week. The questions go live for students immediately.</p>
       <input type="file" id="csvIn" accept=".csv,text/csv"><div id="csvOut" style="margin-top:12px"></div></div>
-      <div class="card"><h3 class="h3">File format</h3><p class="note">Columns: QID, Subject, Topic, Level, Question, A, B, C, D, Answer, Explanation, Image. Level is 1, 2 or 3. Answer is A, B, C or D. Rows with a QID already in the bank are skipped, so uploading the same file twice is safe.</p><a class="btn btn-line" href="questions-template.csv" download>Download the template</a></div></div>`;
+      <div class="card"><h3 class="h3">File format</h3><p class="note">Columns: QID, Subject, Topic, Level, Question, A, B, C, D, Answer, Explanation, Image. Level is 1, 2 or 3. Answer is A, B, C or D. If a QID is already in the bank, that question is updated with the new version, so uploading a corrected file replaces the old questions. Uploading the same file twice is safe.</p><a class="btn btn-line" href="questions-template.csv" download>Download the template</a></div></div>`;
     $('csvIn').onchange = async () => {
       const f = $('csvIn').files[0]; if (!f) return;
       const out = $('csvOut');
@@ -1245,13 +1245,14 @@
       if (rows.length < 2) { out.innerHTML = '<p class="err">That file looks empty.</p>'; return; }
       const head = rows[0].map(h => h.trim()), list = rows.slice(1).filter(r => r.some(c => c.trim())).map(r => Object.fromEntries(head.map((h, i) => [h, r[i] || ''])));
       out.innerHTML = `<p><b>${list.length}</b> questions found. Uploading…</p><div class="bar"><div class="t"><i id="csvBar" style="width:0%"></i></div></div><p id="csvMsg" class="note"></p>`;
-      let added = 0, skipped = 0;
+      let added = 0, skipped = 0, updated = 0, same = 0;
       for (let i = 0; i < list.length; i += 150) {
-        try { const r = await api('adminUpload', { rows: list.slice(i, i + 150) }, 'staff'); if (!r.ok) { $('csvMsg').textContent = r.msg; return; } added += r.added; skipped += r.skipped; }
-        catch (err) { $('csvMsg').textContent = errMsg(err) + ' Upload the same file again; questions already added are skipped.'; return; }
+        try { const r = await api('adminUpload', { rows: list.slice(i, i + 150) }, 'staff'); if (!r.ok) { $('csvMsg').textContent = r.msg; return; } added += r.added; skipped += r.skipped; updated += r.updated || 0; same += r.same || 0; }
+        catch (err) { $('csvMsg').textContent = errMsg(err) + ' Upload the same file again; questions already done are not repeated.'; $('csvIn').value = ''; return; }
         $('csvBar').style.width = Math.round(Math.min(list.length, i + 150) / list.length * 100) + '%';
       }
-      $('csvMsg').innerHTML = `<b>✅ Done.</b> ${added} added${skipped ? `, ${skipped} skipped (already in the bank or incomplete)` : ''}.`;
+      $('csvMsg').innerHTML = `<b>✅ Done.</b> ${added} added${updated ? `, ${updated} updated` : ''}${same ? `, ${same} already up to date` : ''}${skipped ? `, ${skipped} skipped (incomplete rows)` : ''}.`;
+      $('csvIn').value = '';
       loadPub();
     };
   }
