@@ -2,7 +2,7 @@
 // The only file you may need to edit by hand. Everything else is managed from the admin page.
 window.PSA = {
   // Paste your Google Apps Script web app link between the quotes (SETUP GUIDE, part A, step 8).
-  apiUrl: '',
+  apiUrl: 'https://script.google.com/macros/s/AKfycbzXThgJl0GxnNAKeFbkTO6GvRxQCB7TcORgT-lMCSfYGZEFPDdkDUVxXTHOCaCDME73/exec',
 
   contacts: {
     ceo: { name: 'Perpetual Success', role: 'CEO', phone: '09013894715' },
