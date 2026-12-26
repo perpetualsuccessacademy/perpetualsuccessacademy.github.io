@@ -114,6 +114,8 @@
     if (p === 'staff' && S.stok) { p = 'panel'; history.replaceState(null, '', '#panel'); }
     PAGES.forEach(x => $('p-' + x).classList.toggle('hide', x !== p));
     markNav(); markTabs(p);
+    document.body.classList.toggle('on-dash', p === 'dash'); document.body.classList.toggle('on-home', p === 'home');
+    $('topLogin').classList.toggle('hide', !!S.tok || !!S.stok || p === 'login' || p === 'staff' || p === 'panel');
     $('nav').classList.remove('open'); $('menuBtn').setAttribute('aria-expanded', 'false');
     $('timer').classList.toggle('hide', !(p === 'exam' && EX && EX.end));
     drawBanners(p);
@@ -162,7 +164,7 @@
     if (p !== 'exam') {
       const v = S.pub && S.pub.videos && S.pub.videos[0];
       const seen = store.get('vidSeen', '');
-      if (v && Date.now() - v.time < 3 * 86400000 && seen !== v.url) out.push(`<div class="banner red"><span>🔴 <b>New video:</b> ${esc(v.title)}</span><span><a class="btn btn-cr sm" href="${esc(v.url)}" target="_blank" rel="noopener" data-vid="${esc(v.url)}">Watch</a><button class="x" type="button" data-vid="${esc(v.url)}" aria-label="Dismiss">×</button></span></div>`);
+      if (v && p !== 'dash' && Date.now() - v.time < 3 * 86400000 && seen !== v.url) out.push(`<div class="banner red"><span>🔴 <b>New video:</b> ${esc(v.title)}</span><span><a class="btn btn-cr sm" href="${esc(v.url)}" target="_blank" rel="noopener" data-vid="${esc(v.url)}">Watch</a><button class="x" type="button" data-vid="${esc(v.url)}" aria-label="Dismiss">×</button></span></div>`);
       const me = meV();
       const h = lagosHour(), mi = lagosMin();
       if (me && me.classActive && ((h === 22 && mi >= 45) || h === 23)) out.push(`<div class="banner nv"><span>🔥 <b>Don't forget your night study tonight.</b> Quiet hours are golden hours.</span></div>`);
@@ -192,36 +194,39 @@
     }).join('');
   }
   function drawHome() {
-    $('heroActs').innerHTML = S.tok ? `<a class="btn btn-or" href="#dash">Go to My PSA</a><a class="btn hm-ghost" href="#practice">Practise now</a>` : `<a class="btn btn-or" href="#join">Join PSA</a><a class="btn hm-ghost" href="#login">Log in</a>`;
+    $('heroActs').innerHTML = S.tok ? `<a class="btn btn-or" href="#dash">Go to My PSA</a><a class="btn h5-ghost" href="#practice">Practise now</a>` : `<a class="btn btn-or" href="#join">Join PSA</a><a class="btn h5-ghost" href="#login">Log in</a>`;
+    $('hmSticky').classList.toggle('hide', !!S.tok);
+    const st = settings(), dd = daysTo(st.utmeStart);
+    $('hmDays').textContent = dd > 0 ? `UTME 2027 · ${dd} day${dd > 1 ? 's' : ''} to go` : lagosYmd() <= st.utmeEnd ? 'UTME 2027 is on' : 'UTME 2027 · results season';
     const tc = (S.pub && S.pub.topics) ? Object.values(S.pub.topics).reduce((a, n) => a + Number(n || 0), 0) : 0, qn = tc >= 1000 ? (Math.floor(tc / 100) * 100).toLocaleString('en-NG') + '+' : '3,400+';
     const top = window.CHAMPIONS.length ? Math.max(...window.CHAMPIONS.map(c => c[1])) : 0, n300 = window.CHAMPIONS.filter(c => c[1] >= 300).length;
-    $('hmProof').innerHTML = [[n300 || 13, 'scores of 300+ in 2025'], [top || 349, 'top PSA score in 2025'], [qn, 'practice questions']].map(([n, l]) => `<li><b>${esc(String(n))}</b><span>${esc(l)}</span></li>`).join('');
+    $('hmProof').innerHTML = [[n300 || 13, 'scores of 300+'], [top || 349, 'top score, 2025'], [qn, 'questions']].map(([n, l]) => `<li><b>${esc(String(n))}</b><span>${esc(l)}</span></li>`).join('');
     $('hmFeats').innerHTML = [
-      ['doc', 'Practice by topic', `${qn} questions across every UTME topic, each with a worked explanation.`],
-      ['chart', 'Full CBT mocks', '180 questions, timed like JAMB and marked out of 400.'],
-      ['trophy', 'Biweekly PSA mock', 'Ranked against other students, with a subject and topic breakdown of your score.'],
-      ['book', 'Detailed notes', 'Textbook-style notes for each topic, with worked examples and quick revision.'],
-      ['cal', 'Live Premium Classes', 'Monday to Saturday at 7pm and 9pm, with attendance follow-up.'],
-      ['target', 'Weak-topic finder', 'The app spots the topics you miss most and sets practice around them.']
-    ].map(([ic, t, d]) => `<div class="hm-feat"><span class="hm-ic">${icon(ic)}</span><b>${esc(t)}</b><p>${esc(d)}</p></div>`).join('');
+      ['doc', 'c-or', 'Topic practice', `${qn} questions`],
+      ['chart', 'c-bl', 'CBT mocks', 'Marked out of 400'],
+      ['trophy', 'c-pu', 'PSA mock', 'Ranked biweekly'],
+      ['note', 'c-sk', 'Detailed notes', 'Every topic'],
+      ['cal', 'c-gr', 'Live classes', '7pm & 9pm daily'],
+      ['target', 'c-rd', 'Weak-topic finder', 'Fix what you miss']
+    ].map(([ic, c, t, d]) => `<div class="h5-feat"><span class="mic ${c}">${icon(ic)}</span><b>${esc(t)}</b><small>${esc(d)}</small></div>`).join('');
     $('countdown').innerHTML = countdownHtml();
     $('homeMsg').innerHTML = msgHtml();
-    $('plans').innerHTML = planCards(['APP', 'CLASS', 'CLASS_APP']);
-    $('champHome').innerHTML = window.CHAMPIONS.slice(0, 5).map((c, i) => `<div class="r"><b>${i + 1}</b><span>${esc(c[0])}</span><span class="s">${c[1]}</span></div>`).join('');
+    $('plans').innerHTML = planCards(['CLASS_APP', 'APP', 'CLASS']);
+    $('champHome').innerHTML = window.CHAMPIONS.slice(0, 5).map((c, i) => `<div class="h5-row"><span class="h5-pos p${i + 1}">${i + 1}</span><span class="h5-nm">${esc(c[0])}</span><b class="h5-sc">${c[1]}</b></div>`).join('');
     const news = (S.pub && S.pub.news) || [];
-    $('homeNews').innerHTML = news.length ? `<p class="hm-kicker">News</p><h2 class="hm-h2" style="margin-bottom:16px">Latest JAMB news</h2>${news.slice(0, 2).map(newsItem).join('')}<a class="btn btn-line" href="#news">All news</a>` : '';
+    $('homeNews').innerHTML = news.length ? `<div class="h5-head"><h2>Latest JAMB news</h2><a href="#news">All ›</a></div><div class="h5-list">${news.slice(0, 3).map(n => `<a class="h5-row h5-news" href="#news"><span class="mic c-sk">${icon('news')}</span><span class="h5-nm"><b>${esc(n.title)}</b><small>${n.time ? esc(fmtD(n.time)) : ''} · ${esc(n.source || 'PSA')}</small></span><i>›</i></a>`).join('')}</div>` : '';
     drawLeaderboard();
   }
   $('plans').addEventListener('click', e => { const a = e.target.closest('[data-go]'); if (a) { S.plan = a.dataset.go; S.joinItem = null; } });
   async function drawLeaderboard() {
     const el = $('lbHome');
-    if (!C.apiUrl) { el.innerHTML = '<p class="note">The leaderboard shows here after our first biweekly mock.</p>'; return; }
-    el.innerHTML = '<p class="note">Loading…</p>';
+    if (!C.apiUrl) { el.innerHTML = '<p class="note" style="padding:14px 16px;margin:0">The leaderboard shows here after our first biweekly mock.</p>'; return; }
+    el.innerHTML = '<p class="note" style="padding:14px 16px;margin:0">Loading…</p>';
     try {
       const d = await api('leaderboard');
       if (d.mock) $('lbTitle').textContent = 'Top scores from ' + d.mock.title + '.';
-      el.innerHTML = d.rows && d.rows.length ? d.rows.map((r, i) => `<div class="r"><b>${i + 1}</b><span>${esc(r.name)}</span><span class="s">${esc(r.total)}</span></div>`).join('') : '<p class="note">The leaderboard shows here after our first biweekly mock.</p>';
-    } catch (e) { el.innerHTML = '<p class="note">Could not load the leaderboard.</p>'; }
+      el.innerHTML = d.rows && d.rows.length ? d.rows.map((r, i) => `<div class="h5-row"><span class="h5-pos p${i + 1}">${i + 1}</span><span class="h5-nm">${esc(r.name)}</span><b class="h5-sc">${esc(r.total)}</b></div>`).join('') : '<p class="note" style="padding:14px 16px;margin:0">The leaderboard shows here after our first biweekly mock.</p>';
+    } catch (e) { el.innerHTML = '<p class="note" style="padding:14px 16px;margin:0">Could not load the leaderboard.</p>'; }
   }
 
   // ---------- login ----------
@@ -472,17 +477,23 @@
     if (me.type === 'APP') return me.appActive ? 'APP ACCESS' : 'APP · EXPIRED';
     return 'FREE ACCOUNT';
   }
+  const GOAL = 30;
+  function todayCount() { const t = store.get('todayQ', { d: '', n: 0 }); return t.d === lagosYmd() ? t.n : 0; }
   function heroHtml() {
     const st = settings(), d = daysTo(st.utmeStart), m = todayMessage();
-    const eyebrow = d > 0 ? `${d} day${d > 1 ? 's' : ''} to UTME 2027` : lagosYmd() <= st.utmeEnd ? 'UTME 2027 is on' : 'UTME 2027 is done';
-    const long = m.text.length > 110;
-    return `<div class="hero2"><span class="eb">${esc(eyebrow)}</span><p class="${long ? 'long' : ''}">${esc(m.text)}</p><span class="sig">${m.kind === 'greet' ? 'From all of us at PSA' : "Today's word from PSA"}</span></div>`;
+    const big = d > 0 ? `${d} day${d > 1 ? 's' : ''} left` : lagosYmd() <= st.utmeEnd ? 'UTME is on!' : 'UTME is done';
+    const n = todayCount(), pct = Math.min(100, Math.round(n / GOAL * 100)), C2 = 2 * Math.PI * 26;
+    const goal = n >= GOAL ? `Goal done today: ${n} questions 🔥` : `Today's goal: ${n} of ${GOAL} questions`;
+    return `<div class="d5-hero"><div class="d5-hl"><small>UTME 2027</small><b>${esc(big)}</b><span>${esc(goal)}</span></div>
+      <svg class="d5-ring" viewBox="0 0 64 64" aria-label="${pct}% of today's goal"><circle cx="32" cy="32" r="26"/><circle class="v${pct ? '' : ' z'}" cx="32" cy="32" r="26" stroke-dasharray="${(C2 * pct / 100).toFixed(1)} ${C2.toFixed(1)}" transform="rotate(-90 32 32)"/><text x="32" y="37" text-anchor="middle">${pct}%</text></svg>
+      <p class="d5-word"><span>${m.kind === 'greet' ? 'From all of us at PSA' : "Today's word"}</span>${esc(m.text)}</p></div>`;
   }
   function statChips() {
-    const ts = store.get('tstat', {}), answered = Object.values(ts).reduce((a, v) => a + (v.n || 0), 0);
+    const ts = store.get('tstat', {}), answered = Object.values(ts).reduce((a, v) => a + (v.n || 0), 0), right = Object.values(ts).reduce((a, v) => a + (v.c || 0), 0);
     const mocks = store.get('history', []).filter(h => h.mode === 'full').length;
     const sk = practiceStreak().n;
-    return `<div class="schip c-or"><b>${answered.toLocaleString('en-NG')}</b><span>Questions answered</span></div><div class="schip c-rd"><b>${sk}🔥</b><span>Day streak</span></div><div class="schip c-bl"><b>${mocks}</b><span>CBT mocks taken</span></div>`;
+    return [[answered.toLocaleString('en-NG'), 'Questions', 'c-or', 'book'], [answered ? Math.round(right / answered * 100) + '%' : '–', 'Accuracy', 'c-gr', 'target'], [sk + (sk ? ' 🔥' : ''), 'Day streak', 'c-rd', 'bolt'], [mocks, 'CBT mocks', 'c-bl', 'doc']]
+      .map(([v, l, c, ic]) => `<a class="d5-stat" href="#tracker"><span class="mic ${c}">${icon(ic)}</span><b>${esc(String(v))}</b><small>${esc(l)}</small></a>`).join('');
   }
   // ---------- dashboard slides (banners from Admin, plus automatic ones) ----------
   let slideT = null;
@@ -490,10 +501,6 @@
     const box = $('dSlides'); if (!box) return;
     const sl = [];
     ((S.pub && S.pub.banners) || []).forEach(b => sl.push({ c: b.color || 'or', t: b.title, x: b.text, link: b.link, btn: b.link ? 'Open' : '' }));
-    const v = S.pub && S.pub.videos && S.pub.videos[0];
-    if (v && Date.now() - v.time < 4 * 86400000) sl.push({ c: 'rd', t: '🔴 New video', x: v.title, link: v.url, btn: 'Watch' });
-    const n = S.pub && S.pub.news && S.pub.news[0];
-    if (n) sl.push({ c: 'sk', t: '📰 JAMB news', x: n.title, link: '#news', btn: 'Read' });
     clearInterval(slideT);
     if (!sl.length) { box.innerHTML = ''; return; }
     box.innerHTML = `<div class="slides" id="slideTrack">${sl.map(s => `<div class="slide s-${esc(s.c)}"><b>${esc(s.t)}</b>${s.x ? `<p>${esc(s.x)}</p>` : ''}${s.btn ? `<a class="btn btn-cr sm" href="${esc(s.link)}" ${/^https?:/.test(s.link) ? 'target="_blank" rel="noopener"' : ''}>${esc(s.btn)}</a>` : ''}</div>`).join('')}</div>${sl.length > 1 ? `<div class="sdots">${sl.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}`;
@@ -884,35 +891,80 @@
     const al = [];
     const exp = (label, ymd, item) => {
       if (!ymd) return;
-      const d = daysTo(ymd) ;
+      const d = daysTo(ymd);
       const end = new Date(ymd + 'T23:59:00+01:00').getTime();
-      if (end < Date.now()) al.push(`<div class="alert bad"><span><b>Your ${label} expired on ${esc(fmtD(ymd))}.</b> Renew to continue.</span><a class="btn btn-cr sm" href="#join" data-renew="${item}">Renew</a></div>`);
-      else if (end - Date.now() < 3 * 86400000) al.push(`<div class="alert warn"><span><b>Your ${label} ends ${d <= 0 ? 'today' : 'in ' + d + ' day' + (d > 1 ? 's' : '')}.</b> Renew now so nothing locks.</span><a class="btn btn-nv sm" href="#join" data-renew="${item}">Renew now</a></div>`);
+      if (end < Date.now()) al.push(`<div class="d5-alert bad"><span><b>Your ${label} expired on ${esc(fmtD(ymd))}.</b> Renew to continue.</span><a class="btn btn-or sm" href="#join" data-renew="${item}">Renew</a></div>`);
+      else if (end - Date.now() < 3 * 86400000) al.push(`<div class="d5-alert warn"><span><b>Your ${label} ends ${d <= 0 ? 'today' : 'in ' + d + ' day' + (d > 1 ? 's' : '')}.</b> Renew so nothing locks.</span><a class="btn btn-nv sm" href="#join" data-renew="${item}">Renew</a></div>`);
     };
     if (me.type === 'PREMIUM') exp('Premium Class', me.classExpiry, 'CLASS');
     if (me.appExpiry) exp('App Access', me.appExpiry, appItem());
-    if (!C.apiUrl) al.push(`<div class="alert warn"><span>${OFF}</span></div>`);
+    if (!C.apiUrl) al.push(`<div class="d5-alert warn"><span>${OFF}</span></div>`);
+    $('dAlerts').innerHTML = al.join('');
+    const lock = !me.appActive;
+    // continue card
+    const lt = store.get('lastTopic', null), seen = store.get('seen', {});
+    if (lock) $('dCont').innerHTML = `<a class="d5-cont" href="#join" data-renew="${appItem()}"><span class="mic c-or">${icon('lock')}</span><span class="d5-ct"><small>Unlock every topic</small><b>Get App Access · ${naira(settings().prices[appItem()])}/month</b></span><i>›</i></a>`;
+    else if (lt && lt.s && lt.t) {
+      const done = (lt.ids || []).filter(id => seen[id]).length, tot = lt.ids && lt.ids.length || 1, pc = Math.min(100, Math.round(done / tot * 100));
+      $('dCont').innerHTML = `<button type="button" class="d5-cont" data-cont><span class="mic c-or">${icon('play')}</span><span class="d5-ct"><small>Continue where you stopped</small><b>${esc(lt.s)} · ${esc(lt.t)}</b><em><i style="width:${pc}%"></i></em><small>${done} of ${tot} questions tried</small></span><i>›</i></button>`;
+    } else $('dCont').innerHTML = `<a class="d5-cont" href="#practice"><span class="mic c-or">${icon('play')}</span><span class="d5-ct"><small>Start practising</small><b>Pick a subject and a topic</b></span><i>›</i></a>`;
+    // quick actions
+    const nm = store.get('wrongs', []).length;
+    const tc = (S.pub && S.pub.topics) ? Object.values(S.pub.topics).reduce((a, n) => a + Number(n || 0), 0) : 0;
+    const qa = [['practice', 'Practice', 'book', 'c-or', lock, tc ? tc.toLocaleString('en-NG') + ' questions' : 'Every topic'], ['full', 'CBT mock', 'doc', 'c-bl', lock, '180 Qs · 2 hours'], ['notes', 'Notes', 'note', 'c-gr', false, 'Every topic'], ['mistakes', 'Mistakes', 'redo', 'c-rd', lock, nm ? nm + ' to redo' : 'None yet']];
+    $('dTiles').innerHTML = qa.map(([k, t, ic, c, l, sub]) => `<a class="d5-tile ${l ? 'lock' : ''}" href="#${k === 'mistakes' ? 'practice' : k}" data-tile="${k}"><span class="mic ${c}">${icon(l ? 'lock' : ic)}</span><span><b>${esc(t)}</b><small>${esc(sub)}</small></span></a>`).join('');
+    const more = [['mock', 'PSA Mock', 'trophy', 'c-pu'], ['tracker', 'Progress', 'chart', 'c-gr'], ['saved', 'Saved', 'star', 'c-yl', lock], ['rapid', 'Rapid fire', 'bolt', 'c-or', lock], ['books', 'Books', 'books', 'c-tl'], ['videos', 'Videos', 'play', 'c-rd'], ['timetable', 'Timetable', 'cal', 'c-bl']];
+    $('dMore').innerHTML = more.map(([k, t, ic, c, l]) => `<a class="d5-chip ${l ? 'lock' : ''}" href="#${k === 'saved' ? 'practice' : k}" data-tile="${k}"><span class="mic ${c}">${icon(ic)}</span>${esc(t)}</a>`).join('');
+    // today list
+    const rows = [];
+    const row = (ic, c, t, sub, attrs, tag) => `<${/href=/.test(attrs) ? 'a' : 'button type="button"'} class="d5-row" ${attrs}><span class="mic ${c}">${icon(ic)}</span><span class="d5-rt"><b>${t}</b><small>${sub}</small></span>${tag ? `<em class="d5-tag ${c}">${tag}</em>` : '<i>›</i>'}</${/href=/.test(attrs) ? 'a' : 'button'}>`;
     const todayName = new Date(lagosYmd() + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
     const todays = ((S.pub && S.pub.timetable) || []).filter(r => r.day === todayName);
-    if (todays.length && me.type === 'PREMIUM') al.push(`<a class="today-cls" href="#timetable"><span class="mic c-gr">${icon('cal')}</span><span><b>Today's classes</b><small>${todays.map(r => esc(r.slot.split(' ')[0]) + ' ' + esc(r.subject) + (r.topic ? ' (' + esc(r.topic) + ')' : '')).join(' · ')}</small></span><span class="chev">›</span></a>`);
-    $('dAlerts').innerHTML = al.join('');
+    if (me.type === 'PREMIUM') {
+      const a = S.me.attendance || {}, open = a.openNow && a.openNow.length;
+      if (todays.length) rows.push(row('cal', 'c-gr', todays.map(r => esc(r.subject) + ' · ' + esc(r.slot.split(' ')[0])).join(', '), me.classActive ? (open ? 'Class is on. Check in now' : 'Tap to check in with your tutor\'s code') : 'Renew to join classes', 'data-drop="dAttend"', me.classActive ? 'Check in' : ''));
+      else rows.push(row('cal', 'c-gr', 'Class check-in', me.classActive ? 'No class on the timetable today' : 'Renew to join classes', 'data-drop="dAttend"'));
+    }
+    const mk = S.me.mock;
+    if (mk && mk.allowed) {
+      let sub = '', tag = '';
+      if (mk.status === 'soon') sub = 'Opens ' + esc(fmtT(mk.opens)) + ' · out of 400';
+      else if (mk.status === 'open') { const done = mk.attempt === 'submitted' || mk.attempt === 'timeup'; sub = done ? 'Submitted. Results at ' + esc(fmtHM(mk.resultsAt)) : 'Open now · closes ' + esc(fmtHM(mk.closes)); if (!done) tag = mk.attempt === 'running' ? 'Continue' : 'Start'; }
+      else if (mk.status === 'closed') sub = 'Closed · results at ' + esc(fmtHM(mk.resultsAt));
+      else { sub = mk.attempt !== 'none' ? 'Results are out!' : 'Results are out'; if (mk.attempt !== 'none') tag = 'See result'; }
+      rows.push(row('trophy', 'c-pu', esc(mk.title), sub, `href="#mock" data-view="${tag === 'See result' ? esc(mk.id) : ''}"`, tag));
+    } else if (S.me.lastMock) rows.push(row('trophy', 'c-pu', 'Last PSA mock', esc(S.me.lastMock.title), `href="#mock" data-view="${esc(S.me.lastMock.id)}"`));
+    const q = dailyQ(), dst = store.get('daily', { ans: {} }), answered = dst.ans && dst.ans[lagosYmd()] != null;
+    rows.push(row('star', 'c-or', 'Question of the day', esc(q.s) + (answered ? ' · done for today ✓' : ' · keep your streak alive'), 'data-drop="dDaily"', answered ? '' : 'Answer'));
+    const v = S.pub && S.pub.videos && S.pub.videos[0];
+    if (v && Date.now() - v.time < 4 * 86400000) rows.push(row('play', 'c-rd', 'New video', esc(v.title), `href="${esc(v.url)}" target="_blank" rel="noopener"`, 'Watch'));
+    if (nw[0]) rows.push(row('news', 'c-sk', 'JAMB news', esc(nw[0].title), 'href="#news"'));
+    $('dToday').innerHTML = rows.join('');
     $('dAttend').innerHTML = attendBox(me, S.me.attendance);
     $('dMock').innerHTML = mockCard(S.me.mock, S.me.lastMock, me);
-    const lock = !me.appActive;
-    const nm = store.get('wrongs', []).length;
-    const tiles = [['practice', 'Practice', 'book', 'c-or', lock], ['full', 'CBT mock', 'doc', 'c-bl', lock], ['mock', 'PSA Mock', 'trophy', 'c-pu'], ['tracker', 'Progress', 'chart', 'c-gr'], ['mistakes', 'Mistakes', 'redo', 'c-rd', lock, nm || ''], ['books', 'Books', 'books', 'c-tl'], ['videos', 'Videos', 'play', 'c-rd2'], ['notes', 'Notes', 'note', 'c-sk']];
-    $('dTiles').innerHTML = tiles.map(([k, t, ic, c, l, badge]) => `<a class="tile2 ${c} ${l ? 'lock' : ''}" href="#${k === 'mistakes' ? 'practice' : k}" data-tile="${k}"><span class="ic">${icon(ic)}${l ? '<em class="bd lockbd">🔒</em>' : badge ? `<em class="bd">${badge > 99 ? '99+' : badge}</em>` : ''}</span><b>${esc(t)}</b></a>`).join('');
     $('dDaily').innerHTML = dailyBox();
     $('dStreak').innerHTML = streakHtml();
     drawWeek();
   }
   $('dAlerts').addEventListener('click', e => { const a = e.target.closest('[data-renew]'); if (a) { S.plan = a.dataset.renew; S.joinItem = null; } });
-  $('dTiles').addEventListener('click', e => {
+  $('dCont').addEventListener('click', e => {
+    const r = e.target.closest('[data-renew]'); if (r) { S.plan = r.dataset.renew; S.joinItem = null; return; }
+    if (!e.target.closest('[data-cont]')) return;
+    const lt = store.get('lastTopic', null); if (!lt) return;
+    prSub = lt.s; prOpen = lt.t; location.hash = '#practice';
+  });
+  $('dToday').addEventListener('click', e => {
+    const dr = e.target.closest('[data-drop]');
+    if (dr) { const box = $(dr.dataset.drop), opening = box.classList.contains('hide'); ['dAttend', 'dDaily'].forEach(id => $(id).classList.add('hide')); box.classList.toggle('hide', !opening); if (opening) box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
+    const a = e.target.closest('[data-view]'); if (a) S.viewMock = a.dataset.view || null;
+  });
+  const tileClick = e => {
     const a = e.target.closest('[data-tile]'); if (!a) return;
     if (a.classList.contains('lock')) { e.preventDefault(); S.plan = appItem(); S.joinItem = null; location.hash = '#join'; return; }
     if (a.dataset.tile === 'saved') { e.preventDefault(); practiceSaved(); }
     if (a.dataset.tile === 'mistakes') { e.preventDefault(); practiceMistakes(); }
-  });
+  };
+  $('dTiles').addEventListener('click', tileClick); $('dMore').addEventListener('click', tileClick);
   $('dCard').addEventListener('click', e => { if (e.target.closest('[data-avatar]')) pickAvatar(); });
   $('dAv').onclick = () => pickAvatar();
   $('bellBtn').addEventListener('click', () => { const n = (S.pub && S.pub.news) || []; if (n[0]) store.set('newsSeen', n[0].time); });
@@ -999,7 +1051,7 @@
     const y = new Date(new Date(ymd + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
     st.streak = st.last === y ? (st.streak || 0) + 1 : 1; st.last = ymd;
     st.ans = { [ymd]: +b.dataset.dj };
-    store.set('daily', st); markPracticeDay(); $('dDaily').innerHTML = dailyBox(); $('dStreak').innerHTML = streakHtml();
+    store.set('daily', st); markPracticeDay(); bumpToday(); $('dDaily').innerHTML = dailyBox(); $('dStreak').innerHTML = streakHtml(); $('dStats').innerHTML = statChips(); $('dHero').innerHTML = heroHtml();
   });
 
   // ---------- question of the day, practice streak, weekly leaderboard ----------
@@ -1037,8 +1089,9 @@
     } else { t = `<b>Start your practice streak today 🔥</b> Answer the question of the day or practise any topic.`; btn = go; }
     return `<div class="card streak"><p>${t}</p>${btn}</div>`;
   }
+  function bumpToday() { const t = store.get('todayQ', { d: '', n: 0 }), y = lagosYmd(); store.set('todayQ', { d: y, n: (t.d === y ? t.n : 0) + 1 }); }
   function logPractice(right) {
-    markPracticeDay();
+    markPracticeDay(); bumpToday();
     const w = weekOf(lagosYmd()), p = store.get('plog', { w, n: 0, c: 0 });
     if (p.w !== w && p.n) { flushPractice(); }
     const q = store.get('plog', { w, n: 0, c: 0 });
@@ -1172,6 +1225,7 @@
     let qs = topicQs.slice();
     if (lv === 'new') qs = qs.filter(q => !seen[q.id]);
     if (!qs.length) return;
+    store.set('lastTopic', { s: prSub, t: prOpen, ids: topicQs.map(q => q.id) });
     startExam({ title: prSub + ': ' + prOpen + (lv === 'new' ? ' · New' : ''), mode: 'practice', instant: true, subjects: [prSub], questions: shuffle(qs), back: '#practice' });
   }
   function practiceSaved() {
