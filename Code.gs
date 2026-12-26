@@ -25,6 +25,7 @@ PracticeTotals: ['MemberID', 'Name', 'Answered', 'Correct', 'Updated'],
 Messages: ['Date', 'Type', 'Text'],
 Reports: ['Time', 'QID', 'MemberID', 'Note', 'Status'],
 PinRequests: ['Time', 'MemberID', 'Name', 'Phone', 'Typed', 'Status'],
+AccessLog: ['Time', 'MemberID', 'Name', 'Change', 'By'],
 Settings: ['Key', 'Value']
 };
 const DEFAULT_SETTINGS = [
@@ -1351,6 +1352,28 @@ setCell_(t, r, 'Status', 'DONE by ' + staff.name + ' · ' + ymd_(new Date()));
 return { ok: true, id: String(m.ID), pin, name: String(m.Name), phone: phoneKey_(m.Phone) };
 },
 adminRevenue() { return { ok: true, rev: revenue_() }; },
+adminMemberAccess(b, staff) {
+const mt = tab_('Members'), m = mt.rows.find(r => String(r.ID) === String(b.id));
+if (!m) return { ok: false, msg: 'Student not found.' };
+const op = String(b.op || ''), which = String(b.which || '') === 'class' ? 'ClassExpiry' : 'AppExpiry', label = which === 'ClassExpiry' ? 'Premium Class' : 'App Access';
+let change = '';
+if (op === 'pause') { setCell_(mt, m, 'Active', 'NO'); change = 'Paused'; }
+else if (op === 'restore') { setCell_(mt, m, 'Active', 'YES'); change = 'Restored'; }
+else if (op === 'end') {
+if (!asYmd_(m[which])) return { ok: false, msg: 'They have no ' + label + ' to end.' };
+const was = asYmd_(m[which]); setCell_(mt, m, which, ymd_(new Date(Date.now() - 86400000))); change = label + ' ended (was till ' + was + ')';
+} else if (op === 'set') {
+const d = String(b.date || '');
+if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return { ok: false, msg: 'Pick a date.' };
+if (which === 'ClassExpiry' && String(m.Type).toUpperCase() !== 'PREMIUM') return { ok: false, msg: 'This student is not in the Premium Class. Add them as Premium first (or use a cash payment for Premium Class).' };
+const was = asYmd_(m[which]) || 'none';
+setCell_(mt, m, which, d); change = label + ' set to ' + d + ' (was ' + was + ')';
+} else return { ok: false, msg: 'Unknown change.' };
+ensureTab_('AccessLog');
+append_('AccessLog', { Time: new Date(), MemberID: String(m.ID), Name: String(m.Name), Change: change, By: staff.name });
+const fresh = tab_('Members').rows.find(r => String(r.ID) === String(b.id));
+return { ok: true, change, member: Object.assign(memberView_(fresh), { pin: String(fresh.PIN), active: String(fresh.Active || 'YES') }) };
+},
 adminMemberPin(b) {
 const mt = tab_('Members'), m = mt.rows.find(r => String(r.ID) === String(b.id));
 if (!m) return { ok: false, msg: 'Student not found.' };
@@ -1567,14 +1590,15 @@ return MEMBER_API[a](b, m, null);
 const PERMS_ = [
 ['over', 'Overview'], ['pay', 'Approve payments'], ['students', 'See students and reset their PINs'], ['addstudent', 'Add students by hand (gives access without payment)'],
 ['class', 'Classes and attendance'], ['mocks', 'PSA mocks and results'], ['mockq', 'Mock questions (all subjects)'], ['bank', 'Question bank'],
-['learn', 'Learn: notes, books, timetable'], ['posts', 'Posts, banners and news'], ['preview', 'Student view']
+['learn', 'Learn: notes, books, timetable'], ['posts', 'Posts, banners and news'], ['preview', 'Student view'],
+['access', "Pause, end or change a student's access"]
 ];
 const ROLE_DEFAULTS_ = {
 ADMIN: { name: 'Manager', perms: ['over', 'students', 'class', 'mocks', 'mockq', 'bank', 'learn', 'posts', 'preview'] },
 AFFAIRS: { name: "Students' Affairs", perms: ['over', 'pay', 'students', 'addstudent'] }
 };
 const ACTION_PERM_ = {
-adminOverview: 'over', adminPayments: 'pay', adminPayDecide: 'pay', adminCashPay: 'pay', adminPayUndo: 'pay', adminMembers: 'students', adminMemberPin: 'students', adminPinRequests: 'students', adminPinDecide: 'students', adminAddMember: 'addstudent',
+adminOverview: 'over', adminPayments: 'pay', adminPayDecide: 'pay', adminCashPay: 'pay', adminPayUndo: 'pay', adminMembers: 'students', adminMemberPin: 'students', adminMemberAccess: 'access', adminPinRequests: 'students', adminPinDecide: 'students', adminAddMember: 'addstudent',
 startClass: 'class', sessionList: 'class', adminSaveMock: 'mocks', adminMockResults: 'mocks', mockQs: 'mockq', saveMockQ: 'mockq', deleteMockQ: 'mockq', uploadMockQs: 'mockq',
 adminUpload: 'bank', adminReportDone: 'bank', adminNotesUpload: 'learn', adminBookChunk: 'learn', adminBookLinks: 'learn', adminBookList: 'learn',
 adminTimetable: 'learn', adminTimetableAdd: 'learn', adminTimetableSave: 'learn', adminTimetableRemove: 'learn',

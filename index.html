@@ -32,47 +32,69 @@
 
 <!-- HOME -->
 <section class="page" id="p-home" style="padding:0">
-  <div class="band-or dots hero">
-    <div class="wrap">
-      <div>
-        <p class="kalam" style="font-size:24px;margin:0 0 6px;transform:rotate(-2deg)">For UTME 2027 candidates</p>
-        <h1>Practise like it's<br><span class="nvb">exam day.</span></h1>
-        <p class="lead">Topic-by-topic practice, full JAMB-style CBT mocks, the PSA biweekly mock and the Premium Class that produced 13 scores of 300+ in 2025.</p>
-        <div class="acts" id="heroActs"></div>
+  <div class="hm-hero">
+    <div class="wrap hm-hero-in">
+      <div class="hm-copy">
+        <p class="hm-eyebrow">UTME 2027 preparation</p>
+        <h1 class="hm-h1">A clear, proven path to a <span>300+</span> UTME score.</h1>
+        <p class="hm-lead">Live classes, practice in every topic, and JAMB-style CBT mocks marked out of 400, from the tutorial that produced 13 scores of 300+ in 2025.</p>
+        <div class="hm-acts" id="heroActs"></div>
         <div data-install-slot></div>
+        <ul class="hm-proof" id="hmProof"></ul>
       </div>
-      <div>
-        <div class="count" id="countdown"></div>
-        <div class="msgcard" id="homeMsg"></div>
-      </div>
+      <aside class="hm-side">
+        <div class="count hm-count" id="countdown"></div>
+        <div class="hm-word" id="homeMsg"></div>
+      </aside>
     </div>
   </div>
 
-  <div class="wrap" style="padding:44px 16px 10px">
-    <h2 class="h2">Pick your plan</h2>
-    <p class="note">All plans are monthly. Pay by transfer, POS or your bank app.</p>
+  <div class="wrap hm-sec">
+    <p class="hm-kicker">What you get</p>
+    <h2 class="hm-h2">Everything you need to prepare, in one app</h2>
+    <div class="hm-feats" id="hmFeats"></div>
+  </div>
+
+  <div class="hm-band">
+    <div class="wrap hm-sec">
+      <p class="hm-kicker">How it works</p>
+      <h2 class="hm-h2">Start in three steps</h2>
+      <ol class="hm-steps">
+        <li><b>Choose a plan</b><span>App Access for self-study, the Premium Class for live lessons, or both together.</span></li>
+        <li><b>Pay and send your receipt</b><span>Transfer to the PSA account, then send your receipt to Miss Dumsie on WhatsApp.</span></li>
+        <li><b>Get your login</b><span>Once your payment is confirmed, your login opens notes, practice, mocks and classes.</span></li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="wrap hm-sec">
+    <p class="hm-kicker">Plans</p>
+    <h2 class="hm-h2">Simple monthly plans</h2>
+    <p class="hm-sub">Pay by transfer, POS or your bank app. Nothing renews by itself.</p>
     <div class="plans" id="plans"></div>
-    <div class="card freebox">
-      <div><h3 style="font-size:26px;color:var(--head)">Not sure yet?</h3><p style="margin:4px 0 0">Try a free sample CBT test. 10 questions per subject, 20 minutes.</p></div>
+    <div class="hm-free">
+      <div><b>Not sure yet?</b><span>Try a free sample CBT: 10 questions per subject in 20 minutes.</span></div>
       <a class="btn btn-nv" href="#free">Take the free test</a>
     </div>
   </div>
 
-  <div class="wrap" style="padding:34px 16px 50px">
-    <div class="grid2">
-      <div>
-        <h2 class="h2" style="font-size:38px">Latest PSA mock</h2>
+  <div class="wrap hm-sec">
+    <p class="hm-kicker">Results</p>
+    <h2 class="hm-h2">Real scores from PSA students</h2>
+    <div class="grid2 hm-results">
+      <div class="hm-panel">
+        <h3 class="hm-h3">2025 UTME champions</h3>
+        <p class="note">Official JAMB results of PSA students.</p>
+        <div class="lb" id="champHome"></div>
+        <a class="btn btn-line" href="#champions">See the Wall of Champions</a>
+      </div>
+      <div class="hm-panel">
+        <h3 class="hm-h3">Latest PSA mock</h3>
         <p class="note" id="lbTitle">Top scores from our last biweekly mock.</p>
         <div class="lb" id="lbHome"></div>
       </div>
-      <div>
-        <h2 class="h2" style="font-size:38px">2025 champions</h2>
-        <p class="note">Real JAMB results from PSA students.</p>
-        <div class="lb" id="champHome"></div>
-        <a class="btn btn-or" href="#champions" style="margin-top:14px">See the Wall of Champions</a>
-      </div>
     </div>
-    <div id="homeNews" style="margin-top:34px"></div>
+    <div id="homeNews" class="hm-news"></div>
   </div>
 </section>
 

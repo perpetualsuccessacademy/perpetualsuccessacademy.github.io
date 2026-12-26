@@ -192,13 +192,24 @@
     }).join('');
   }
   function drawHome() {
-    $('heroActs').innerHTML = S.tok ? `<a class="btn btn-nv" href="#dash">Go to My PSA</a><a class="btn btn-cr" href="#practice">Practise now</a>` : `<a class="btn btn-nv" href="#login">Log in</a><a class="btn btn-cr" href="#join">Join PSA</a>`;
+    $('heroActs').innerHTML = S.tok ? `<a class="btn btn-or" href="#dash">Go to My PSA</a><a class="btn hm-ghost" href="#practice">Practise now</a>` : `<a class="btn btn-or" href="#join">Join PSA</a><a class="btn hm-ghost" href="#login">Log in</a>`;
+    const tc = (S.pub && S.pub.topics) ? Object.values(S.pub.topics).reduce((a, n) => a + Number(n || 0), 0) : 0, qn = tc >= 1000 ? (Math.floor(tc / 100) * 100).toLocaleString('en-NG') + '+' : '3,400+';
+    const top = window.CHAMPIONS.length ? Math.max(...window.CHAMPIONS.map(c => c[1])) : 0, n300 = window.CHAMPIONS.filter(c => c[1] >= 300).length;
+    $('hmProof').innerHTML = [[n300 || 13, 'scores of 300+ in 2025'], [top || 349, 'top PSA score in 2025'], [qn, 'practice questions']].map(([n, l]) => `<li><b>${esc(String(n))}</b><span>${esc(l)}</span></li>`).join('');
+    $('hmFeats').innerHTML = [
+      ['doc', 'Practice by topic', `${qn} questions across every UTME topic, each with a worked explanation.`],
+      ['chart', 'Full CBT mocks', '180 questions, timed like JAMB and marked out of 400.'],
+      ['trophy', 'Biweekly PSA mock', 'Ranked against other students, with a subject and topic breakdown of your score.'],
+      ['book', 'Detailed notes', 'Textbook-style notes for each topic, with worked examples and quick revision.'],
+      ['cal', 'Live Premium Classes', 'Monday to Saturday at 7pm and 9pm, with attendance follow-up.'],
+      ['target', 'Weak-topic finder', 'The app spots the topics you miss most and sets practice around them.']
+    ].map(([ic, t, d]) => `<div class="hm-feat"><span class="hm-ic">${icon(ic)}</span><b>${esc(t)}</b><p>${esc(d)}</p></div>`).join('');
     $('countdown').innerHTML = countdownHtml();
     $('homeMsg').innerHTML = msgHtml();
     $('plans').innerHTML = planCards(['APP', 'CLASS', 'CLASS_APP']);
     $('champHome').innerHTML = window.CHAMPIONS.slice(0, 5).map((c, i) => `<div class="r"><b>${i + 1}</b><span>${esc(c[0])}</span><span class="s">${c[1]}</span></div>`).join('');
     const news = (S.pub && S.pub.news) || [];
-    $('homeNews').innerHTML = news.length ? `<h2 class="h2" style="font-size:34px">JAMB news</h2>${news.slice(0, 2).map(newsItem).join('')}<a class="btn btn-line" href="#news">All news</a>` : '';
+    $('homeNews').innerHTML = news.length ? `<p class="hm-kicker">News</p><h2 class="hm-h2" style="margin-bottom:16px">Latest JAMB news</h2>${news.slice(0, 2).map(newsItem).join('')}<a class="btn btn-line" href="#news">All news</a>` : '';
     drawLeaderboard();
   }
   $('plans').addEventListener('click', e => { const a = e.target.closest('[data-go]'); if (a) { S.plan = a.dataset.go; S.joinItem = null; } });
@@ -1724,7 +1735,7 @@
     const st = S.staff; if (!st) return;
     if (!drawPanel.checked) { drawPanel.checked = 1; staffHome().catch(() => {}); }
     const role = st.role === 'ADMIN' && st.id === 'CEO' && !st.roleName ? 'OWNER' : st.role;
-    const perms = role === 'OWNER' ? ['over', 'pay', 'students', 'addstudent', 'class', 'mocks', 'mockq', 'bank', 'learn', 'posts', 'preview'] : (st.perms || ({ ADMIN: ['over', 'students', 'class', 'mocks', 'mockq', 'bank', 'learn', 'posts', 'preview'], AFFAIRS: ['over', 'pay', 'students', 'addstudent'] }[role]) || []);
+    const perms = role === 'OWNER' ? ['over', 'pay', 'students', 'addstudent', 'class', 'mocks', 'mockq', 'bank', 'learn', 'posts', 'preview', 'access'] : (st.perms || ({ ADMIN: ['over', 'students', 'class', 'mocks', 'mockq', 'bank', 'learn', 'posts', 'preview'], AFFAIRS: ['over', 'pay', 'students', 'addstudent'] }[role]) || []);
     $('pnRole').textContent = role === 'TUTOR' ? st.subject + ' tutor' : (st.roleName || 'Staff');
     $('pnName').textContent = st.name;
     const T = { over: 'Overview', pay: 'Payments', students: 'Students', class: 'Classes', mocks: 'Mocks', mockq: 'Mock questions', bank: 'Question bank', learn: 'Learn', posts: 'Posts', money: 'Money', set: 'Settings', team: 'Staff' };
@@ -1878,12 +1889,14 @@
       <div class="card"><h3 class="h3">All students (${d.members.length})</h3><input id="stuFind" placeholder="Search name, reg number or phone"><div id="stuList" style="margin-top:10px"></div></div></div>`;
     addPinReqs();
     let ty = 'PREMIUM';
+    const canAcc = PN.role === 'OWNER' || (PN.perms || []).includes('access');
     const paintList = () => {
       const q = $('stuFind').value.trim().toLowerCase();
-      $('stuList').innerHTML = d.members.filter(m => !q || (m.name + ' ' + m.id + ' 0' + m.phone).toLowerCase().includes(q)).map(m => `<div class="sess"><div><b>${esc(m.name)}</b> · ${esc(m.type === 'PREMIUM' ? m.id : showPhone(m.phone))}<small>${['PIN ' + esc(m.pin), m.type === 'PREMIUM' ? 'Class ' + (m.classActive ? 'till ' + esc(fmtD(m.classExpiry)) : 'expired') : '', m.appExpiry ? 'App ' + (m.appActive ? 'till ' + esc(fmtD(m.appExpiry)) : 'expired') : '', m.badge ? '⭐' : ''].filter(Boolean).join(' · ')}</small></div><a class="btn btn-line sm" target="_blank" rel="noopener" href="${wa(m.phone, `Hello ${m.name.split(' ')[0]}, here is your PSA app login 🔥\n- Link: https://perpetualsuccessacademy.github.io\n- ${m.type === 'PREMIUM' ? 'Reg number: ' + m.id : 'Phone: ' + showPhone(m.phone)}\n- PIN: ${m.pin}\nKeep your PIN private.`)}">Send login</a><button class="btn-line sm" type="button" data-mpin="${esc(m.id)}" data-mname="${esc(m.name)}">New PIN</button></div>`).join('') || '<p class="note">No students yet.</p>';
+      $('stuList').innerHTML = d.members.filter(m => !q || (m.name + ' ' + m.id + ' 0' + m.phone).toLowerCase().includes(q)).map(m => `<div class="sess"><div><b>${esc(m.name)}</b> · ${esc(m.type === 'PREMIUM' ? m.id : showPhone(m.phone))}<small>${['PIN ' + esc(m.pin), m.type === 'PREMIUM' ? 'Class ' + (m.classActive ? 'till ' + esc(fmtD(m.classExpiry)) : 'expired') : '', m.appExpiry ? 'App ' + (m.appActive ? 'till ' + esc(fmtD(m.appExpiry)) : 'expired') : '', m.badge ? '⭐' : '', String(m.active).toUpperCase() === 'NO' ? '<b class="err">⏸ Paused</b>' : ''].filter(Boolean).join(' · ')}</small></div>${canAcc ? `<button class="btn-line sm" type="button" data-macc="${esc(m.id)}">Access</button>` : ''}<a class="btn btn-line sm" target="_blank" rel="noopener" href="${wa(m.phone, `Hello ${m.name.split(' ')[0]}, here is your PSA app login 🔥\n- Link: https://perpetualsuccessacademy.github.io\n- ${m.type === 'PREMIUM' ? 'Reg number: ' + m.id : 'Phone: ' + showPhone(m.phone)}\n- PIN: ${m.pin}\nKeep your PIN private.`)}">Send login</a><button class="btn-line sm" type="button" data-mpin="${esc(m.id)}" data-mname="${esc(m.name)}">New PIN</button></div>`).join('') || '<p class="note">No students yet.</p>';
     };
     paintList(); $('stuFind').oninput = paintList;
     $('stuList').onclick = e => {
+      const ac = e.target.closest('[data-macc]'); if (ac) { const m = d.members.find(x => x.id === ac.dataset.macc); if (m) openAccess(m, upd => { Object.assign(m, upd); paintList(); }); return; }
       const b = e.target.closest('[data-mpin]'); if (!b) return;
       confirmBox('Make a new PIN?', `${esc(b.dataset.mname)}'s old PIN will stop working. Send the new one to them privately.`, 'Make new PIN', async () => {
         try { const r = await api('adminMemberPin', { id: b.dataset.mpin }, 'staff'); if (!r.ok) { toast(r.msg); return; } const m = d.members.find(x => x.id === r.id); if (m) m.pin = r.pin; paintList(); toast('New PIN for ' + r.name + ': ' + r.pin); } catch (err) { toast(errMsg(err)); }
@@ -2195,6 +2208,31 @@
     try { const r = await api('adminPost', data, 'staff'); btn.textContent = lab; if (!r.ok) { toast(r.msg); return; } toast('✅ Posted'); f.reset(); loadPub(); if (data.kind === 'banner') drawBannerList(); } catch (err) { btn.textContent = lab; toast(errMsg(err)); }
   });
 
+  // ---------- a student's access (Owner, or roles given the 'access' permission) ----------
+  function openAccess(m, done) {
+    const paused = String(m.active).toUpperCase() === 'NO', prem = m.type === 'PREMIUM';
+    const st = (lab, ex, on) => ex ? `${lab}: <b>${on ? 'till ' + esc(fmtD(ex)) : 'ended ' + esc(fmtD(ex))}</b>` : `${lab}: <b>none</b>`;
+    $('modalH').textContent = 'Access: ' + m.name;
+    $('modalTxt').innerHTML = `<div class="accbox"><p>${paused ? '<b class="err">⏸ Paused: they cannot log in.</b>' : '✅ Active: they can log in.'}<br>${prem ? st('Premium Class', m.classExpiry, m.classActive) + '<br>' : ''}${st('App Access', m.appExpiry, m.appActive)}</p>
+      <button type="button" class="${paused ? 'btn-or' : 'btn-line'} sm" data-acc="${paused ? 'restore' : 'pause'}">${paused ? '▶ Restore access' : '⏸ Pause access'}</button><p class="note" style="margin:4px 0 12px">Pausing logs them out at once and keeps their dates and history.</p>
+      ${prem ? `<label class="f">Premium Class ends on</label><div class="accrow"><input type="date" id="accClass" value="${esc(m.classExpiry || '')}"><button type="button" class="btn-nv sm" data-acc="set" data-w="class">Save</button></div><button type="button" class="btn-line sm danger" data-acc="end" data-w="class" ${m.classActive ? '' : 'disabled'}>End Premium Class today</button>` : ''}
+      <label class="f">App Access ends on</label><div class="accrow"><input type="date" id="accApp" value="${esc(m.appExpiry || '')}"><button type="button" class="btn-nv sm" data-acc="set" data-w="app">Save</button></div><button type="button" class="btn-line sm danger" data-acc="end" data-w="app" ${m.appActive ? '' : 'disabled'}>End App Access today</button>
+      <p class="note" style="margin-top:12px">Every change is saved with your name in the AccessLog tab. Changing dates here is not a payment and does not count in Money.</p></div>`;
+    $('modalRow').innerHTML = '<button class="btn-line" type="button" data-close>Close</button>';
+    $('modal').classList.remove('hide');
+    $('modalTxt').onclick = async e => {
+      const b = e.target.closest('[data-acc]'); if (!b || b.disabled) return;
+      const op = b.dataset.acc, which = b.dataset.w || '', date = op === 'set' ? (which === 'class' ? $('accClass').value : $('accApp').value) : '';
+      if (op === 'set' && !date) { toast('Pick a date first.'); return; }
+      if (op === 'end' && !confirm(`End ${which === 'class' ? 'Premium Class' : 'App Access'} for ${m.name} today?`)) return;
+      b.disabled = true;
+      try {
+        const x = await api('adminMemberAccess', { id: m.id, op, which, date }, 'staff');
+        if (!x.ok) { toast(x.msg); b.disabled = false; return; }
+        $('modalTxt').onclick = null; closeModal(); toast('✅ ' + x.change); done(x.member);
+      } catch (err) { toast(errMsg(err)); b.disabled = false; }
+    };
+  }
   async function pPay() {
     waitBody();
     let d; try { d = await api('adminPayments', {}, 'staff'); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
