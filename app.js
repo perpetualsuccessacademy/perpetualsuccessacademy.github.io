@@ -1341,7 +1341,8 @@
       if (EX.mode !== 'practice') n = list.length;
       per[s] = { c, n, pct: n ? Math.round(c / n * 100) : 0 };
     });
-    const total = EX.scale400 ? Object.values(per).reduce((a, x) => a + x.pct, 0) : null;
+    // JAMB style: every subject is out of 100 and the total is always out of 400, however many questions there were
+    const pv = Object.values(per), total = EX.scale400 && pv.length ? Math.round(pv.reduce((a, x) => a + x.pct, 0) / pv.length * 4) : null;
     if (EX.mode === 'full' || EX.mode === 'free') {
       const seen = store.get('seen', {}), ts = store.get('tstat', {});
       EX.subjects.forEach(s => EX.bySub[s].forEach((q, i) => {
@@ -1364,7 +1365,7 @@
     const { ex, per, total } = RES;
     const name = ex.name || 'Student';
     if (total != null) {
-      const max = ex.subjects.length * 100;
+      const max = 400;
       $('resTot').innerHTML = `${total}<small>/${max}</small>`;
       $('resMsg').textContent = max === 400 ? (total >= 300 ? `Excellent, ${name}! That is a 300+ score.` : total >= 250 ? `Good work, ${name}. A little more and you hit 300.` : total >= 200 ? `Fair attempt, ${name}. Study the corrections and try again.` : `Don't give up, ${name}. Go through the corrections below.`) : `Well done, ${name}.`;
     } else {
@@ -1376,7 +1377,7 @@
     $('resBars').innerHTML = ex.subjects.map(s => `<div class="bar"><div class="l"><span>${esc(s)}</span><span>${per[s].pct}${total != null ? '/100' : '%'} · ${per[s].c} of ${per[s].n}</span></div><div class="t"><i style="width:${per[s].pct}%"></i></div></div>`).join('');
     $('resActs').innerHTML = `<a class="btn btn-or" href="${esc(ex.back || '#dash')}">${ex.mode === 'practice' ? 'More practice' : 'Take another test'}</a><button class="btn-nv" id="resCopy" type="button">Copy my result</button>${ex.mode === 'free' ? '<a class="btn btn-line" href="#join">Get every topic</a>' : ''}`;
     $('resCopy').onclick = async () => {
-      const txt = `PSA result (${ex.title})\nName: ${ex.name}\n` + ex.subjects.map(s => `${s}: ${per[s].pct}${total != null ? '/100' : '%'}`).join('\n') + (total != null ? `\nTotal: ${total}/${ex.subjects.length * 100}` : '');
+      const txt = `PSA result (${ex.title})\nName: ${ex.name}\n` + ex.subjects.map(s => `${s}: ${per[s].pct}${total != null ? '/100' : '%'}`).join('\n') + (total != null ? `\nTotal: ${total}/400` : '');
       try { await navigator.clipboard.writeText(txt); toast('Copied. Paste it in your class group.'); } catch (e) { toast(txt); }
     };
     $('resReview').innerHTML = reviewHtml(ex.subjects.flatMap(s => ex.bySub[s].map((q, i) => Object.assign({}, q, { mine: ex.ans[key(s, i)] }))), ex.mode === 'practice');

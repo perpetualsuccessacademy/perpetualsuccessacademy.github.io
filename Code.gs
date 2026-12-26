@@ -713,8 +713,9 @@ const s = String(r.Subject); per[s] = per[s] || { c: 0, n: 0 }; per[s].n++;
 const chosen = answers[p[0]];
 if (chosen !== undefined && chosen !== null && p[1][Number(chosen)] === 'ABCD'.indexOf(String(r.Answer).trim().toUpperCase())) per[s].c++;
 });
-const scores = {}; let total = 0;
-Object.keys(per).forEach(s => { const sc = Math.round(per[s].c / per[s].n * 100); scores[s] = { c: per[s].c, n: per[s].n, score: sc }; total += sc; });
+const scores = {}; let sum = 0;
+Object.keys(per).forEach(s => { const sc = Math.round(per[s].c / per[s].n * 100); scores[s] = { c: per[s].c, n: per[s].n, score: sc }; sum += sc; });
+const k = Object.keys(per).length, total = k ? Math.round(sum / k * 4) : 0; // JAMB style: always out of 400
 return { scores, total };
 }
 const MOCK_GRACE_ = 5 * 60000; // answers are accepted up to 5 minutes after time is up (slow networks, busy server)
