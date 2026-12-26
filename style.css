@@ -783,3 +783,33 @@ html[data-theme="dark"] .bookpg{background:#fdfaf3;color:#262626}
 .mqsum{border-top:1px solid rgba(127,127,127,.25);padding-top:10px;margin-top:6px}
 .mqsum ul{margin:6px 0;padding-left:20px;font-size:14px}
 .mqlook{margin:8px 0}
+
+/* v3.9 mock result breakdown */
+.rstats{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:center}
+.rstats div{display:flex;flex-direction:column}
+.rstats b{font:400 30px/1.1 Anton,Impact,sans-serif;color:var(--head,#0b1b4d)}
+.rstats span{font-size:13px;opacity:.75}
+.bksum p{margin:6px 0}
+.subbks{display:grid;gap:12px}
+@media(min-width:800px){.subbks{grid-template-columns:1fr 1fr;align-items:start}}
+.subbk summary{list-style:none;cursor:pointer}
+.subbk summary::-webkit-details-marker{display:none}
+.sbh{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.sbh b{font-size:18px}
+.sbs{font:400 30px/1 Anton,Impact,sans-serif}.sbs small{font-size:15px;opacity:.6}
+.sbm{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;font-size:13px;margin-top:6px;opacity:.9}
+.sbm .up{color:#1f8a4c;font-weight:700}.sbm .down{color:#c23b3b;font-weight:700}
+.tpb{position:relative;height:9px;border-radius:9px;background:rgba(127,127,127,.18);overflow:visible;margin-top:6px}
+.tpb.tpbig{height:12px;margin-top:10px}
+.tpb i{display:block;height:100%;border-radius:9px}
+.tpb u{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;background:var(--head,#0b1b4d);border-radius:2px}
+.tpb i.lv-g{background:#22a05a}.tpb i.lv-o{background:#f0a020}.tpb i.lv-r{background:#e04848}
+.sbs.lv-g,em.lv-g{color:#1f8a4c}.sbs.lv-o,em.lv-o{color:#b37400}.sbs.lv-r,em.lv-r{color:#c23b3b}
+.tps{margin-top:12px;border-top:1px solid rgba(127,127,127,.2);padding-top:8px}
+.tpr{padding:9px 0;border-bottom:1px dashed rgba(127,127,127,.2)}
+.tpr:last-child{border-bottom:0}
+.tpl{display:flex;justify-content:space-between;gap:10px;font-size:14.5px}
+.tpn{white-space:nowrap;opacity:.75;font-size:13px}
+.tpf{display:flex;justify-content:space-between;align-items:center;margin-top:4px;font-size:12.5px}
+.tpf em{font-style:normal;font-weight:700}
+.lnk{background:none;border:0;padding:0;color:var(--or,#f7580e);font-weight:700;cursor:pointer;font-size:12.5px}

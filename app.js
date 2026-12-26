@@ -1451,7 +1451,7 @@
     }
     if (pend && (!mk || mk.id !== pend.mockId || mk.attempt === 'submitted')) store.set('pendingSubmit', null);
     if (!mk) { box.innerHTML = `<h1 class="h1">PSA Mock</h1><div class="card"><p>No mock is scheduled right now. The next biweekly mock will show here.</p>${S.me && S.me.lastMock ? `<button class="btn-or" type="button" data-res="${esc(S.me.lastMock.id)}">See my last result</button>` : ''}</div>`; return; }
-    const info = `<div class="mockinfo"><div><b>${esc(fmtD(mk.opens))}</b><span>date</span></div><div><b>${esc(fmtHM(mk.opens))} – ${esc(fmtHM(mk.closes))}</b><span>start any time in this window</span></div><div><b>${esc(mk.perSubject * 4)} questions</b><span>${esc(mk.perSubject)} per subject</span></div><div><b>${esc(mk.minutes)} minutes</b><span>once you start</span></div><div><b>${esc(fmtHM(mk.resultsAt))}</b><span>results for everyone</span></div></div>`;
+    const info = `<div class="mockinfo"><div><b>${esc(fmtD(mk.opens))}</b><span>date</span></div><div><b>${esc(fmtHM(mk.opens))} – ${esc(fmtHM(mk.closes))}</b><span>start any time in this window</span></div><div><b>${esc(mk.perSubject * 4)} questions</b><span>${esc(mk.perSubject)} per subject</span></div><div><b>${esc(mk.minutes)} minutes</b><span>once you start</span></div><div><b>${esc(resWhen(mk))}</b><span>results for everyone</span></div></div>`;
     let act = '';
     if (!mk.allowed) act = `<div class="alert warn"><span>${esc(mk.why)}</span>${me.type !== 'PREMIUM' ? '<a class="btn btn-nv sm" href="#join" data-renew="CLASS">Join the Premium Class</a>' : '<a class="btn btn-nv sm" href="#join" data-renew="CLASS">Renew</a>'}</div>`;
     else if (mk.status === 'soon') act = `<div class="bigcount" data-to="${mk.opens}"></div><p>Opens <b>${esc(fmtT(mk.opens))}</b>. 9pm is a hard close, so start early to get your full ${esc(mk.minutes)} minutes.</p>`;
@@ -1459,7 +1459,7 @@
       act = `<p><b>The mock is open.</b> It closes at ${esc(fmtHM(mk.closes))} sharp. <span class="bigcount inline" data-to="${mk.closes}"></span> left.</p>`;
       if (mk.attempt === 'none' && mk.needSubjects) act += `<label class="f">Pick your subjects</label><div class="subs" id="mkSubs"></div><div class="err" id="mkErr"></div>`;
       act += `<button class="btn-or big" type="button" id="mkStart">${mk.attempt === 'running' ? 'Continue my mock' : 'Start the mock'}</button>`;
-    } else if (mk.status !== 'results') act = `<div class="okbox"><b>✅ ${mk.attempt === 'none' ? 'This mock has closed.' : 'Submitted.'}</b> Results drop for everyone at ${esc(fmtHM(mk.resultsAt))}.</div><div class="bigcount" data-to="${mk.resultsAt}"></div>`;
+    } else if (mk.status !== 'results') act = `<div class="okbox"><b>✅ ${mk.attempt === 'none' ? 'This mock has closed.' : 'Submitted.'}</b> Results drop for everyone ${lagosYmd(mk.resultsAt) === lagosYmd(mk.opens) ? 'at ' : ''}${esc(resWhen(mk))}.</div><div class="bigcount" data-to="${mk.resultsAt}"></div>`;
     else act = mk.attempt !== 'none' ? `<button class="btn-or big" type="button" data-res="${esc(mk.id)}">See my result</button>` : '<p>Results are out. You did not sit this mock.</p>';
     box.innerHTML = `<p class="kalam" style="font-size:22px;margin:0;color:var(--or)">Every 2 weeks · ${esc(new Date(mk.opens).toLocaleDateString('en-NG', { timeZone: LAGOS, weekday: 'long' }))}</p><h1 class="h1">${esc(mk.title)}</h1>${info}<div class="card" style="margin-top:16px">${act}</div>${S.me.lastMock && S.me.lastMock.id !== mk.id ? `<button class="btn-line" type="button" data-res="${esc(S.me.lastMock.id)}" style="margin-top:14px">My last result: ${esc(S.me.lastMock.title)}</button>` : ''}`;
     if ($('mkSubs')) { if (me.subjects && me.subjects.length === 4) mockPicked = me.subjects.slice(); drawSubs($('mkSubs'), mockPicked); subClick($('mkSubs'), $('mkErr'), () => mockPicked, v => mockPicked = v); }
@@ -1506,17 +1506,25 @@
       startExam({ title: d.title, mode: 'mock', mockId: mk.id, subjects: d.subjects, questions: qs, end: Date.now() + (d.endsAt - d.now), ans, scale400: true });
     } catch (err) { startMock.busy = false; toast(errMsg(err)); drawMock(); }
   }
+  const resWhen = mk => lagosYmd(mk.resultsAt) === lagosYmd(mk.opens) ? fmtHM(mk.resultsAt) : fmtD(mk.resultsAt) + ', ' + fmtHM(mk.resultsAt);
   async function showMockResult(id) {
     const box = $('mockBox');
     box.innerHTML = '<p class="note">Loading your result…</p>';
     try {
       const d = await api('mockResult', { mockId: id }, 'member');
       if (!d.ok) { box.innerHTML = `<div class="card"><p>${esc(d.msg)}</p><a class="btn btn-line" href="#dash">Back</a></div>`; return; }
-      const me = meV(), subs = Object.keys(d.scores);
+      const me = meV();
       const ord = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
+      const st = d.stats || {}, beat = d.of > 1 ? Math.round((d.of - d.position) / (d.of - 1) * 100) : 100;
       box.innerHTML = `<p class="kalam" style="font-size:22px;margin:0;color:var(--or)">${esc(fmtD(d.date))}</p><h1 class="h1">${esc(d.title)} result</h1>
         <div class="resbig"><div class="score"><div class="v">${d.total}<small>/400</small></div><p style="font-weight:700;font-size:20px;margin:6px 0 0">${ord(d.position)} of ${d.of}</p></div>
-        <div class="card" style="display:grid;gap:14px;align-content:center">${subs.map(s => `<div class="bar"><div class="l"><span>${esc(s)}</span><span>${d.scores[s].score}/100 · ${d.scores[s].c} of ${d.scores[s].n}</span></div><div class="t"><i style="width:${d.scores[s].score}%"></i></div></div>`).join('')}</div></div>
+        <div class="card rstats">
+          <div><b>${st.avg != null ? st.avg : '–'}</b><span>class average</span></div>
+          <div><b>${st.best != null ? st.best : '–'}</b><span>highest score</span></div>
+          <div><b>${beat}%</b><span>of students you beat</span></div>
+          <div><b>${d.answered != null ? d.answered + '/' + d.review.length : '–'}</b><span>questions answered</span></div>
+        </div></div>
+        ${breakdownHtml(d)}
         <div class="row" style="margin:18px 0"><button class="btn-or" type="button" id="slipBtn">Get my result slip</button><a class="btn btn-line" href="#dash">Back to My PSA</a></div>
         <div id="slipOut"></div>
         <h2 class="h2" style="font-size:34px">Top 10</h2><div class="lb">${d.top.map((r, i) => `<div class="r ${r.name === me.name ? 'me' : ''}"><b>${i + 1}</b><span>${esc(r.name)}</span><span class="s">${r.total}</span></div>`).join('')}</div>
@@ -1524,6 +1532,39 @@
       $('slipBtn').onclick = () => makeSlip(d, me, ord(d.position));
     } catch (err) { box.innerHTML = `<div class="card"><p class="err">${esc(errMsg(err))}</p></div>`; }
   }
+  /** The full breakdown: each subject against the class, then every topic inside it, strongest first. */
+  function breakdownHtml(d) {
+    const subs = Object.keys(d.scores), st = (d.stats && d.stats.subjects) || {}, tp = d.topics || {};
+    if (!subs.length) return '';
+    const lvl = p => p >= 70 ? ['lv-g', 'Strong'] : p >= 50 ? ['lv-o', 'Fair'] : ['lv-r', 'Work on this'];
+    const sorted = subs.slice().sort((a, b) => d.scores[b].score - d.scores[a].score);
+    const best = sorted[0], worst = sorted[sorted.length - 1];
+    const weakTopics = [];
+    subs.forEach(s => (tp[s] || []).forEach(t => { const p = Math.round(t.c / t.n * 100); if (p < 50 && t.t !== 'Other questions') weakTopics.push({ s, t: t.t, p }); }));
+    weakTopics.sort((a, b) => a.p - b.p);
+    const summary = `<div class="card bksum"><h3 class="h3">Your breakdown</h3>
+      <p>💪 <b>Strongest subject:</b> ${esc(best)} (${d.scores[best].score}/100)</p>
+      ${worst !== best ? `<p>🎯 <b>Focus next:</b> ${esc(worst)} (${d.scores[worst].score}/100)${weakTopics.some(w => w.s === worst) ? `, especially ${weakTopics.filter(w => w.s === worst).slice(0, 3).map(w => esc(w.t)).join(', ')}` : ''}</p>` : ''}
+      ${weakTopics.some(w => w.s !== worst) ? `<p>📌 <b>Also revise:</b> ${weakTopics.filter(w => w.s !== worst).slice(0, 3).map(w => esc(w.t) + ' (' + esc(w.s) + ')').join(', ')}</p>` : ''}
+      <p class="note">Tap a subject to see how you did in each topic.</p></div>`;
+    const cards = sorted.map((s, i) => {
+      const sc = d.scores[s], avg = st[s] ? st[s].avg : null, diff = avg == null ? null : sc.score - avg, [cl] = lvl(sc.score);
+      const rows = (tp[s] || []).map(t => {
+        const p = Math.round(t.c / t.n * 100), [c, word] = lvl(p);
+        return `<div class="tpr"><div class="tpl"><span>${esc(t.t)}</span><span class="tpn">${t.c}/${t.n}${t.skip ? ` · ${t.skip} skipped` : ''}</span></div><div class="tpb"><i class="${c}" style="width:${Math.max(3, p)}%"></i></div><div class="tpf"><em class="${c}">${word}</em>${p < 50 && t.t !== 'Other questions' ? `<button type="button" class="lnk" data-mkp="${esc(s + '|' + t.t)}">Practise this topic ›</button>` : ''}</div></div>`;
+      }).join('');
+      return `<details class="card subbk" ${i === 0 ? 'open' : ''}><summary><div class="sbh"><b>${esc(s)}</b><span class="sbs ${cl}">${sc.score}<small>/100</small></span></div>
+        <div class="tpb tpbig"><i class="${cl}" style="width:${Math.max(3, sc.score)}%"></i>${avg != null ? `<u style="left:${avg}%" title="Class average"></u>` : ''}</div>
+        <div class="sbm"><span>${sc.c} of ${sc.n} correct</span>${diff != null && (d.stats.n || 0) > 1 ? `<span class="${diff >= 0 ? 'up' : 'down'}">${diff === 0 ? '= class average' : (diff > 0 ? '▲ ' : '▼ ') + Math.abs(diff) + (diff > 0 ? ' above' : ' below') + ' class average'} (${avg})</span>` : ''}</div></summary>
+        <div class="tps">${rows || '<p class="note">No topic details for this subject.</p>'}</div></details>`;
+    }).join('');
+    return summary + `<div class="subbks">${cards}</div>`;
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-mkp]'); if (!b) return;
+    const me = meV(); if (!me || !me.appActive) { S.plan = appItem(); S.joinItem = null; location.hash = '#join'; return; }
+    const [s, t] = b.dataset.mkp.split('|'); prSub = s; prOpen = t; location.hash = '#practice';
+  });
   async function makeSlip(d, me, pos) {
     const out = $('slipOut'); out.innerHTML = '<p class="note">Making your slip…</p>';
     try { await Promise.all([document.fonts.load('80px Anton'), document.fonts.load('700 30px Poppins'), document.fonts.load('30px Kalam')]); } catch (e) { }
@@ -1772,6 +1813,7 @@
     out.innerHTML = `<div class="mqhead"><div class="counter ${n >= need ? 'full' : ''}"><b>${n}/${need}</b><span>${esc(d.subject)}</span></div><div><p style="margin:0"><b>Deadline:</b> ${d.deadline ? esc(fmtT(d.deadline)) : '–'}${d.locked ? ' · <span class="err">closed</span>' : ''}</p><p class="note" style="margin:4px 0 0">Only the answer is required. Explanations are optional; leave blank ones and PSA fills them in on Saturday.</p></div></div>
       ${d.locked ? '<div class="alert warn"><span>The deadline has passed. Only admins can change these questions now.</span></div>' : `
       <form class="card qform" id="qForm"><h3 class="h3">${e ? 'Edit question' : 'Add question ' + (n + 1)}</h3>
+        <label class="f" for="qT">Topic (for the student's breakdown)</label><select id="qT"><option value="">Choose the topic…</option>${(window.SYLLABUS[d.subject] || []).map(t => `<option ${e && e.t === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}${e && e.t && !(window.SYLLABUS[d.subject] || []).includes(e.t) ? `<option selected>${esc(e.t)}</option>` : ''}</select>
         <label class="f" for="qQ">Question</label><textarea id="qQ" rows="3" placeholder="Type the question">${esc(e ? e.q : '')}</textarea>
         <label class="f" for="qImg">Diagram or picture (optional)</label><input id="qImg" type="file" accept="image/*">${e && e.img ? `<img class="qimg" src="${esc(e.img)}" alt=""><label class="chk"><input type="checkbox" id="qImgDel"> Remove picture</label>` : ''}
         ${OPT.map((o, j) => `<div class="optin"><label class="rad"><input type="radio" name="qA" value="${o}" ${e && e.a === o ? 'checked' : ''}><span>${o}</span></label><input id="qO${j}" type="text" placeholder="Option ${o}" value="${esc(e ? e.o[j] : '')}"></div>`).join('')}
@@ -1782,13 +1824,13 @@
       </form>`}
       ${n > need ? `<div class="alert warn"><span>This subject has <b>${n}</b> questions but the mock uses <b>${need}</b>. Only the first ${need} in the list go into the paper; delete the extra ones, or raise "questions per subject" in the Mocks tab.</span></div>` : ''}
       ${d.locked ? '' : mqUploadCard(d)}
-      <div class="qlist">${d.questions.map((q, i) => `<div class="qi"><div><b>${i + 1}.</b> ${esc(q.q).slice(0, 220)}${q.img ? ' 🖼️' : ''}<small>Answer ${esc(q.a)}${q.e ? ' · has explanation' : ' · no explanation'}</small></div>${d.locked ? '' : `<span><button class="btn-line sm" type="button" data-qe="${esc(q.qid)}">Edit</button><button class="btn-line sm danger" type="button" data-qd="${esc(q.qid)}">Delete</button></span>`}</div>`).join('') || '<p class="note">No questions yet.</p>'}</div>`;
+      <div class="qlist">${d.questions.map((q, i) => `<div class="qi"><div><b>${i + 1}.</b> ${esc(q.q).slice(0, 220)}${q.img ? ' 🖼️' : ''}<small>Answer ${esc(q.a)} · ${q.t ? esc(q.t) : '<span class="err">no topic</span>'}${q.e ? ' · has explanation' : ' · no explanation'}</small></div>${d.locked ? '' : `<span><button class="btn-line sm" type="button" data-qe="${esc(q.qid)}">Edit</button><button class="btn-line sm danger" type="button" data-qd="${esc(q.qid)}">Delete</button></span>`}</div>`).join('') || '<p class="note">No questions yet.</p>'}</div>`;
     const f = $('qForm'); if (!f) return;
     if ($('qCancel')) $('qCancel').onclick = () => { PN.edit = null; paintMockQ(); };
     f.onsubmit = async ev => {
       ev.preventDefault();
       const a = (f.querySelector('input[name=qA]:checked') || {}).value;
-      const q = { qid: e ? e.qid : '', q: $('qQ').value.trim(), o: [0, 1, 2, 3].map(j => $('qO' + j).value.trim()), a, e: $('qE').value.trim(), img: e && e.img && !($('qImgDel') && $('qImgDel').checked) ? e.img : '' };
+      const q = { qid: e ? e.qid : '', q: $('qQ').value.trim(), o: [0, 1, 2, 3].map(j => $('qO' + j).value.trim()), a, t: $('qT').value, e: $('qE').value.trim(), img: e && e.img && !($('qImgDel') && $('qImgDel').checked) ? e.img : '' };
       if (!q.q && !$('qImg').files[0]) { $('qErr').textContent = 'Type the question.'; return; }
       if (q.o.some(x => !x)) { $('qErr').textContent = 'Fill all four options.'; return; }
       if (!a) { $('qErr').textContent = 'Tick the correct answer.'; return; }
@@ -1907,6 +1949,7 @@
         <label class="f" for="mkD">Date</label><input id="mkD" type="date" value="${e ? lagosYmd(e.opens) : ''}">
         <div class="grid3" style="gap:0 12px"><div><label class="f" for="mkO">Opens</label><input id="mkO" type="time" value="${e ? hm(e.opens) : '15:00'}"></div><div><label class="f" for="mkC">Closes</label><input id="mkC" type="time" value="${e ? hm(e.closes) : '21:00'}"></div><div><label class="f" for="mkR">Results</label><input id="mkR" type="time" value="${e ? hm(e.resultsAt) : '23:00'}"></div></div>
         <div class="grid3" style="gap:0 12px"><div><label class="f" for="mkP">Questions per subject</label><input id="mkP" type="number" min="1" max="100" value="${e ? e.perSubject : 15}"></div><div><label class="f" for="mkM">Minutes</label><input id="mkM" type="number" min="5" max="300" value="${e ? e.minutes : 30}"></div><div><label class="f" for="mkA">Who can sit</label><select id="mkA"><option value="PREMIUM">Premium only</option><option value="ALL" ${e && e.audience === 'ALL' ? 'selected' : ''}>Premium + App</option></select></div></div>
+        <label class="f" for="mkRD">Results date</label><input id="mkRD" type="date" value="${e && lagosYmd(e.resultsAt) !== lagosYmd(e.opens) ? lagosYmd(e.resultsAt) : ''}"><p class="note">Leave empty for results on the same day as the mock. Pick a later day to release results the next day or after.</p>
         <label class="f" for="mkDl">Tutor deadline (11pm on this day)</label><input id="mkDl" type="date" value="${e && e.deadline ? lagosYmd(e.deadline) : ''}"><p class="note">Leave empty for the Friday before the mock.</p>
         <div class="err" id="mkErr2"></div><div class="row"><button class="btn-or" type="submit">${e ? 'Save changes' : 'Create mock'}</button>${e ? '<button class="btn-line" type="button" id="mkCancel">Cancel</button>' : ''}</div>
       </form>
@@ -1914,7 +1957,7 @@
     if ($('mkCancel')) $('mkCancel').onclick = () => { PN.edit = null; pMocks(); };
     $('mkForm').onsubmit = async ev => {
       ev.preventDefault();
-      const m = { id: e ? e.id : '', title: $('mkT').value, date: $('mkD').value, opens: $('mkO').value, closes: $('mkC').value, results: $('mkR').value, perSubject: $('mkP').value, minutes: $('mkM').value, audience: $('mkA').value, deadline: $('mkDl').value };
+      const m = { id: e ? e.id : '', title: $('mkT').value, date: $('mkD').value, opens: $('mkO').value, closes: $('mkC').value, results: $('mkR').value, resultsDate: $('mkRD').value, perSubject: $('mkP').value, minutes: $('mkM').value, audience: $('mkA').value, deadline: $('mkDl').value };
       $('mkErr2').textContent = 'Saving…';
       try { const r = await api('adminSaveMock', { mock: m }, 'staff'); if (!r.ok) { $('mkErr2').textContent = r.msg; return; } toast('✅ Mock saved'); PN.edit = null; pMocks(); } catch (err) { $('mkErr2').textContent = errMsg(err); }
     };
@@ -2020,11 +2063,17 @@
     };
   }
   // ---------- mock questions from a CSV ----------
-  const MQ_COLS = ['Subject', 'Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image'];
+  const MQ_COLS = ['Subject', 'Topic', 'Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image'];
+  /** Matches a topic name to the UTME syllabus spelling (ignoring case, '&'/'and' and punctuation). */
+  function sylTopic(subj, t) {
+    const n = x => String(x).toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]/g, '');
+    const list = window.SYLLABUS[subj] || [], k = n(t);
+    return k ? (list.find(x => n(x) === k) || list.find(x => n(x).startsWith(k) || k.startsWith(n(x))) || '') : '';
+  }
   function mqUploadCard(d) {
     const admin = S.staff.role !== 'TUTOR';
     return `<details class="card mqup"><summary><b>📄 Upload many questions from a CSV file</b><small>For a tutor's paper turned into a CSV (by any Claude chat or in Excel).</small></summary>
-      <p class="note">Columns: <b>${MQ_COLS.join(', ')}</b>. Answer is one letter, A to D. Explanation and Image can be empty.${admin ? ' Subject can be left empty: everything then goes into the subject chosen above (' + esc(d.subject) + ').' : ' Every question goes into ' + esc(d.subject) + '.'}</p>
+      <p class="note">Columns: <b>${MQ_COLS.join(', ')}</b>. Answer is one letter, A to D. Topic should be a UTME syllabus topic (it powers each student's topic breakdown). Explanation and Image can be empty.${admin ? ' Subject can be left empty: everything then goes into the subject chosen above (' + esc(d.subject) + ').' : ' Every question goes into ' + esc(d.subject) + '.'}</p>
       <p><a href="#" id="mqTpl">Download a blank template</a></p>
       <input type="file" id="mqCsv" accept=".csv,text/csv">
       <div id="mqPrev"></div></details>`;
@@ -2045,13 +2094,15 @@
       const subj = admin && SUBJECTS.includes(r.Subject) ? r.Subject : subject;
       const why = !r.Question && !r.Image ? 'no question' : ['A', 'B', 'C', 'D'].some(k => !r[k]) ? 'an option is empty' : !/^[ABCD]$/i.test(r.Answer.replace(/[^A-Da-d]/g, '').slice(0, 1)) ? 'no answer (A–D)' : '';
       r._subj = subj; if (why) out.push({ n: r._n, why });
+      if (!why) { const m = sylTopic(subj, r.Topic); r._topic = m || r.Topic; r._topicOk = !!m; }
     });
     return out;
   }
   document.addEventListener('click', e => {
     if (!e.target.closest('#mqTpl')) return;
     e.preventDefault();
-    const sample = [MQ_COLS, [MQ.subject, 'What is the SI unit of force?', 'Joule', 'Newton', 'Watt', 'Pascal', 'B', 'Force is measured in newtons (N).', ''], [MQ.subject, 'Solve 2x + 3 = 11.', 'x = 3', 'x = 4', 'x = 7', 'x = 8', 'B', '2x = 8, so x = 4.', '']];
+    const t0 = (window.SYLLABUS[MQ.subject] || [''])[0];
+    const sample = [MQ_COLS, [MQ.subject, t0, 'First question here', 'Option A', 'Option B', 'Option C', 'Option D', 'B', 'Short reason the answer is B.', ''], [MQ.subject, t0, 'Second question here', 'Option A', 'Option B', 'Option C', 'Option D', 'D', '', '']];
     const csv = sample.map(r => r.map(c => /[",\n]/.test(c) ? '"' + String(c).replace(/"/g, '""') + '"' : c).join(',')).join('\r\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv' })); a.download = 'PSA-mock-questions-template.csv'; document.body.appendChild(a); a.click(); a.remove();
   });
@@ -2060,11 +2111,12 @@
     const box = $('mqPrev'), f = e.target.files[0];
     const { rows, err } = mqRowsFromCsv(await f.text());
     if (err) { box.innerHTML = `<p class="err">${esc(err)}</p>`; return; }
-    const probs = mqProblems(rows, MQ.subject), okRows = rows.filter(r => !probs.some(p => p.n === r._n));
+    const probs = mqProblems(rows, MQ.subject), okRows = rows.filter(r => !probs.some(p => p.n === r._n)), noTopic = okRows.filter(r => !r._topicOk);
     const per = {}; okRows.forEach(r => { per[r._subj] = (per[r._subj] || 0) + 1; });
     const need = MQ.mock.perSubject;
     box.innerHTML = `<div class="mqsum"><p><b>${okRows.length} question${okRows.length === 1 ? '' : 's'} ready</b>${probs.length ? ` · <span class="err">${probs.length} with problems (they will be skipped)</span>` : ''}</p>
       <p>${Object.entries(per).map(([k, v]) => `${esc(k)}: <b>${v}</b>${v < need ? ` <span class="err">(this mock needs ${need})</span>` : ''}`).join('<br>')}</p>
+      ${noTopic.length ? `<p class="note">⚠️ ${noTopic.length} question${noTopic.length === 1 ? ' has' : 's have'} no matching syllabus topic (row${noTopic.length === 1 ? '' : 's'} ${noTopic.slice(0, 10).map(r => r._n).join(', ')}${noTopic.length > 10 ? '…' : ''}). They will still upload; in the breakdown they show under their own topic name or "Other questions". You can fix the topic later with Edit.</p>` : ''}
       ${probs.length ? `<ul class="err">${probs.slice(0, 12).map(p => `<li>Row ${p.n}: ${esc(p.why)}</li>`).join('')}${probs.length > 12 ? `<li>…and ${probs.length - 12} more</li>` : ''}</ul>` : ''}
       <div class="mqlook">${okRows.slice(0, 3).map((r, i) => `<div class="qi"><div><b>${i + 1}.</b> ${esc(r.Question).slice(0, 200)}${r.Image ? ' 🖼️' : ''}<small>A. ${esc(r.A)} · B. ${esc(r.B)} · C. ${esc(r.C)} · D. ${esc(r.D)} · <b>Answer ${esc(r.Answer.toUpperCase().slice(0, 1))}</b></small></div></div>`).join('')}${okRows.length > 3 ? `<p class="note">…and ${okRows.length - 3} more.</p>` : ''}</div>
       <label class="chk"><input type="checkbox" id="mqRep"> Replace the questions already in this mock for ${Object.keys(per).map(esc).join(', ') || 'these subjects'}</label>
@@ -2072,7 +2124,7 @@
     if (!$('mqGo')) return;
     $('mqGo').onclick = async () => {
       const rep = $('mqRep').checked, go = $('mqGo'); go.disabled = true;
-      const send = okRows.map(r => Object.assign({}, r, { Subject: r._subj }));
+      const send = okRows.map(r => Object.assign({}, r, { Subject: r._subj, Topic: r._topic || '' }));
       let added = 0, removed = 0;
       try {
         for (let i = 0; i < send.length; i += 25) {

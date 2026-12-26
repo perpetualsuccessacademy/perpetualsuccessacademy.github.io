@@ -9,7 +9,7 @@ Sessions: ['SessionID', 'Date', 'Subject', 'Slot', 'Code', 'StaffID', 'StartedAt
 Attendance: ['Time', 'MemberID', 'Name', 'Subject', 'SessionID', 'Date', 'Slot'],
 Questions: ['QID', 'Subject', 'Topic', 'Level', 'Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image', 'Status'],
 Mocks: ['MockID', 'Title', 'Opens', 'Closes', 'ResultsAt', 'PerSubject', 'Minutes', 'Audience', 'Deadline'],
-MockQuestions: ['MockID', 'QID', 'Subject', 'Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image', 'StaffID', 'Updated'],
+MockQuestions: ['MockID', 'QID', 'Subject', 'Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image', 'StaffID', 'Updated', 'Topic'],
 Attempts: ['MockID', 'MemberID', 'Name', 'Subjects', 'StartedAt', 'EndsAt', 'SubmittedAt', 'Paper', 'Answers', 'Scores', 'Total'],
 Results: ['Time', 'MemberID', 'Name', 'Mode', 'Title', 'Subjects', 'Scores', 'Total'],
 Books: ['BookID', 'Title', 'Price', 'Description', 'Cover', 'FileURL', 'Status', 'Sample', 'FileID', 'SampleID'],
@@ -633,9 +633,17 @@ const review = JSON.parse(att.Paper).map(p => {
 const r = byId[p[0]] || {};
 const opts = [r.A, r.B, r.C, r.D].map(x => String(x == null ? '' : x));
 const correct = 'ABCD'.indexOf(String(r.Answer || '').trim().toUpperCase());
-return { s: String(r.Subject), q: String(r.Question || ''), img: String(r.Image || ''), o: p[1].map(i => opts[i]), a: p[1].indexOf(correct), mine: answers[p[0]] === undefined ? null : Number(answers[p[0]]), e: String(r.Explanation || '') };
+return { s: String(r.Subject), t: String(r.Topic || ''), q: String(r.Question || ''), img: String(r.Image || ''), o: p[1].map(i => opts[i]), a: p[1].indexOf(correct), mine: answers[p[0]] === undefined ? null : Number(answers[p[0]]), e: String(r.Explanation || '') };
 });
-return { ok: true, title: String(mk.Title), date: asYmd_(mk.Opens), scores: JSON.parse(att.Scores || '{}'), total: Number(att.Total) || 0, position: pos + 1, of: rank.length, top: rank.slice(0, 10).map(r => ({ name: r.name, total: r.total })), review };
+const topics = {};
+review.forEach(q => {
+if (!q.s) return;
+const t = q.t || 'Other questions', bySub = topics[q.s] || (topics[q.s] = {}), x = bySub[t] || (bySub[t] = { t, c: 0, n: 0, skip: 0 });
+x.n++; if (q.mine === null) x.skip++; else if (q.mine === q.a) x.c++;
+});
+Object.keys(topics).forEach(s => { topics[s] = Object.values(topics[s]).sort((a, b) => b.c / b.n - a.c / a.n || b.n - a.n); });
+const answered = review.filter(q => q.mine !== null).length;
+return { ok: true, title: String(mk.Title), date: asYmd_(mk.Opens), scores: JSON.parse(att.Scores || '{}'), total: Number(att.Total) || 0, position: pos + 1, of: rank.length, top: rank.slice(0, 10).map(r => ({ name: r.name, total: r.total })), review, topics, answered, minutes: Math.max(1, Math.round((asDate_(att.SubmittedAt) - asDate_(att.StartedAt)) / 60000)), stats: mockStats_(String(mk.MockID), rank) };
 }
 };
 function qView_(r) {
@@ -766,7 +774,7 @@ function mockQs_(mockId) {
 const key = 'mq_' + mockId, hit = cacheGetBig_(key);
 if (hit) return JSON.parse(hit);
 const rows = tab_('MockQuestions').rows.filter(r => String(r.MockID) === mockId)
-.map(r => ({ QID: String(r.QID), Subject: String(r.Subject), Question: String(r.Question || ''), A: String(r.A), B: String(r.B), C: String(r.C), D: String(r.D), Answer: String(r.Answer || ''), Explanation: String(r.Explanation || ''), Image: String(r.Image || '') }));
+.map(r => ({ QID: String(r.QID), Subject: String(r.Subject), Question: String(r.Question || ''), A: String(r.A), B: String(r.B), C: String(r.C), D: String(r.D), Answer: String(r.Answer || ''), Explanation: String(r.Explanation || ''), Image: String(r.Image || ''), Topic: String(r.Topic || '') }));
 cachePutBig_(key, JSON.stringify(rows), 600);
 return rows;
 }
@@ -805,6 +813,21 @@ const g = gradeAttempt_(att, att.Answers ? JSON.parse(att.Answers) : {});
 writeAttempt_(att, { Scores: JSON.stringify(g.scores), Total: g.total, SubmittedAt: asDate_(att.EndsAt) });
 });
 if (settled) props.setProperty('closed_' + mockId, '1');
+}
+function mockStats_(mockId, rank) {
+const cache = CacheService.getScriptCache(), hit = cache.get('mstat_' + mockId);
+if (hit) return JSON.parse(hit);
+const seen = {}, sub = {};
+attLite_().filter(r => String(r.MockID) === mockId && r.SubmittedAt).forEach(r => {
+const id = String(r.MemberID); if (seen[id]) return; seen[id] = 1;
+let sc = {}; try { sc = JSON.parse(r.Scores || '{}'); } catch (e) { }
+Object.keys(sc).forEach(s => { const x = sub[s] || (sub[s] = { sum: 0, n: 0, best: 0 }); x.sum += Number(sc[s].score) || 0; x.n++; x.best = Math.max(x.best, Number(sc[s].score) || 0); });
+});
+const totals = (rank || []).map(r => r.total);
+const out = { avg: totals.length ? Math.round(totals.reduce((a, b) => a + b, 0) / totals.length) : 0, best: totals.length ? Math.max.apply(null, totals) : 0, n: totals.length, subjects: {} };
+Object.keys(sub).forEach(s => { out.subjects[s] = { avg: Math.round(sub[s].sum / sub[s].n), best: sub[s].best }; });
+try { cache.put('mstat_' + mockId, JSON.stringify(out), 300); } catch (e) { }
+return out;
 }
 function ranking_(mockId) {
 const cache = CacheService.getScriptCache(), hit = cache.get('rank_' + mockId);
@@ -864,7 +887,7 @@ const subject = staff.admin ? String(b.subject) : staff.subject;
 const mk = tab_('Mocks').rows.find(r => String(r.MockID) === String(b.mockId));
 if (!mk) return { ok: false, msg: 'Mock not found.' };
 const qs = tab_('MockQuestions').rows.filter(r => String(r.MockID) === String(mk.MockID) && String(r.Subject) === subject)
-.map(r => ({ qid: String(r.QID), q: String(r.Question), o: [r.A, r.B, r.C, r.D].map(String), a: String(r.Answer), e: String(r.Explanation || ''), img: String(r.Image || '') }));
+.map(r => ({ qid: String(r.QID), q: String(r.Question), o: [r.A, r.B, r.C, r.D].map(String), a: String(r.Answer), e: String(r.Explanation || ''), img: String(r.Image || ''), t: String(r.Topic || '') }));
 return { ok: true, mock: mockPublic_(mk), deadline: asDate_(mk.Deadline) ? asDate_(mk.Deadline).getTime() : 0, subject, questions: qs, locked: !staff.admin && asDate_(mk.Deadline) && asDate_(mk.Deadline).getTime() < Date.now() };
 },
 saveMockQ(b, staff) {
@@ -880,11 +903,12 @@ if (opts.length !== 4 || opts.some(x => !x)) return { ok: false, msg: 'Fill all 
 if ('ABCD'.indexOf(String(q.a)) < 0 || !q.a) return { ok: false, msg: 'Tick the correct answer.' };
 let img = clean_(q.img, 400);
 if (q.imgData) img = saveImage_(q.imgData, 'mock');
+ensureCols_('MockQuestions');
 const mq = tab_('MockQuestions');
-textCols_('MockQuestions', ['Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image']);
+textCols_('MockQuestions', ['Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image', 'Topic']);
 const row = q.qid ? mq.rows.find(r => String(r.QID) === String(q.qid) && String(r.MockID) === String(mk.MockID)) : null;
-const data = { MockID: String(mk.MockID), QID: row ? String(row.QID) : newId_('Q'), Subject: subject, Question: clean_(q.q, 3000), A: opts[0], B: opts[1], C: opts[2], D: opts[3], Answer: String(q.a), Explanation: clean_(q.e, 2000), Image: img, StaffID: staff.id, Updated: new Date() };
-if (row) TABS.MockQuestions.forEach(h => setCell_(mq, row, h, data[h]));
+const data = { MockID: String(mk.MockID), QID: row ? String(row.QID) : newId_('Q'), Subject: subject, Question: clean_(q.q, 3000), A: opts[0], B: opts[1], C: opts[2], D: opts[3], Answer: String(q.a), Explanation: clean_(q.e, 2000), Image: img, StaffID: staff.id, Updated: new Date(), Topic: clean_(q.t, 120) };
+if (row) TABS.MockQuestions.forEach(h => { if (mq.head.indexOf(h) >= 0) setCell_(mq, row, h, data[h]); });
 else append_('MockQuestions', data);
 mockQsChanged_(String(mk.MockID));
 return { ok: true, qid: data.QID };
@@ -903,11 +927,13 @@ const q = clean_(r.Question, 3000).trim(), o = ['A', 'B', 'C', 'D'].map(k => cle
 const img = img_(r.Image);
 const why = SUBJECTS.indexOf(subj) < 0 ? 'no subject' : (!q && !img) ? 'no question' : o.some(x => !x) ? 'an option is empty' : !ans ? 'no answer (A, B, C or D)' : '';
 if (why) { bad.push({ n: Number(r._n) || i + 1, why }); return; }
-good.push({ subj, q, o, ans, e: clean_(r.Explanation, 2000), img });
+good.push({ subj, q, o, ans, e: clean_(r.Explanation, 2000), img, t: clean_(r.Topic, 120).trim() });
 });
 if (!good.length) return { ok: false, msg: 'No question could be saved.', bad };
+ensureCols_('MockQuestions');
 const sh = SpreadsheetApp.getActive().getSheetByName('MockQuestions');
-textCols_('MockQuestions', ['Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image']);
+textCols_('MockQuestions', ['Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image', 'Topic']);
+const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
 let removed = 0;
 if (b.replace) { // take out this mock's old questions for the subjects in the file, bottom row first
 const subs = {}; good.forEach(g => { subs[g.subj] = 1; });
@@ -915,9 +941,9 @@ const old = tab_('MockQuestions').rows.filter(r => String(r.MockID) === String(m
 old.forEach(r => sh.deleteRow(r)); removed = old.length;
 }
 const now = new Date(), stamp = Utilities.formatDate(now, TZ, 'yyMMdd');
-const vals = good.map(g => { const o = { MockID: String(mk.MockID), QID: 'Q' + stamp + '-' + Utilities.getUuid().replace(/-/g, '').slice(0, 10).toUpperCase(), Subject: g.subj, Question: g.q, A: g.o[0], B: g.o[1], C: g.o[2], D: g.o[3], Answer: g.ans, Explanation: g.e, Image: g.img, StaffID: staff.id, Updated: now }; return TABS.MockQuestions.map(h => o[h] === undefined ? '' : o[h]); });
+const vals = good.map(g => { const o = { MockID: String(mk.MockID), QID: 'Q' + stamp + '-' + Utilities.getUuid().replace(/-/g, '').slice(0, 10).toUpperCase(), Subject: g.subj, Question: g.q, A: g.o[0], B: g.o[1], C: g.o[2], D: g.o[3], Answer: g.ans, Explanation: g.e, Image: g.img, StaffID: staff.id, Updated: now, Topic: g.t }; return head.map(h => o[h] === undefined ? '' : o[h]); });
 const start = nextRow_(sh); room_(sh, start + vals.length + 50);
-sh.getRange(start, 1, vals.length, TABS.MockQuestions.length).setValues(vals);
+sh.getRange(start, 1, vals.length, head.length).setValues(vals);
 mockQsChanged_(String(mk.MockID));
 const per = {}; good.forEach(g => { per[g.subj] = (per[g.subj] || 0) + 1; });
 return { ok: true, added: good.length, removed, per, bad };
@@ -987,13 +1013,15 @@ const ymd = String(m.date || '');
 if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return { ok: false, msg: 'Pick the mock date.' };
 const hm = x => /^\d{2}:\d{2}$/.test(String(x || '')) ? String(x) : null;
 const opens = hm(m.opens) || '15:00', closes = hm(m.closes) || '21:00', results = hm(m.results) || '23:00';
+const rymd = /^\d{4}-\d{2}-\d{2}$/.test(String(m.resultsDate || '')) ? String(m.resultsDate) : ymd;
 const data = {
-Title: clean_(m.title || 'PSA Mock', 80), Opens: lagosDate_(ymd, opens), Closes: lagosDate_(ymd, closes), ResultsAt: lagosDate_(ymd, results),
+Title: clean_(m.title || 'PSA Mock', 80), Opens: lagosDate_(ymd, opens), Closes: lagosDate_(ymd, closes), ResultsAt: lagosDate_(rymd, results),
 PerSubject: Math.min(100, Math.max(1, Number(m.perSubject) || 15)), Minutes: Math.min(300, Math.max(5, Number(m.minutes) || 30)),
 Audience: String(m.audience).toUpperCase() === 'ALL' ? 'ALL' : 'PREMIUM',
 Deadline: m.deadline && /^\d{4}-\d{2}-\d{2}$/.test(m.deadline) ? lagosDate_(m.deadline, '23:00') : new Date(lagosDate_(ymd, '23:00').getTime() - 2 * 86400000)
 };
 if (data.Closes <= data.Opens) return { ok: false, msg: 'Closing time must be after opening time.' };
+if (data.ResultsAt < data.Closes) return { ok: false, msg: 'Results must come out after the mock closes. Change the results time or date.' };
 const t = tab_('Mocks');
 const row = m.id ? t.rows.find(r => String(r.MockID) === String(m.id)) : null;
 if (row) Object.keys(data).forEach(k => setCell_(t, row, k, data[k]));
