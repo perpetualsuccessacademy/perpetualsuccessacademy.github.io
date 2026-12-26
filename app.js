@@ -65,7 +65,7 @@
   function drawNav() {
     let items;
     if (S.stok) items = [['panel', S.staff && S.staff.role === 'ADMIN' ? 'Admin' : 'Tutor panel'], ['home', 'Home'], ['news', 'News']];
-    else if (S.tok) items = [['dash', 'Home'], ['practice', 'Practice'], ['full', 'Full CBT'], ['mock', 'PSA Mock'], ['tracker', 'Progress'], ['library', 'Library'], ['news', 'News'], ['me', 'Me']];
+    else if (S.tok) items = [['dash', 'Home'], ['practice', 'Practice'], ['full', 'Full CBT'], ['mock', 'PSA Mock'], ['library', 'Learn'], ['tracker', 'Progress'], ['news', 'News'], ['me', 'Me']];
     else items = [['home', 'Home'], ['free', 'Free test'], ['champions', 'Champions'], ['news', 'News'], ['join', 'Join'], ['login', 'Log in']];
     $('nav').innerHTML = items.map(([h, l]) => `<a href="#${h}">${esc(l)}</a>`).join('');
     markNav();
@@ -74,12 +74,13 @@
   $('menuBtn').onclick = () => { const o = $('nav').classList.toggle('open'); $('menuBtn').setAttribute('aria-expanded', String(o)); };
 
   // ---------- router ----------
-  const PAGES = ['home', 'login', 'join', 'dash', 'practice', 'full', 'free', 'exam', 'result', 'mock', 'tracker', 'books', 'videos', 'news', 'champions', 'staff', 'panel', 'me', 'library'];
-  const NEED_MEMBER = ['dash', 'practice', 'full', 'mock', 'me', 'library'];
+  const PAGES = ['home', 'login', 'join', 'dash', 'practice', 'full', 'free', 'exam', 'result', 'mock', 'tracker', 'books', 'videos', 'news', 'champions', 'staff', 'panel', 'me', 'library', 'notes', 'note', 'rapid', 'timetable'];
+  const NEED_MEMBER = ['dash', 'practice', 'full', 'mock', 'me', 'library', 'notes', 'note', 'rapid'];
   function route() {
     let p = (location.hash || '#home').slice(1).split('?')[0];
     if (!PAGES.includes(p)) p = 'home';
     if (EX && p !== 'exam') { location.hash = '#exam'; askSubmit(); return; }
+    if (RP && RP.live && p !== 'rapid') { RP.live = false; clearInterval(RP.t); }
     if ((p === 'exam' && !EX) || (p === 'result' && !RES)) p = S.tok ? 'dash' : 'home';
     if (NEED_MEMBER.includes(p) && !S.tok) { p = 'login'; history.replaceState(null, '', '#login'); }
     if (p === 'panel' && !S.stok) { p = 'staff'; history.replaceState(null, '', '#staff'); }
@@ -90,7 +91,7 @@
     $('nav').classList.remove('open'); $('menuBtn').setAttribute('aria-expanded', 'false');
     $('timer').classList.toggle('hide', !(p === 'exam' && EX && EX.end));
     drawBanners(p);
-    const draw = { home: drawHome, login: drawLogin, join: drawJoin, dash: drawDash, practice: drawPractice, full: drawFull, free: drawFree, mock: drawMock, tracker: drawTracker, books: drawBooks, videos: drawVideos, news: drawNews, champions: drawChampions, panel: drawPanel, me: drawMe, library: drawLibrary }[p];
+    const draw = { home: drawHome, login: drawLogin, join: drawJoin, dash: drawDash, practice: drawPractice, full: drawFull, free: drawFree, mock: drawMock, tracker: drawTracker, books: drawBooks, videos: drawVideos, news: drawNews, champions: drawChampions, panel: drawPanel, me: drawMe, library: drawLibrary, notes: drawNotes, note: drawNote, rapid: drawRapid, timetable: drawTimetable }[p];
     if (draw) draw();
     window.scrollTo(0, 0);
   }
@@ -377,7 +378,11 @@
     chat: '<path d="M4 5h16v11H9l-5 4z"/>',
     out: '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/>',
     pen: '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>',
-    cal: '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'
+    cal: '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    note: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 11h7M9 14.5h7M9 18h4"/>',
+    bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+    check: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8 12l3 3 5-6"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'
   };
   const icon = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ''}</svg>`;
   const isDark = () => document.documentElement.dataset.theme === 'dark';
@@ -397,10 +402,10 @@
   document.addEventListener('change', e => { if (e.target.id === 'themeSw') { store.set('theme', e.target.checked ? 'dark' : 'light'); applyTheme(e.target.checked ? 'dark' : 'light'); } });
   function markTabs(p) {
     p = p || (location.hash || '#home').slice(1).split('?')[0];
-    const show = !!S.tok && !S.stok && p !== 'exam' && NEED_MEMBER.concat(['tracker', 'books', 'videos', 'news', 'result', 'join', 'champions']).includes(p);
+    const show = !!S.tok && !S.stok && p !== 'exam' && !(p === 'rapid' && RP && RP.live) && NEED_MEMBER.concat(['tracker', 'books', 'videos', 'news', 'result', 'join', 'champions', 'timetable']).includes(p);
     $('tabbar').classList.toggle('hide', !show);
     document.body.classList.toggle('has-tabs', show);
-    const tab = { dash: 'dash', practice: 'practice', tracker: 'practice', full: 'full', mock: 'full', result: 'full', library: 'library', books: 'library', videos: 'library', news: 'library', me: 'me' }[p];
+    const tab = { dash: 'dash', practice: 'practice', tracker: 'practice', full: 'full', mock: 'full', result: 'full', library: 'library', books: 'library', videos: 'library', news: 'library', notes: 'library', note: 'library', rapid: 'library', timetable: 'library', me: 'me' }[p];
     document.querySelectorAll('#tabbar a').forEach(a => { const on = a.dataset.tb === tab; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   }
   function planLabel(me) {
@@ -478,13 +483,20 @@
   $('dCard').addEventListener('click', e => { const r = e.target.closest('[data-renew]'); if (r) { S.plan = r.dataset.renew; S.joinItem = null; } });
   function drawLibrary() {
     const sv = store.get('saved', []).length, nb = ((S.pub && S.pub.books) || []).length, nv = ((S.pub && S.pub.videos) || []).length, nn = ((S.pub && S.pub.news) || []).length;
-    $('libList').innerHTML = `<div class="mgroup">
+    const best = store.get('rapidBest', 0), me = meV(), prem = me && me.type === 'PREMIUM';
+    const nTT = ((S.pub && S.pub.timetable) || []).length;
+    $('libList').innerHTML = `<h4 class="mhd">Study</h4><div class="mgroup">
+      ${mrow('note', 'c-or', 'Summary notes', 'Short notes for every topic, read in the app', 'href="#notes"')}
+      ${mrow('bolt', 'c-pu', '60-second rapid fire', best ? 'Your best: ' + best + ' correct. Beat it!' : 'How many can you get right in a minute?', 'href="#rapid"')}
+      ${mrow('cal', 'c-gr', 'Class timetable', nTT ? (prem ? 'Your live classes this week' : 'Premium Class schedule') : 'Premium Class: Monday to Saturday', 'href="#timetable"')}
+      ${mrow('check', 'c-bl', 'UTME syllabus checklist', 'Tick off topics as you cover them', 'href="#tracker"')}
+    </div>
+    <h4 class="mhd">Read & watch</h4><div class="mgroup">
       ${mrow('books', 'c-tl', 'PSA Books', nb ? nb + ' book' + (nb > 1 ? 's' : '') + ' · buy and read' : 'Buy and read PSA books', 'href="#books"')}
       ${mrow('play', 'c-rd', 'Video lessons', nv ? nv + (nv === 1 ? ' lesson' : ' lessons') + ' on YouTube' : 'Lessons on YouTube', 'href="#videos"')}
       ${mrow('news', 'c-sk', 'JAMB news', nn ? nn + ' recent stories' : 'Latest JAMB updates', 'href="#news"')}
       ${mrow('star', 'c-yl', 'Saved questions', sv + ' saved', 'data-lib="saved"')}
       ${mrow('pen', 'c-pu', 'Wounds to Wings', 'The JAMB 2027 novel: chapter questions', 'data-lib="novel"')}
-      ${mrow('cal', 'c-gr', 'UTME syllabus checklist', 'Tick off topics as you cover them', 'href="#tracker"')}
     </div>`;
   }
   $('libList').addEventListener('click', e => {
@@ -492,6 +504,146 @@
     if (a.dataset.lib === 'saved') practiceSaved();
     else { prSub = 'English'; prOpen = 'Wounds to Wings (novel)'; location.hash = '#practice'; }
   });
+
+  // ---------- Learn: summary notes ----------
+  let NT = { list: null, full: false, free: [], sub: null, cur: null };
+  async function loadNotes(force) {
+    if (NT.list && !force) return true;
+    try { const d = await api('notesList', {}, 'member'); if (!d.ok) { toast(d.msg); return false; } NT.list = d.notes; NT.full = d.full; NT.free = d.free || []; return true; } catch (err) { toast(errMsg(err)); return false; }
+  }
+  async function drawNotes() {
+    const me = meV(); if (!me) return;
+    if (!NT.sub) NT.sub = (me.subjects && me.subjects[0]) || 'English';
+    $('ntList').innerHTML = '<p class="note">Loading notes…</p>';
+    $('ntSubs').innerHTML = SUBJECTS.map(s => `<button type="button" class="${s === NT.sub ? 'on' : ''}" data-ns="${esc(s)}">${esc(s)}</button>`).join('');
+    if (!(await loadNotes())) { $('ntList').innerHTML = ''; return; }
+    const have = {}; NT.list.filter(n => n.s === NT.sub).forEach(n => { (have[n.t] = have[n.t] || []).push(n); });
+    const topics = window.SYLLABUS[NT.sub] || [];
+    const extra = Object.keys(have).filter(t => topics.indexOf(t) < 0);
+    $('ntList').innerHTML = `<div class="mgroup">${topics.concat(extra).map(t => {
+      const ns = have[t];
+      if (!ns) return `<div class="mrow off"><span class="mic c-nv">${icon('note')}</span><span class="mtx"><b>${esc(t)}</b><small>Notes coming soon</small></span></div>`;
+      return ns.map(n => { const open = NT.full || NT.free.indexOf(n.id) >= 0; return `<button type="button" class="mrow" data-nid="${esc(n.id)}"><span class="mic ${open ? 'c-or' : 'c-nv'}">${icon(open ? 'note' : 'lock')}</span><span class="mtx"><b>${esc(n.title)}</b><small>${esc(t)} · ${Math.max(1, Math.round(n.words / 200))} min read${open ? (NT.full ? '' : ' · FREE') : ' · App Access'}</small></span><span class="chev">›</span></button>`; }).join('');
+    }).join('')}</div>`;
+  }
+  $('ntSubs').addEventListener('click', e => { const b = e.target.closest('[data-ns]'); if (b) { NT.sub = b.dataset.ns; drawNotes(); } });
+  $('ntList').addEventListener('click', e => { const b = e.target.closest('[data-nid]'); if (b) { NT.cur = b.dataset.nid; location.hash = '#note'; } });
+  function mdLite(t) {
+    const lines = String(t).replace(/\r/g, '').split('\n'), out = []; let list = null;
+    const inline = x => esc(x).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*(?!\s)(.+?)\*/g, '$1<i>$2</i>');
+    const close = () => { if (list) { out.push(`</${list}>`); list = null; } };
+    lines.forEach(l => {
+      const s = l.trim();
+      if (!s) { close(); return; }
+      let m;
+      if ((m = s.match(/^##+\s*(.+)/))) { close(); out.push(`<h3>${inline(m[1])}</h3>`); }
+      else if ((m = s.match(/^[-•]\s+(.+)/))) { if (list !== 'ul') { close(); out.push('<ul>'); list = 'ul'; } out.push(`<li>${inline(m[1])}</li>`); }
+      else if ((m = s.match(/^\d+[.)]\s+(.+)/))) { if (list !== 'ol') { close(); out.push('<ol>'); list = 'ol'; } out.push(`<li>${inline(m[1])}</li>`); }
+      else if ((m = s.match(/^>\s*(.+)/))) { close(); out.push(`<p class="tip">${inline(m[1])}</p>`); }
+      else { close(); out.push(`<p>${inline(s)}</p>`); }
+    });
+    close(); return out.join('');
+  }
+  async function drawNote() {
+    if (!NT.cur) { location.hash = '#notes'; return; }
+    $('ntBody').innerHTML = '<p class="note">Loading…</p>';
+    try {
+      const d = await api('note', { id: NT.cur }, 'member');
+      if (!d.ok) { $('ntBody').innerHTML = `<div class="card"><h3 class="h3">🔒 Locked</h3><p>${esc(d.msg)}</p>${d.locked ? `<a class="btn btn-or" href="#join" data-renew="APP">Get App Access</a>` : ''}</div>`; return; }
+      const n = d.note, me = meV(), canP = me && me.appActive;
+      $('ntBody').innerHTML = `<span class="pill">${esc(n.s)} · ${esc(n.t)}</span><h1>${esc(n.title)}</h1>${mdLite(n.body)}
+        <div class="card band-nv" style="margin-top:22px"><h3 class="h3" style="color:#fff">Now test yourself</h3><p>Practise ${esc(n.t)} questions while it's fresh.</p><button type="button" class="btn-or" data-ntp="${esc(n.s + '|' + n.t)}">${canP ? 'Practise this topic' : 'Get App Access to practise'}</button></div>`;
+    } catch (err) { $('ntBody').innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; }
+  }
+  $('ntBody').addEventListener('click', e => {
+    const r = e.target.closest('[data-renew]'); if (r) { S.plan = r.dataset.renew; S.joinItem = null; return; }
+    const b = e.target.closest('[data-ntp]'); if (!b) return;
+    const me = meV(); if (!me || !me.appActive) { S.plan = me && me.type === 'PREMIUM' ? 'APP_PREMIUM' : 'APP'; S.joinItem = null; location.hash = '#join'; return; }
+    const [s, t] = b.dataset.ntp.split('|'); prSub = s; prOpen = t; location.hash = '#practice';
+  });
+
+  // ---------- Learn: 60-second rapid fire ----------
+  let RP = null;
+  function drawRapid() {
+    if (RP && RP.live) return;
+    const me = meV(); if (!me) return;
+    const best = store.get('rapidBest', 0), subs = ['Mixed'].concat(me.subjects && me.subjects.length ? me.subjects : SUBJECTS);
+    RP = RP && RP.done ? RP : { sub: 'Mixed' };
+    $('rpBox').innerHTML = `<a class="back" href="#library">‹ Learn</a>
+      <div class="rphero"><span class="eb">60 seconds</span><h1>Rapid fire ⚡</h1><p>Answer as many questions as you can in one minute. A right answer moves you on. A wrong one costs 2 seconds.</p>${best ? `<p class="rpbest">Your best: <b>${best}</b> correct</p>` : ''}</div>
+      ${RP.done ? rapidResult() : ''}
+      <h4 class="mhd">Pick a subject</h4><div class="seg" id="rpSubs">${subs.map(s => `<button type="button" class="${s === RP.sub ? 'on' : ''}" data-rs="${esc(s)}">${esc(s === 'Mixed' ? 'My subjects (mixed)' : s)}</button>`).join('')}</div>
+      <button class="btn-or big" type="button" id="rpGo" style="width:100%;margin-top:18px">${me.appActive || me.classActive ? (RP.done ? 'Play again' : 'Start') : '🔒 Get App Access to play'}</button>`;
+  }
+  function rapidResult() {
+    const r = RP.done, wrong = r.log.filter(x => !x.ok);
+    return `<div class="card rpres"><div class="rpscore"><b>${r.c}</b><span>correct in 60 seconds${r.best ? '<br><em>🏆 New best!</em>' : ''}</span></div><p class="note">${r.n} answered · ${r.n ? Math.round(r.c / r.n * 100) : 0}% right</p>
+      ${wrong.length ? `<h4 class="mhd" style="margin-top:12px">Check the ones you missed</h4>${wrong.slice(0, 10).map(x => `<div class="ri x"><div class="q">${esc(x.q.q)}</div><div class="a"><span class="ok">✓ ${esc(x.q.o[x.q.a])}</span>${x.q.e ? `<div class="e">${esc(x.q.e).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>')}</div>` : ''}</div></div>`).join('')}<p class="note">These are now in "Redo my mistakes".</p>` : '<p>No mistakes. 🔥</p>'}</div>`;
+  }
+  $('rpBox').addEventListener('click', async e => {
+    const s = e.target.closest('[data-rs]'); if (s) { RP.sub = s.dataset.rs; document.querySelectorAll('#rpSubs button').forEach(b => b.classList.toggle('on', b === s)); return; }
+    if (e.target.closest('#rpGo')) {
+      const me = meV(); if (!me.appActive && !me.classActive) { S.plan = me.type === 'PREMIUM' ? 'APP_PREMIUM' : 'APP'; S.joinItem = null; location.hash = '#join'; return; }
+      const btn = e.target.closest('#rpGo'); btn.textContent = 'Getting questions…'; btn.disabled = true;
+      try { const d = await api('rapid', { subject: RP.sub }, 'member'); if (!d.ok) { toast(d.msg); drawRapid(); return; } if (d.questions.length < 5) { toast('Not enough questions in this subject yet.'); drawRapid(); return; } startRapid(d.questions); }
+      catch (err) { toast(errMsg(err)); drawRapid(); }
+      return;
+    }
+    const o = e.target.closest('[data-rj]'); if (o && RP && RP.live && !RP.lock) rapidPick(+o.dataset.rj, o);
+  });
+  function startRapid(qs) {
+    RP = { sub: RP.sub, qs, i: 0, c: 0, n: 0, log: [], live: true, end: Date.now() + 60000 };
+    markTabs('rapid'); rapidShow();
+    RP.t = setInterval(() => { const left = RP.end - Date.now(); const el = $('rpTime'); if (el) { el.textContent = Math.max(0, Math.ceil(left / 1000)); el.parentElement.style.setProperty('--p', Math.max(0, left / 600) + '%'); } if (left <= 0) rapidEnd(); }, 200);
+  }
+  function rapidShow() {
+    const q = RP.qs[RP.i % RP.qs.length];
+    $('rpBox').innerHTML = `<div class="rptop"><div class="rpclock"><span id="rpTime">${Math.ceil((RP.end - Date.now()) / 1000)}</span><small>sec</small></div><div class="rpcount"><b>${RP.c}</b><small>correct</small></div></div>
+      <div class="card rpq"><p class="note">${esc(q.s)} · ${esc(q.t)}</p><p class="qtext">${esc(q.q).replace(/\n/g, '<br>')}</p>
+      <div class="opts">${q.o.map((o, j) => `<button type="button" class="opt" data-rj="${j}"><span class="k">${OPT[j]}</span><span>${esc(o)}</span></button>`).join('')}</div></div>
+      <button type="button" class="btn-line sm" id="rpQuit" style="margin-top:12px">Stop</button>`;
+    $('rpQuit').onclick = () => rapidEnd();
+  }
+  function rapidPick(j, el) {
+    const q = RP.qs[RP.i % RP.qs.length], ok = j === q.a;
+    RP.n++; if (ok) RP.c++; else RP.end -= 2000;
+    RP.log.push({ q, ok }); noteAnswer(q, j);
+    RP.lock = true;
+    el.classList.add(ok ? 'right' : 'wrong');
+    if (!ok) { const r = document.querySelector(`#rpBox [data-rj="${q.a}"]`); if (r) r.classList.add('right'); }
+    setTimeout(() => { RP.lock = false; if (!RP.live) return; RP.i++; rapidShow(); }, ok ? 250 : 700);
+  }
+  function rapidEnd() {
+    if (!RP || !RP.live) return;
+    RP.live = false; clearInterval(RP.t);
+    const best = store.get('rapidBest', 0), isBest = RP.c > best && RP.c > 0;
+    if (isBest) store.set('rapidBest', RP.c);
+    RP.done = { c: RP.c, n: RP.n, log: RP.log, best: isBest };
+    flushPractice(); markTabs('rapid'); drawRapid(); window.scrollTo(0, 0);
+  }
+
+  // ---------- Learn: class timetable ----------
+  function drawTimetable() {
+    const rows = (S.pub && S.pub.timetable) || [], me = meV();
+    const todayName = new Date(lagosYmd() + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
+    if (!rows.length) { $('ttBox').innerHTML = `<div class="card"><p>PSA will post this week's class timetable here.</p><p class="note">Premium classes hold Monday to Saturday, 7pm and 9pm.</p></div>`; return; }
+    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].filter(d => rows.some(r => r.day === d));
+    $('ttBox').innerHTML = days.map(d => `<h4 class="mhd">${esc(d)}${d === todayName ? ' · TODAY' : ''}</h4><div class="mgroup ${d === todayName ? 'today' : ''}">${rows.filter(r => r.day === d).map(r => `<div class="mrow"><span class="mic c-gr">${icon('cal')}</span><span class="mtx"><b>${esc(r.subject)}${r.topic ? ' · ' + esc(r.topic) : ''}</b><small>${esc(r.slot)}${r.tutor ? ' · ' + esc(r.tutor) : ''}</small></span></div>`).join('')}</div>`).join('') +
+      (me && me.type !== 'PREMIUM' ? `<div class="card" style="margin-top:18px"><h3 class="h3">Join the live classes</h3><p>Premium Class students attend these classes, get a student ID, and sit the biweekly PSA mock.</p><a class="btn btn-or" href="#join" data-renew="CLASS">See Premium Class</a></div>` : '');
+  }
+  $('ttBox').addEventListener('click', e => { const r = e.target.closest('[data-renew]'); if (r) { S.plan = r.dataset.renew; S.joinItem = null; } });
+
+  // ---------- book reader (sample free, full book after buying) ----------
+  function drivePreview(u) {
+    const m = String(u).match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]{20,})/) || String(u).match(/[?&]id=([\w-]{20,})/);
+    return m ? 'https://drive.google.com/file/d/' + m[1] + '/preview' : u;
+  }
+  function openReader(title, url, sample) {
+    $('brTitle').textContent = (sample ? 'Free sample · ' : '') + title;
+    $('brFrame').src = drivePreview(url); $('brOpen').href = url;
+    $('bookReader').classList.remove('hide'); document.body.style.overflow = 'hidden';
+  }
+  $('brClose').onclick = () => { $('bookReader').classList.add('hide'); $('brFrame').src = 'about:blank'; document.body.style.overflow = ''; };
 
   // ---------- dashboard ----------
   async function drawDash() {
@@ -1215,15 +1367,16 @@
     $('booksList').innerHTML = books.length ? books.map(b => {
       const mine = owned.includes(b.id);
       return `<div class="book"><div class="cover">${b.cover ? `<img src="${esc(b.cover)}" alt="" loading="lazy">` : `<span>PSA</span><b>${esc(b.title)}</b>`}</div><div class="bi"><h3>${esc(b.title)}</h3><p>${esc(b.desc)}</p>
-        ${b.status !== 'LIVE' ? '<span class="pill">Coming soon</span>' : mine ? `<button class="btn-or" type="button" data-open="${esc(b.id)}">Open book</button>` : `<button class="btn-or" type="button" data-buy="${esc(b.id)}">Buy · ${naira(b.price)}</button>`}</div></div>`;
+        ${b.status !== 'LIVE' ? '<span class="pill">Coming soon</span>' : mine ? `<button class="btn-or" type="button" data-open="${esc(b.id)}">Read book</button>` : `<div class="row"><button class="btn-or" type="button" data-buy="${esc(b.id)}">Buy · ${naira(b.price)}</button>${b.sample && S.tok ? `<button class="btn-line sm" type="button" data-sample="${esc(b.id)}">Read free sample</button>` : ''}</div>`}</div></div>`;
     }).join('') : `<div class="card"><h3 class="h3">PSA books are coming</h3><p>Our tutors are writing PSA books. They'll show here, each with its own price, as soon as they're ready.</p></div>`;
   }
   $('booksList').addEventListener('click', async e => {
     const buy = e.target.closest('[data-buy]'), open = e.target.closest('[data-open]');
     if (buy) { S.joinItem = 'BOOK:' + buy.dataset.buy; S.plan = S.joinItem; store.set('lastPay', null); location.hash = '#join'; }
-    if (open) {
-      const w = window.open('', '_blank');
-      try { const d = await api('book', { bookId: open.dataset.open }, 'member'); if (d.ok) { if (w) w.location = d.url; else location.href = d.url; } else { if (w) w.close(); toast(d.msg); } } catch (err) { if (w) w.close(); toast(errMsg(err)); }
+    const smp = e.target.closest('[data-sample]');
+    if (open || smp) {
+      const id = (open || smp).dataset[open ? 'open' : 'sample'];
+      try { const d = await api('book', { bookId: id, sample: !!smp }, 'member'); if (d.ok) openReader(d.title, d.url, d.sample); else toast(d.msg); } catch (err) { toast(errMsg(err)); }
     }
   });
   function vidCard(v) {
@@ -1294,10 +1447,10 @@
     const admin = st.role === 'ADMIN';
     $('pnRole').textContent = admin ? 'Admin' : st.subject + ' tutor';
     $('pnName').textContent = st.name;
-    const tabs = admin ? [['over', 'Overview'], ['students', 'Students'], ['class', 'Classes'], ['mocks', 'Mocks'], ['mockq', 'Mock questions'], ['bank', 'Question bank'], ['posts', 'Posts'], ['set', 'Settings']] : [['class', 'Start class'], ['mockq', 'Mock questions']];
+    const tabs = admin ? [['over', 'Overview'], ['students', 'Students'], ['class', 'Classes'], ['mocks', 'Mocks'], ['mockq', 'Mock questions'], ['bank', 'Question bank'], ['learn', 'Learn'], ['posts', 'Posts'], ['set', 'Settings']] : [['class', 'Start class'], ['mockq', 'Mock questions']];
     if (!PN.tab || !tabs.some(t => t[0] === PN.tab)) PN.tab = tabs[0][0];
     $('pnTabs').innerHTML = tabs.map(([k, l]) => `<button type="button" class="tab ${PN.tab === k ? 'on' : ''}" data-pt="${k}">${esc(l)}</button>`).join('');
-    ({ over: pOver, students: pStudents, class: pClass, mocks: pMocks, mockq: pMockQ, bank: pBank, posts: pPosts, set: pSet })[PN.tab]();
+    ({ over: pOver, students: pStudents, class: pClass, mocks: pMocks, mockq: pMockQ, bank: pBank, learn: pLearn, posts: pPosts, set: pSet })[PN.tab]();
   }
   $('pnTabs').addEventListener('click', e => { const b = e.target.closest('[data-pt]'); if (b) { PN.tab = b.dataset.pt; PN.edit = null; drawPanel(); } });
   const body = () => $('pnBody');
@@ -1519,6 +1672,45 @@
     }
   });
 
+  async function pLearn() {
+    waitBody();
+    let tt, bk; try { [tt, bk] = await Promise.all([api('adminTimetable', {}, 'staff'), api('adminBookList', {}, 'staff')]); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
+    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const slots = (PN.home && PN.home.slots) || ['7pm – 9pm', '9pm – 11pm'];
+    body().innerHTML = `<div class="grid2" style="align-items:start">
+      <form class="card" id="ttForm"><h3 class="h3">Class timetable</h3><p class="note">Students see this in Learn → Class timetable. Adding the same day and time again replaces it.</p>
+        <div class="grid2" style="gap:0 12px"><div><label class="f">Day</label><select id="ttDay">${days.map(d => `<option>${d}</option>`).join('')}</select></div><div><label class="f">Time</label><select id="ttSlot">${slots.map(x => `<option>${esc(x)}</option>`).join('')}</select></div></div>
+        <label class="f">Subject</label><select id="ttSub">${SUBJECTS.map(x => `<option>${x}</option>`).join('')}</select>
+        <label class="f">Tutor (optional)</label><input id="ttTut" placeholder="e.g. Mr. Felix"><label class="f">Topic (optional)</label><input id="ttTop" placeholder="e.g. Electrolysis">
+        <button class="btn-or" type="submit" style="margin-top:12px">Save class</button>
+        <div style="margin-top:12px">${tt.rows.map(r => `<div class="sess"><div><b>${esc(r.day)} · ${esc(r.slot)}</b><small>${esc(r.subject)}${r.tutor ? ' · ' + esc(r.tutor) : ''}${r.topic ? ' · ' + esc(r.topic) : ''}</small></div><button class="btn-line sm" type="button" data-ttx="${esc(r.id)}">Remove</button></div>`).join('') || '<p class="note">No classes yet.</p>'}</div>
+      </form>
+      <div class="card"><h3 class="h3">Summary notes</h3><p>Pick the notes file (.csv) Claude sends. Notes go live in Learn → Summary notes straight away. Uploading a corrected file replaces those notes.</p><input type="file" id="notesIn" accept=".csv,text/csv"><div id="notesOut" style="margin-top:12px"></div><p class="note">Columns: NID, Subject, Topic, Title, Body.</p></div>
+      <div class="card"><h3 class="h3">Book reading links</h3><p class="note">Upload each book as a PDF to Google Drive, set sharing to "Anyone with the link", and paste the links. The free sample is a separate short PDF (e.g. chapter 1). Students read both inside the app; only buyers get the full book.</p>
+        ${bk.books.map(b => `<form class="bkl" data-bkl="${esc(b.id)}"><b>${esc(b.title)}</b> <small class="note">${b.status === 'LIVE' ? 'On sale' : 'Coming soon'}${b.hasFile ? ' · full book linked' : ' · no full book yet'}</small><label class="f">Free sample link</label><input name="sample" value="${esc(b.sample)}" placeholder="https://drive.google.com/…"><label class="f">Full book link (leave empty to keep)</label><input name="file" placeholder="https://drive.google.com/…"><label class="f">Status</label><select name="status"><option value="SOON" ${b.status !== 'LIVE' ? 'selected' : ''}>Coming soon</option><option value="LIVE" ${b.status === 'LIVE' ? 'selected' : ''}>On sale</option></select><button class="btn-nv sm" type="submit" style="margin-top:8px">Save links</button></form>`).join('') || '<p class="note">No books yet. Add one in Posts.</p>'}
+      </div></div>`;
+    $('ttForm').onsubmit = async ev => { ev.preventDefault(); try { const r = await api('adminTimetableAdd', { day: $('ttDay').value, slot: $('ttSlot').value, subject: $('ttSub').value, tutor: $('ttTut').value, topic: $('ttTop').value }, 'staff'); if (!r.ok) { toast(r.msg); return; } toast('✅ Saved'); loadPub(); pLearn(); } catch (err) { toast(errMsg(err)); } };
+    $('notesIn').onchange = async () => {
+      const f = $('notesIn').files[0]; if (!f) return;
+      const out = $('notesOut'), rows = parseCsv(await f.text());
+      if (rows.length < 2) { out.innerHTML = '<p class="err">That file looks empty.</p>'; return; }
+      const head = rows[0].map(h => h.trim()), list = rows.slice(1).filter(r => r.some(c => c.trim())).map(r => Object.fromEntries(head.map((h, i) => [h, r[i] || ''])));
+      if (head.indexOf('NID') < 0) { out.innerHTML = '<p class="err">This is not a notes file (no NID column). Question files go in the Question bank tab.</p>'; $('notesIn').value = ''; return; }
+      out.innerHTML = `<p><b>${list.length}</b> notes found. Uploading…</p>`;
+      let a = 0, u = 0, sk = 0;
+      for (let i = 0; i < list.length; i += 15) {
+        try { const r = await api('adminNotesUpload', { rows: list.slice(i, i + 15) }, 'staff'); if (!r.ok) { out.innerHTML = `<p class="err">${esc(r.msg)}</p>`; return; } a += r.added; u += r.updated; sk += r.skipped; }
+        catch (err) { out.innerHTML = `<p class="err">${esc(errMsg(err))} Upload the same file again; it's safe.</p>`; $('notesIn').value = ''; return; }
+      }
+      out.innerHTML = `<p><b>✅ Done.</b> ${a} added${u ? `, ${u} updated` : ''}${sk ? `, ${sk} skipped (incomplete rows)` : ''}.</p>`; $('notesIn').value = ''; NT.list = null;
+    };
+  }
+  document.addEventListener('click', async e => { const b = e.target.closest('[data-ttx]'); if (!b) return; try { const r = await api('adminTimetableRemove', { id: b.dataset.ttx }, 'staff'); if (r.ok) { toast('Removed'); loadPub(); pLearn(); } else toast(r.msg); } catch (err) { toast(errMsg(err)); } });
+  document.addEventListener('submit', async e => {
+    const f = e.target.closest('[data-bkl]'); if (!f) return; e.preventDefault();
+    const d = Object.fromEntries(new FormData(f).entries());
+    try { const r = await api('adminBookLinks', { id: f.dataset.bkl, sample: d.sample, file: d.file, status: d.status }, 'staff'); if (!r.ok) { toast(r.msg); return; } toast('✅ Book links saved'); loadPub(); pLearn(); } catch (err) { toast(errMsg(err)); }
+  });
   function pBank() {
     body().innerHTML = `<div class="grid2" style="align-items:start"><div class="card"><h3 class="h3">Upload questions</h3>
       <p>Pick the question file (.csv) Claude sends each week. The questions go live for students immediately.</p>
@@ -1588,7 +1780,7 @@
       <div class="card" id="autoNews"><h3 class="h3">Automatic JAMB news</h3><p class="note">Loading…</p></div>
       <form class="card" data-post="news"><h3 class="h3">Post JAMB news</h3><label class="f">Headline</label><input name="title" required><label class="f">Details</label><textarea name="body" rows="4"></textarea><button class="btn-or" type="submit">Post news</button></form>
       <form class="card" data-post="message"><h3 class="h3">Morning message or greeting</h3><p class="note">Replaces the automatic message for that day.</p><label class="f">Date</label><input name="date" type="date" value="${today}"><label class="f">Type</label><select name="type"><option value="MORNING">Morning message</option><option value="GREETING">Special greeting (holiday, Sallah, a student's win)</option></select><label class="f">Message</label><textarea name="text" rows="3" required></textarea><button class="btn-or" type="submit">Save message</button></form>
-      <form class="card" data-post="book"><h3 class="h3">Add a PSA book</h3><label class="f">Title</label><input name="title" required><label class="f">Price (₦)</label><input name="price" type="number" min="0"><label class="f">Short description</label><textarea name="desc" rows="2"></textarea><label class="f">Cover picture link (optional)</label><input name="cover"><label class="f">Book file link (Google Drive)</label><input name="file"><label class="f">Status</label><select name="status"><option value="SOON">Coming soon</option><option value="LIVE">On sale</option></select><button class="btn-or" type="submit">Add book</button><p class="note">To change or remove a book later, edit the Books tab in the sheet.</p></form>
+      <form class="card" data-post="book"><h3 class="h3">Add a PSA book</h3><label class="f">Title</label><input name="title" required><label class="f">Price (₦)</label><input name="price" type="number" min="0"><label class="f">Short description</label><textarea name="desc" rows="2"></textarea><label class="f">Cover picture link (optional)</label><input name="cover"><label class="f">Book file link (Google Drive)</label><input name="file"><label class="f">Free sample link (optional)</label><input name="sample" placeholder="A short PDF, e.g. chapter 1"><label class="f">Status</label><select name="status"><option value="SOON">Coming soon</option><option value="LIVE">On sale</option></select><button class="btn-or" type="submit">Add book</button><p class="note">To change or remove a book later, edit the Books tab in the sheet.</p></form>
     </div>`;
   }
   document.addEventListener('submit', async e => {

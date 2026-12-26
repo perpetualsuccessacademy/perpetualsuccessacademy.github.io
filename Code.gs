@@ -22,12 +22,14 @@ const TABS = {
   MockQuestions: ['MockID', 'QID', 'Subject', 'Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image', 'StaffID', 'Updated'],
   Attempts: ['MockID', 'MemberID', 'Name', 'Subjects', 'StartedAt', 'EndsAt', 'SubmittedAt', 'Paper', 'Answers', 'Scores', 'Total'],
   Results: ['Time', 'MemberID', 'Name', 'Mode', 'Title', 'Subjects', 'Scores', 'Total'],
-  Books: ['BookID', 'Title', 'Price', 'Description', 'Cover', 'FileURL', 'Status'],
+  Books: ['BookID', 'Title', 'Price', 'Description', 'Cover', 'FileURL', 'Status', 'Sample'],
   Purchases: ['Time', 'MemberID', 'Phone', 'BookID'],
   Videos: ['Time', 'Title', 'URL', 'Audience'],
   News: ['Time', 'Title', 'Body'],
   AutoNews: ['Key', 'Time', 'Title', 'Source', 'Link', 'Hidden'],
   Banners: ['ID', 'Time', 'Title', 'Text', 'Link', 'Until', 'Color'],
+  Notes: ['NID', 'Subject', 'Topic', 'Title', 'Body', 'Updated'],
+  Timetable: ['ID', 'Day', 'Slot', 'Subject', 'Tutor', 'Topic'],
   PracticeLog: ['Time', 'MemberID', 'Name', 'Week', 'Answered', 'Correct'],
   Messages: ['Date', 'Type', 'Text'],
   Reports: ['Time', 'QID', 'MemberID', 'Note', 'Status'],
@@ -405,11 +407,11 @@ const API = {
     const news = allNews_();
     const today = today_();
     const msgs = tab_('Messages').rows.filter(r => asYmd_(r.Date) === today).map(r => ({ type: String(r.Type).toUpperCase(), text: String(r.Text) }));
-    const books = tab_('Books').rows.map(r => ({ id: String(r.BookID), title: String(r.Title), price: Number(r.Price) || 0, desc: String(r.Description), cover: String(r.Cover), status: String(r.Status || 'SOON').toUpperCase() }));
+    const books = tab_('Books').rows.map(r => ({ id: String(r.BookID), title: String(r.Title), price: Number(r.Price) || 0, desc: String(r.Description), cover: String(r.Cover), status: String(r.Status || 'SOON').toUpperCase(), sample: !!String(r.Sample || '') }));
     const topics = topicCounts_();
     return {
       ok: true, settings: { utmeStart: s.utme_start, utmeEnd: s.utme_end, jambMock: s.jamb_mock, regStart: s.reg_start, regEnd: s.reg_end, prices: { APP: priceOf_('APP', s), APP_PREMIUM: priceOf_('APP_PREMIUM', s), CLASS: priceOf_('CLASS', s), CLASS_APP: priceOf_('CLASS_APP', s) } },
-      videos: vids, news, messages: msgs, books, topics, nextMock: mockPublic_(nextMock_()), qod: safeQod_(), banners: banners_(), today, now: Date.now()
+      videos: vids, news, messages: msgs, books, topics, nextMock: mockPublic_(nextMock_()), qod: safeQod_(), banners: banners_(), timetable: timetable_(), today, now: Date.now()
     };
   },
 
@@ -496,11 +498,37 @@ const MEMBER_API = {
     return out;
   },
 
+  notesList(b, m) {
+    const sh = SpreadsheetApp.getActive().getSheetByName('Notes');
+    if (!sh) return { ok: true, notes: [], full: canStudy_(m) };
+    const list = tab_('Notes').rows.map(r => ({ id: String(r.NID), s: String(r.Subject), t: String(r.Topic), title: String(r.Title), words: String(r.Body).split(/\s+/).length }));
+    return { ok: true, notes: list, full: canStudy_(m), free: freeNoteIds_(list) };
+  },
+
+  note(b, m) {
+    const sh = SpreadsheetApp.getActive().getSheetByName('Notes');
+    if (!sh) return { ok: false, msg: 'No notes yet.' };
+    const rows = tab_('Notes').rows, r = rows.find(x => String(x.NID) === String(b.id));
+    if (!r) return { ok: false, msg: 'Note not found.' };
+    const list = rows.map(x => ({ id: String(x.NID), s: String(x.Subject) }));
+    if (!canStudy_(m) && freeNoteIds_(list).indexOf(String(r.NID)) < 0) return { ok: false, locked: true, msg: 'Get App Access to read every note. The first note in each subject is free.' };
+    return { ok: true, note: { id: String(r.NID), s: String(r.Subject), t: String(r.Topic), title: String(r.Title), body: String(r.Body) } };
+  },
+
+  rapid(b, m) {
+    if (!canStudy_(m)) return { ok: false, locked: true, msg: 'The rapid-fire quiz is part of App Access.' };
+    const subj = String(b.subject || 'Mixed'), subs = SUBJECTS.indexOf(subj) >= 0 ? [subj] : String(m.Subjects || '').split(',').map(x => x.trim()).filter(x => SUBJECTS.indexOf(x) >= 0);
+    const pool = tab_('Questions').rows.filter(r => String(r.Status).toUpperCase() !== 'OFF' && !String(r.Image) && String(r.Question).length <= 220 && [r.A, r.B, r.C, r.D].every(o => String(o).length <= 60) && (subs.length ? subs.indexOf(String(r.Subject)) >= 0 : true) && String(r.Topic) !== 'Comprehension' && String(r.Topic) !== 'Cloze test');
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+    return { ok: true, questions: pool.slice(0, 60).map(qView_) };
+  },
+
   book(b, m) {
     const id = String(b.bookId);
     const owned = tab_('Purchases').rows.some(r => String(r.BookID) === id && (String(r.MemberID) === String(m.ID) || phoneKey_(r.Phone) === phoneKey_(m.Phone)));
-    if (!owned) return { ok: false, msg: 'Buy this book to open it.' };
     const bk = tab_('Books').rows.find(r => String(r.BookID) === id);
+    if (!owned && b.sample && bk && String(bk.Sample || '')) return { ok: true, url: String(bk.Sample), title: String(bk.Title), sample: true };
+    if (!owned) return { ok: false, msg: 'Buy this book to open it.' };
     if (!bk || !String(bk.FileURL)) return { ok: false, msg: 'This book is not uploaded yet.' };
     return { ok: true, url: String(bk.FileURL), title: String(bk.Title) };
   },
@@ -984,7 +1012,8 @@ const STAFF_API = {
       append_('Banners', { ID: newId_('BN'), Time: new Date(), Title: clean_(b.title, 80), Text: clean_(b.text, 200), Link: link, Until: String(b.until || ''), Color: ['or', 'nv', 'gr', 'pu', 'rd'].indexOf(String(b.color)) >= 0 ? String(b.color) : 'or' });
     } else if (kind === 'book') {
       if (!String(b.title || '').trim()) return { ok: false, msg: 'Type the book title.' };
-      append_('Books', { BookID: newId_('B'), Title: clean_(b.title, 150), Price: Number(b.price) || 0, Description: clean_(b.desc, 600), Cover: clean_(b.cover, 400), FileURL: clean_(b.file, 400), Status: String(b.status).toUpperCase() === 'LIVE' ? 'LIVE' : 'SOON' });
+      ensureCols_('Books');
+      append_('Books', { BookID: newId_('B'), Title: clean_(b.title, 150), Price: Number(b.price) || 0, Description: clean_(b.desc, 600), Cover: clean_(b.cover, 400), FileURL: clean_(b.file, 400), Status: String(b.status).toUpperCase() === 'LIVE' ? 'LIVE' : 'SOON', Sample: clean_(b.sample, 400) });
     } else return { ok: false, msg: 'Unknown item.' };
     return { ok: true };
   },
@@ -1006,6 +1035,57 @@ const STAFF_API = {
   adminNewsRefresh(b) { return refreshNews_(true); },
 
   adminBanners(b) { return { ok: true, banners: banners_(true) }; },
+
+  adminNotesUpload(b) {
+    const rows = Array.isArray(b.rows) ? b.rows : [];
+    ensureTab_('Notes');
+    const t = tab_('Notes'), byId = {}; t.rows.forEach(r => { byId[String(r.NID)] = r; });
+    let added = 0, updated = 0, skipped = 0;
+    rows.forEach(r => {
+      const id = clean_(r.NID, 40).trim(), subj = String(r.Subject || '').trim(), body = String(r.Body || '');
+      if (!id || SUBJECTS.indexOf(subj) < 0 || !String(r.Topic || '').trim() || !body.trim()) { skipped++; return; }
+      const vals = { NID: id, Subject: subj, Topic: clean_(r.Topic, 120), Title: clean_(r.Title || r.Topic, 150), Body: body.slice(0, 45000), Updated: new Date() };
+      const ex = byId[id];
+      if (ex) { TABS.Notes.forEach(h => setCell_(t, ex, h, vals[h])); updated++; }
+      else { append_('Notes', vals); byId[id] = vals; added++; }
+    });
+    return { ok: true, added, updated, skipped };
+  },
+
+  adminTimetable(b) { return { ok: true, rows: timetable_() }; },
+
+  adminTimetableAdd(b) {
+    const day = DAYS_.indexOf(String(b.day)) >= 0 ? String(b.day) : '', slot = SLOTS.indexOf(String(b.slot)) >= 0 ? String(b.slot) : '', subj = SUBJECTS.indexOf(String(b.subject)) >= 0 ? String(b.subject) : '';
+    if (!day || !slot || !subj) return { ok: false, msg: 'Pick the day, time and subject.' };
+    ensureTab_('Timetable');
+    const t = tab_('Timetable'), ex = t.rows.find(r => String(r.Day) === day && String(r.Slot) === slot);
+    const vals = { Subject: subj, Tutor: clean_(b.tutor, 60), Topic: clean_(b.topic, 120) };
+    if (ex) Object.keys(vals).forEach(k => setCell_(t, ex, k, vals[k]));
+    else append_('Timetable', Object.assign({ ID: newId_('T'), Day: day, Slot: slot }, vals));
+    return { ok: true };
+  },
+
+  adminTimetableRemove(b) {
+    const t = tab_('Timetable'), row = t.rows.find(r => String(r.ID) === String(b.id));
+    if (!row) return { ok: false, msg: 'Not found.' };
+    t.sh.deleteRow(row._r);
+    return { ok: true };
+  },
+
+  adminBookLinks(b) {
+    ensureCols_('Books');
+    const t = tab_('Books'), row = t.rows.find(r => String(r.BookID) === String(b.id));
+    if (!row) return { ok: false, msg: 'Book not found.' };
+    if (b.sample != null) setCell_(t, row, 'Sample', clean_(b.sample, 400).trim());
+    if (b.file != null && String(b.file).trim()) setCell_(t, row, 'FileURL', clean_(b.file, 400).trim());
+    if (b.status) setCell_(t, row, 'Status', String(b.status).toUpperCase() === 'LIVE' ? 'LIVE' : 'SOON');
+    return { ok: true };
+  },
+
+  adminBookList(b) {
+    const t = tab_('Books');
+    return { ok: true, books: t.rows.map(r => ({ id: String(r.BookID), title: String(r.Title), status: String(r.Status || 'SOON').toUpperCase(), hasFile: !!String(r.FileURL || ''), sample: String(r.Sample || '') })) };
+  },
 
   adminBannerEnd(b) {
     const t = tab_('Banners'), row = t.rows.find(r => String(r.ID) === String(b.id));
@@ -1187,4 +1267,22 @@ function banners_(all) {
   return tab_('Banners').rows.filter(r => { const u = asYmd_(r.Until) || String(r.Until || ''); return !u || u >= today; })
     .map(r => ({ id: String(r.ID), title: String(r.Title), text: String(r.Text), link: String(r.Link), until: asYmd_(r.Until) || String(r.Until || ''), color: String(r.Color || 'or') }))
     .reverse().slice(0, all ? 20 : 5);
+}
+
+
+/* ============================== LEARN: NOTES, TIMETABLE ============================== */
+const DAYS_ = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+/** Adds any missing header cells (for tabs that gained a column in an update). */
+function ensureCols_(name) {
+  const sh = ensureTab_(name), have = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0].map(String);
+  TABS[name].forEach(h => { if (have.indexOf(h) < 0) { have.push(h); sh.getRange(1, have.length).setValue(h).setFontWeight('bold').setBackground('#f7580e').setFontColor('#ffffff'); } });
+}
+function canStudy_(m) { const v = memberView_(m); return !!(v.appActive || v.classActive); }
+/** The first note in each subject is free for everyone with an account. */
+function freeNoteIds_(list) { const seen = {}, out = []; list.forEach(n => { if (!seen[n.s]) { seen[n.s] = 1; out.push(n.id); } }); return out; }
+function timetable_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName('Timetable');
+  if (!sh) return [];
+  return tab_('Timetable').rows.map(r => ({ id: String(r.ID), day: String(r.Day), slot: String(r.Slot), subject: String(r.Subject), tutor: String(r.Tutor), topic: String(r.Topic) }))
+    .sort((a, b) => DAYS_.indexOf(a.day) - DAYS_.indexOf(b.day) || SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot));
 }
