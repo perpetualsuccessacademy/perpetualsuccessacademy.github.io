@@ -114,7 +114,7 @@
     if (p === 'staff' && S.stok) { p = 'panel'; history.replaceState(null, '', '#panel'); }
     PAGES.forEach(x => $('p-' + x).classList.toggle('hide', x !== p));
     markNav(); markTabs(p);
-    document.body.classList.toggle('on-dash', p === 'dash'); document.body.classList.toggle('on-home', p === 'home');
+    document.body.classList.toggle('on-dash', p === 'dash'); document.body.classList.toggle('on-note', p === 'note'); document.body.classList.toggle('on-home', p === 'home');
     $('topLogin').classList.toggle('hide', !!S.tok || !!S.stok || p === 'login' || p === 'staff' || p === 'panel');
     $('nav').classList.remove('open'); $('menuBtn').setAttribute('aria-expanded', 'false');
     $('timer').classList.toggle('hide', !(p === 'exam' && EX && EX.end));
@@ -577,21 +577,41 @@
     if (NT.list && !force) return true;
     try { const d = await api('notesList', {}, 'member'); if (!d.ok) { toast(d.msg); return false; } NT.list = d.notes; NT.full = d.full; NT.free = d.free || []; NT.owned = d.owned || []; NT.price = d.price || 2000; return true; } catch (err) { toast(errMsg(err)); return false; }
   }
+  const nRead = () => store.get('nprog', {});
+  function noteMins(n) { return Math.max(1, Math.round(n.words / 200)); }
   async function drawNotes() {
     const me = meV(); if (!me) return;
     if (!NT.sub) NT.sub = (me.subjects && me.subjects[0]) || 'English';
     $('ntList').innerHTML = '<p class="note">Loading notes…</p>';
-    $('ntSubs').innerHTML = SUBJECTS.map(s => `<button type="button" class="${s === NT.sub ? 'on' : ''}" data-ns="${esc(s)}">${esc(s)}</button>`).join('');
     if (!(await loadNotes())) { $('ntList').innerHTML = ''; return; }
-    const have = {}; NT.list.filter(n => n.s === NT.sub).forEach(n => { (have[n.t] = have[n.t] || []).push(n); });
+    const pr = nRead();
+    $('ntSubs').innerHTML = SUBJECTS.map(s => { const c = NT.list.filter(n => n.s === s).length; return `<button type="button" class="${s === NT.sub ? 'on' : ''}" data-ns="${esc(s)}">${esc(s)}${c ? `<em>${c}</em>` : ''}</button>`; }).join('');
+    // continue reading
+    const last = store.get('nlast', null), ln = last && NT.list.find(n => n.id === last);
+    $('ntCont').innerHTML = ln && (pr[ln.id] || 0) < 95 ? `<button type="button" class="n5-cont" data-nid="${esc(ln.id)}"><span class="mic c-or">${icon('note')}</span><span class="n5-ct"><small>Continue reading</small><b>${esc(ln.t)}</b><em><i style="width:${pr[ln.id] || 0}%"></i></em><small>${esc(ln.s)} · ${pr[ln.id] || 0}% read</small></span><i>›</i></button>` : '';
     const topics = window.SYLLABUS[NT.sub] || [];
-    const extra = Object.keys(have).filter(t => topics.indexOf(t) < 0);
-    $('ntList').innerHTML = `<div class="mgroup">${topics.concat(extra).map(t => {
-      const ns = have[t];
-      if (!ns) return `<div class="mrow off"><span class="mic c-nv">${icon('note')}</span><span class="mtx"><b>${esc(t)}</b><small>Notes coming soon</small></span></div>`;
-      return ns.map(n => { const free = NT.free.indexOf(n.id) >= 0, mine = (NT.owned || []).indexOf(n.id) >= 0, open = NT.full || free || mine; return `<button type="button" class="mrow" data-nid="${esc(n.id)}"><span class="mic ${open ? 'c-or' : 'c-nv'}">${icon(open ? 'note' : 'lock')}</span><span class="mtx"><b>${esc(n.title)}</b><small>${esc(t)} · ${Math.max(1, Math.round(n.words / 200))} min read${NT.full ? '' : mine ? ' · YOURS' : free ? ' · FREE' : ' · App Access'}</small></span><span class="chev">›</span></button>`; }).join('');
-    }).join('')}</div>`;
+    const have = {}; NT.list.filter(n => n.s === NT.sub).forEach(n => { (have[n.t] = have[n.t] || []).push(n); });
+    const extra = Object.keys(have).filter(t => topics.indexOf(t) < 0), all = topics.concat(extra);
+    const avail = all.filter(t => have[t]), done = avail.filter(t => have[t].every(n => (pr[n.id] || 0) >= 90)).length;
+    $('ntSum').innerHTML = `<div class="n5-sum"><div><b>${avail.length}</b><small>of ${all.length} topics ready</small></div><div><b>${done}</b><small>finished by you</small></div><div class="n5-sumbar"><em><i style="width:${avail.length ? Math.round(done / avail.length * 100) : 0}%"></i></em></div></div>`;
+    NT.rows = all.map((t, i) => ({ t, i: i + 1, ns: have[t] }));
+    paintNotes();
   }
+  function paintNotes() {
+    const q = ($('ntQ').value || '').trim().toLowerCase(), pr = nRead();
+    const rows = (NT.rows || []).filter(r => !q || r.t.toLowerCase().includes(q));
+    const ready = rows.filter(r => r.ns), soon = rows.filter(r => !r.ns);
+    const item = r => r.ns.map(n => {
+      const free = NT.free.indexOf(n.id) >= 0, mine = (NT.owned || []).indexOf(n.id) >= 0, open = NT.full || free || mine, p = pr[n.id] || 0;
+      const st = !open ? `<em class="n5-st lock">${icon('lock')}</em>` : p >= 90 ? '<em class="n5-st ok">✓</em>' : p > 0 ? `<em class="n5-st pc"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/><circle class="v" cx="18" cy="18" r="15" stroke-dasharray="${(94.2 * p / 100).toFixed(1)} 94.2" transform="rotate(-90 18 18)"/></svg></em>` : '<em class="n5-st new">New</em>';
+      const tag = NT.full ? '' : mine ? ' · Yours' : free ? ' · Free' : open ? '' : ' · App Access';
+      return `<button type="button" class="n5-row" data-nid="${esc(n.id)}"><span class="n5-no">${r.i}</span><span class="n5-rt"><b>${esc(r.t)}</b><small>${noteMins(n)} min read${tag}</small></span>${st}</button>`;
+    }).join('');
+    $('ntList').innerHTML = (ready.length ? `<div class="n5-list">${ready.map(item).join('')}</div>` : (q ? '<p class="note">No topic matches your search.</p>' : '<p class="note">No notes for this subject yet. They are coming soon.</p>'))
+      + (soon.length ? `<details class="n5-soon"><summary>${soon.length} topic${soon.length > 1 ? 's' : ''} coming soon</summary>${soon.map(r => `<div class="n5-row off"><span class="n5-no">${r.i}</span><span class="n5-rt"><b>${esc(r.t)}</b><small>Notes coming soon</small></span></div>`).join('')}</details>` : '');
+  }
+  $('ntQ').addEventListener('input', paintNotes);
+  $('ntCont').addEventListener('click', e => { const b = e.target.closest('[data-nid]'); if (b) { NT.cur = b.dataset.nid; location.hash = '#note'; } });
   $('ntSubs').addEventListener('click', e => { const b = e.target.closest('[data-ns]'); if (b) { NT.sub = b.dataset.ns; drawNotes(); } });
   $('ntList').addEventListener('click', e => { const b = e.target.closest('[data-nid]'); if (b) { NT.cur = b.dataset.nid; location.hash = '#note'; } });
   function mdLite(t) {
@@ -681,12 +701,15 @@
   const titleCase = t => String(t).replace(/(^|[\s(])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(And|Of|The|To|In|On|For|A|An)\b(?!$)/g, w => w.toLowerCase()).replace(/^./, c => c.toUpperCase());
   async function drawNote() {
     if (!NT.cur) { location.hash = '#notes'; return; }
-    $('ntBody').classList.remove('bookmode'); $('ntBody').innerHTML = '<p class="note">Loading…</p>';
+    $('ntBody').classList.remove('bookmode'); $('ntBody').innerHTML = '<p class="note">Loading…</p>'; $('ntNext').innerHTML = ''; $('ntBarT').textContent = ''; $('ntBarSub').textContent = '';
     try {
       const d = await api('note', { id: NT.cur }, 'member');
       if (!d.ok) { $('ntBody').innerHTML = `<div class="card"><h3 class="h3">🔒 Part of App Access</h3><p>${esc(d.msg)}</p>${d.locked ? `<a class="btn btn-or" href="#join" data-renew="${appItem()}">Get App Access · ${naira(settings().prices[appItem()])}/month</a>` : ''}</div>`; return; }
       const n = d.note, me = meV(), canP = me && me.appActive;
       const ch = Math.max(1, ((window.SYLLABUS[n.s] || []).indexOf(n.t)) + 1), bk = bookLite(n.body, ch);
+      $('ntBarSub').textContent = n.s + ' · Chapter ' + ch; $('ntBarT').textContent = titleCase(n.t); store.set('nlast', NT.cur);
+      const nx = (NT.list || []).filter(x => x.s === n.s && x.id !== NT.cur).map(x => ({ x, k: (window.SYLLABUS[n.s] || []).indexOf(x.t) })).filter(o => o.k > ch - 1).sort((a, b) => a.k - b.k)[0];
+      $('ntNext').innerHTML = nx ? `<button type="button" class="n5-cont n5-nx" data-nid="${esc(nx.x.id)}"><span class="mic c-bl">${icon('note')}</span><span class="n5-ct"><small>Next topic</small><b>${esc(nx.x.t)}</b><small>${noteMins(nx.x)} min read</small></span><i>›</i></button>` : '';
       $('ntBody').classList.add('bookmode');
       $('ntBody').innerHTML = `<div class="bookpg" id="bookPg">
         <div class="bk-run"><span>PSA · UTME Detailed Notes</span><span>${esc(n.s)}</span></div>
@@ -705,8 +728,11 @@
   ['copy', 'cut', 'contextmenu'].forEach(ev => $('ntBody').addEventListener(ev, e => { if (e.target.closest('.bookpg')) e.preventDefault(); }));
   window.addEventListener('scroll', () => {
     const pg = $('bookPg'), bar = $('bkProg'); if (!pg || !bar || !location.hash.startsWith('#note')) return;
-    const r = pg.getBoundingClientRect(), total = r.height - innerHeight; bar.style.width = Math.min(100, Math.max(0, -r.top / Math.max(1, total) * 100)) + '%';
+    const r = pg.getBoundingClientRect(), total = r.height - innerHeight, pc = Math.min(100, Math.max(0, -r.top / Math.max(1, total) * 100)); bar.style.width = pc + '%';
+    if (NT.cur) { const p = nRead(), v = Math.round(pc); if (v > (p[NT.cur] || 0) + 4 || (v >= 98 && (p[NT.cur] || 0) < 100)) { p[NT.cur] = v >= 98 ? 100 : v; store.set('nprog', p); } }
   }, { passive: true });
+  $('ntNext').addEventListener('click', e => { const b = e.target.closest('[data-nid]'); if (b) { NT.cur = b.dataset.nid; drawNote(); window.scrollTo(0, 0); } });
+  $('ntToc').addEventListener('click', () => { const t = document.querySelector('.bk-toc'); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   $('ntBody').addEventListener('click', e => {
     const sec = e.target.closest('[data-sec]'); if (sec) { e.preventDefault(); const t = document.getElementById(sec.dataset.sec); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     const r = e.target.closest('[data-renew]'); if (r) { S.plan = r.dataset.renew; S.joinItem = null; return; }

@@ -457,21 +457,28 @@
 
 <!-- NOTES -->
 <section class="page hide" id="p-notes">
-  <div class="wrap narrow">
-    <a class="back" href="#library">‹ Learn</a>
-    <h1 class="h1">Detailed summary notes</h1>
-    <p class="note" style="margin-top:-4px">Full UTME notes, one topic at a time. Every note is included in App Access.</p>
-    <div class="seg" id="ntSubs" style="margin:14px 0"></div>
+  <div class="wrap narrow n5">
+    <div class="n5-top"><a class="n5-back" href="#library" aria-label="Back to Learn">‹</a><div><h1>Detailed notes</h1><small>Full UTME notes, one topic at a time</small></div></div>
+    <div class="n5-subs" id="ntSubs"></div>
+    <div id="ntCont"></div>
+    <div id="ntSum"></div>
+    <div class="n5-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="ntQ" type="search" placeholder="Search topics" aria-label="Search topics"></div>
     <div id="ntList"></div>
   </div>
 </section>
 
 <!-- NOTE READER -->
 <section class="page hide" id="p-note">
-  <div class="bk-prog"><i id="bkProg"></i></div>
-  <div class="wrap narrow">
-    <div class="bk-top"><a class="back" href="#notes">‹ All notes</a><span class="bk-ts" role="group" aria-label="Text size"><button type="button" data-ts="-1" aria-label="Smaller text">A−</button><button type="button" data-ts="1" aria-label="Bigger text">A+</button></span></div>
+  <div class="n5-bar">
+    <a class="n5-back" href="#notes" aria-label="All notes">‹</a>
+    <div class="n5-bt"><small id="ntBarSub"></small><b id="ntBarT"></b></div>
+    <button type="button" class="n5-ib" id="ntToc" aria-label="Contents"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></button>
+    <span class="bk-ts" role="group" aria-label="Text size"><button type="button" data-ts="-1" aria-label="Smaller text">A−</button><button type="button" data-ts="1" aria-label="Bigger text">A+</button></span>
+    <div class="bk-prog"><i id="bkProg"></i></div>
+  </div>
+  <div class="wrap narrow n5-read">
     <article id="ntBody" class="reader"></article>
+    <div id="ntNext"></div>
   </div>
 </section>
 
