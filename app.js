@@ -1545,10 +1545,10 @@
     const admin = st.role === 'ADMIN';
     $('pnRole').textContent = admin ? 'Admin' : st.subject + ' tutor';
     $('pnName').textContent = st.name;
-    const tabs = admin ? [['over', 'Overview'], ['students', 'Students'], ['class', 'Classes'], ['mocks', 'Mocks'], ['mockq', 'Mock questions'], ['bank', 'Question bank'], ['learn', 'Learn'], ['posts', 'Posts'], ['set', 'Settings']] : [['class', 'Start class'], ['mockq', 'Mock questions']];
+    const tabs = admin ? [['over', 'Overview'], ['students', 'Students'], ['class', 'Classes'], ['mocks', 'Mocks'], ['mockq', 'Mock questions'], ['bank', 'Question bank'], ['learn', 'Learn'], ['posts', 'Posts'], ['set', 'Settings'], ['team', 'Staff']] : [['class', 'Start class'], ['mockq', 'Mock questions']];
     if (!PN.tab || !tabs.some(t => t[0] === PN.tab)) PN.tab = tabs[0][0];
     $('pnTabs').innerHTML = tabs.map(([k, l]) => `<button type="button" class="tab ${PN.tab === k ? 'on' : ''}" data-pt="${k}">${esc(l)}</button>`).join('') + (admin ? '<button type="button" class="tab svbtn" data-sv>👀 Student view</button>' : '');
-    ({ over: pOver, students: pStudents, class: pClass, mocks: pMocks, mockq: pMockQ, bank: pBank, learn: pLearn, posts: pPosts, set: pSet })[PN.tab]();
+    ({ over: pOver, students: pStudents, class: pClass, mocks: pMocks, mockq: pMockQ, bank: pBank, learn: pLearn, posts: pPosts, set: pSet, team: pTeam })[PN.tab]();
   }
   $('pnTabs').addEventListener('click', e => { if (e.target.closest('[data-sv]')) { startPreview(); return; } const b = e.target.closest('[data-pt]'); if (b) { PN.tab = b.dataset.pt; PN.edit = null; drawPanel(); } });
   const body = () => $('pnBody');
@@ -1918,6 +1918,55 @@
     try { const r = await api('adminPost', data, 'staff'); btn.textContent = lab; if (!r.ok) { toast(r.msg); return; } toast('✅ Posted'); f.reset(); loadPub(); if (data.kind === 'banner') drawBannerList(); } catch (err) { btn.textContent = lab; toast(errMsg(err)); }
   });
 
+  async function pTeam(newPin) {
+    waitBody();
+    let d; try { d = await api('adminStaffList', {}, 'staff'); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
+    if (!d.ok) { body().innerHTML = `<p class="err">${esc(d.msg)}</p>`; return; }
+    const link = location.origin + location.pathname;
+    const pinBox = newPin ? `<div class="card" style="border:2px solid var(--or)"><h3 class="h3">🔑 Login for ${esc(newPin.name || newPin.id)}</h3><p>Staff ID: <b>${esc(newPin.id)}</b><br>PIN: <b style="font-size:22px;letter-spacing:3px">${esc(newPin.pin)}</b></p><p class="note">Send this <b>privately</b> to that person only (not in a group). The PIN is shown only now; if it's lost, tap "New PIN" later.</p><button type="button" class="btn-or sm" id="pinCopy">Copy message</button> <a class="btn btn-line sm" id="pinWa" target="_blank" rel="noopener">Send on WhatsApp</a></div>` : '';
+    body().innerHTML = `${pinBox}<div class="grid2" style="align-items:start">
+      <form class="card" id="stfForm"><h3 class="h3">Add a staff member</h3>
+        <label class="f">Full name</label><input id="stfName" placeholder="e.g. Miss Dumsie" maxlength="60">
+        <label class="f">Login ID (one word)</label><input id="stfId" placeholder="e.g. DUMSIE" maxlength="20" style="text-transform:uppercase">
+        <label class="f">Role</label><select id="stfRole"><option value="TUTOR">Tutor (one subject)</option><option value="ADMIN">Admin (full access)</option></select><p class="note" style="margin:6px 0 0">Tutors can start classes and add mock questions for their subject. Admins can do everything, including prices and payments.</p>
+        <div id="stfSubBox"><label class="f">Subject</label><select id="stfSub">${SUBJECTS.map(x => `<option>${x}</option>`).join('')}</select></div>
+        <button class="btn-or" type="submit" style="margin-top:12px">Add staff and make PIN</button>
+        <p class="note">The app makes a 6-digit PIN automatically. Students get their login after payment; staff get theirs here.</p>
+      </form>
+      <div class="card"><h3 class="h3">Staff (${d.staff.length})</h3>${d.staff.map(x => `<div class="sess"><div><b>${esc(x.name)}</b><small>ID: ${esc(x.id)} · ${x.role === 'ADMIN' ? 'Admin' : esc(x.subject) + ' tutor'}${x.id === d.me ? ' · you' : ''}</small></div><div class="row" style="gap:6px"><button class="btn-line sm" type="button" data-spin="${esc(x.id)}" data-sname="${esc(x.name)}">New PIN</button>${x.id === d.me ? '' : `<button class="btn-line sm" type="button" data-srm="${esc(x.id)}" data-sname="${esc(x.name)}">Remove</button>`}</div></div>`).join('')}</div></div>`;
+    const syncRole = () => $('stfSubBox').classList.toggle('hide', $('stfRole').value === 'ADMIN');
+    $('stfRole').onchange = syncRole; syncRole();
+    $('stfName').oninput = () => { if (!$('stfId').dataset.touched) $('stfId').value = $('stfName').value.replace(/^(mr|mrs|miss|ms|dr)\.?\s+/i, '').split(/\s+/)[0].toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+    $('stfId').oninput = () => { $('stfId').dataset.touched = 1; };
+    if (newPin) {
+      const msg = `Hello ${newPin.name || ''}, here is your PSA staff login.\nApp: ${link}\nTap Menu → Staff, then enter:\nStaff ID: ${newPin.id}\nPIN: ${newPin.pin}\nPlease keep the PIN private.`;
+      $('pinCopy').onclick = async () => { try { await navigator.clipboard.writeText(msg); toast('Copied. Paste it in a private chat.'); } catch (e) { toast('Copy failed. Write it down instead.'); } };
+      $('pinWa').href = 'https://wa.me/?text=' + encodeURIComponent(msg);
+    }
+    $('stfForm').onsubmit = async ev => {
+      ev.preventDefault();
+      try {
+        const r = await api('adminStaffAdd', { name: $('stfName').value, id: $('stfId').value, role: $('stfRole').value, subject: $('stfSub').value }, 'staff');
+        if (!r.ok) { toast(r.msg); return; }
+        pTeam({ id: r.id, pin: r.pin, name: $('stfName').value.trim() });
+      } catch (err) { toast(errMsg(err)); }
+    };
+  }
+  document.addEventListener('click', async e => {
+    const pb = e.target.closest('[data-spin]'), rb = e.target.closest('[data-srm]');
+    if (!pb && !rb) return;
+    if (pb) {
+      const id = pb.dataset.spin, nm = pb.dataset.sname;
+      confirmBox('Make a new PIN?', `${esc(nm)}'s old PIN will stop working.`, 'Make new PIN', async () => {
+        try { const r = await api('adminStaffPin', { id }, 'staff'); if (!r.ok) { toast(r.msg); return; } pTeam({ id: r.id, pin: r.pin, name: nm }); } catch (err) { toast(errMsg(err)); }
+      });
+    } else {
+      const id = rb.dataset.srm, nm = rb.dataset.sname;
+      confirmBox('Remove this staff member?', `${esc(nm)} will no longer be able to log in.`, 'Remove', async () => {
+        try { const r = await api('adminStaffRemove', { id }, 'staff'); if (!r.ok) { toast(r.msg); return; } toast('Removed'); pTeam(); } catch (err) { toast(errMsg(err)); }
+      });
+    }
+  });
   async function pSet() {
     waitBody();
     let d; try { d = await api('adminOverview', {}, 'staff'); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }

@@ -274,6 +274,15 @@ function onEdit(e) {
   try {
     const sh = e.range.getSheet(), name = sh.getName();
     if (name === 'Payments') { processPayments_(); return; }
+    if (name === 'Staff' && e.range.getRow() >= 2) {
+      const st = tab_('Staff'), r = st.rows.find(x => x._r === e.range.getRow());
+      if (r && String(r.Name || '').trim()) {
+        if (!String(r.StaffID || '').trim()) setCell_(st, r, 'StaffID', String(r.Name).replace(/^(mr|mrs|miss|ms|dr)\.?\s+/i, '').split(/\s+/)[0].toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20));
+        if (!String(r.Role || '').trim()) setCell_(st, r, 'Role', 'TUTOR');
+        if (!String(r.PIN || '').trim()) setCell_(st, r, 'PIN', randDigits_(6));
+      }
+      return;
+    }
     if (name !== 'Members' || e.range.getRow() < 2) return;
     const t = tab_('Members');
     const row = t.rows.find(r => r._r === e.range.getRow());
@@ -1135,6 +1144,39 @@ const STAFF_API = {
     setCell_(t, row, col, file.getId());
     if (old) { try { DriveApp.getFileById(old).setTrashed(true); } catch (e) { } }
     return { ok: true, done: true, size: bytes.length };
+  },
+
+  adminStaffList(b, staff) {
+    return { ok: true, me: staff.id, staff: tab_('Staff').rows.filter(r => String(r.StaffID)).map(r => ({ id: String(r.StaffID).toUpperCase(), name: String(r.Name), role: String(r.Role).toUpperCase(), subject: String(r.Subject || '') })) };
+  },
+
+  adminStaffAdd(b) {
+    const name = clean_(b.name, 60).trim(), id = String(b.id || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20);
+    const role = String(b.role).toUpperCase() === 'ADMIN' ? 'ADMIN' : 'TUTOR', subject = SUBJECTS.indexOf(String(b.subject)) >= 0 ? String(b.subject) : '';
+    if (name.length < 2) return { ok: false, msg: 'Type the staff name.' };
+    if (id.length < 3) return { ok: false, msg: 'Give a login ID of at least 3 letters, e.g. DUMSIE.' };
+    if (role === 'TUTOR' && !subject) return { ok: false, msg: 'Pick the subject this tutor teaches.' };
+    const t = tab_('Staff');
+    if (t.rows.some(r => String(r.StaffID).toUpperCase() === id)) return { ok: false, msg: 'That login ID is already used. Pick another.' };
+    const pin = randDigits_(6);
+    append_('Staff', { StaffID: id, Name: name, Role: role, Subject: role === 'ADMIN' ? '' : subject, PIN: pin });
+    return { ok: true, id, pin };
+  },
+
+  adminStaffPin(b) {
+    const t = tab_('Staff'), r = t.rows.find(x => String(x.StaffID).toUpperCase() === String(b.id).toUpperCase());
+    if (!r) return { ok: false, msg: 'Staff not found.' };
+    const pin = randDigits_(6); setCell_(t, r, 'PIN', pin);
+    return { ok: true, id: String(r.StaffID).toUpperCase(), pin };
+  },
+
+  adminStaffRemove(b, staff) {
+    const id = String(b.id).toUpperCase(), t = tab_('Staff'), r = t.rows.find(x => String(x.StaffID).toUpperCase() === id);
+    if (!r) return { ok: false, msg: 'Staff not found.' };
+    if (id === staff.id) return { ok: false, msg: "You can't remove your own login." };
+    if (String(r.Role).toUpperCase() === 'ADMIN' && t.rows.filter(x => String(x.Role).toUpperCase() === 'ADMIN').length <= 1) return { ok: false, msg: 'There must be at least one admin.' };
+    t.sh.deleteRow(r._r);
+    return { ok: true };
   },
 
   adminBookList(b) {
