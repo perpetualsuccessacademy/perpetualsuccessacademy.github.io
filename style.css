@@ -643,3 +643,13 @@ html[data-theme="dark"] .reader .tip{background:#2a1a12}
 .reader details.nans summary{cursor:pointer;font-weight:800;color:var(--or)}
 html[data-theme="dark"] .reader .fml{background:#2a1a12}
 html[data-theme="dark"] .reader .nbox.revision{background:#13224f;border-color:#2c4489}
+/* v3.2: weekly timetable editor + today's classes */
+.ttday{border-top:1px solid var(--line);padding:12px 0 4px}
+.ttday>b{display:block;font:800 15px Poppins,sans-serif;color:var(--head);margin-bottom:6px}
+.ttcell{display:grid;grid-template-columns:90px 1fr;gap:6px 10px;align-items:center;margin-bottom:10px}
+.ttcell .ttslot{font-size:13px;font-weight:700;color:var(--mut);grid-row:span 3}
+.ttcell select,.ttcell input{width:100%;padding:9px 10px;font-size:14px}
+.today-cls{display:flex;align-items:center;gap:12px;padding:12px 14px;margin:0 0 12px;border-radius:16px;background:var(--surf);border:2px solid var(--line);color:var(--head);text-decoration:none}
+.today-cls b{display:block}
+.today-cls small{display:block;color:var(--mut);font-size:13px;margin-top:2px}
+.today-cls .chev{margin-left:auto;font-size:22px;color:var(--mut)}

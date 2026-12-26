@@ -1069,6 +1069,24 @@ const STAFF_API = {
     return { ok: true };
   },
 
+  adminTimetableSave(b) {
+    const list = Array.isArray(b.rows) ? b.rows : [];
+    const clean = [], seen = {};
+    list.forEach(r => {
+      const day = DAYS_.indexOf(String(r.day)) >= 0 ? String(r.day) : '', slot = SLOTS.indexOf(String(r.slot)) >= 0 ? String(r.slot) : '', subj = SUBJECTS.indexOf(String(r.subject)) >= 0 ? String(r.subject) : '';
+      if (!day || !slot || !subj || seen[day + slot]) return;
+      seen[day + slot] = 1;
+      clean.push({ ID: newId_('T'), Day: day, Slot: slot, Subject: subj, Tutor: clean_(r.tutor, 60), Topic: clean_(r.topic, 120) });
+    });
+    const lock = LockService.getScriptLock(); lock.waitLock(20000);
+    try {
+      const sh = ensureTab_('Timetable');
+      for (let i = sh.getLastRow(); i >= 2; i--) sh.deleteRow(i);
+      clean.forEach(v => append_('Timetable', v));
+    } finally { lock.releaseLock(); }
+    return { ok: true, saved: clean.length };
+  },
+
   adminTimetableRemove(b) {
     const t = tab_('Timetable'), row = t.rows.find(r => String(r.ID) === String(b.id));
     if (!row) return { ok: false, msg: 'Not found.' };

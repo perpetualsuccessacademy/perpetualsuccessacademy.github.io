@@ -409,7 +409,7 @@
   document.addEventListener('change', e => { if (e.target.id === 'themeSw') { store.set('theme', e.target.checked ? 'dark' : 'light'); applyTheme(e.target.checked ? 'dark' : 'light'); } });
   function markTabs(p) {
     p = p || (location.hash || '#home').slice(1).split('?')[0];
-    const show = !!S.tok && !S.stok && p !== 'exam' && !(p === 'rapid' && RP && RP.live) && NEED_MEMBER.concat(['tracker', 'books', 'videos', 'news', 'result', 'join', 'champions', 'timetable']).includes(p);
+    const show = !!S.tok && p !== 'exam' && !(p === 'rapid' && RP && RP.live) && NEED_MEMBER.concat(['tracker', 'books', 'videos', 'news', 'result', 'join', 'champions', 'timetable']).includes(p);
     $('tabbar').classList.toggle('hide', !show);
     document.body.classList.toggle('has-tabs', show);
     const tab = { dash: 'dash', practice: 'practice', tracker: 'practice', full: 'full', mock: 'full', result: 'full', library: 'library', books: 'library', videos: 'library', news: 'library', notes: 'library', note: 'library', rapid: 'library', timetable: 'library', me: 'me' }[p];
@@ -688,12 +688,15 @@
     if (me.type === 'PREMIUM') exp('Premium Class', me.classExpiry, 'CLASS');
     if (me.appExpiry) exp('App Access', me.appExpiry, 'APP');
     if (!C.apiUrl) al.push(`<div class="alert warn"><span>${OFF}</span></div>`);
+    const todayName = new Date(lagosYmd() + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
+    const todays = ((S.pub && S.pub.timetable) || []).filter(r => r.day === todayName);
+    if (todays.length && me.type === 'PREMIUM') al.push(`<a class="today-cls" href="#timetable"><span class="mic c-gr">${icon('cal')}</span><span><b>Today's classes</b><small>${todays.map(r => esc(r.slot.split(' ')[0]) + ' ' + esc(r.subject) + (r.topic ? ' (' + esc(r.topic) + ')' : '')).join(' · ')}</small></span><span class="chev">›</span></a>`);
     $('dAlerts').innerHTML = al.join('');
     $('dAttend').innerHTML = attendBox(me, S.me.attendance);
     $('dMock').innerHTML = mockCard(S.me.mock, S.me.lastMock, me);
     const lock = !me.appActive;
     const nm = store.get('wrongs', []).length;
-    const tiles = [['practice', 'Practice', 'book', 'c-or', lock], ['full', 'CBT mock', 'doc', 'c-bl', lock], ['mock', 'PSA Mock', 'trophy', 'c-pu'], ['tracker', 'Progress', 'chart', 'c-gr'], ['mistakes', 'Mistakes', 'redo', 'c-rd', lock, nm || ''], ['books', 'Books', 'books', 'c-tl'], ['videos', 'Videos', 'play', 'c-rd2'], ['news', 'News', 'news', 'c-sk']];
+    const tiles = [['practice', 'Practice', 'book', 'c-or', lock], ['full', 'CBT mock', 'doc', 'c-bl', lock], ['mock', 'PSA Mock', 'trophy', 'c-pu'], ['tracker', 'Progress', 'chart', 'c-gr'], ['mistakes', 'Mistakes', 'redo', 'c-rd', lock, nm || ''], ['books', 'Books', 'books', 'c-tl'], ['videos', 'Videos', 'play', 'c-rd2'], ['notes', 'Notes', 'note', 'c-sk']];
     $('dTiles').innerHTML = tiles.map(([k, t, ic, c, l, badge]) => `<a class="tile2 ${c} ${l ? 'lock' : ''}" href="#${k === 'mistakes' ? 'practice' : k}" data-tile="${k}"><span class="ic">${icon(ic)}${l ? '<em class="bd lockbd">🔒</em>' : badge ? `<em class="bd">${badge > 99 ? '99+' : badge}</em>` : ''}</span><b>${esc(t)}</b></a>`).join('');
     $('dDaily').innerHTML = dailyBox();
     $('dStreak').innerHTML = streakHtml();
@@ -1691,18 +1694,19 @@
     const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
     const slots = (PN.home && PN.home.slots) || ['7pm – 9pm', '9pm – 11pm'];
     body().innerHTML = `<div class="grid2" style="align-items:start">
-      <form class="card" id="ttForm"><h3 class="h3">Class timetable</h3><p class="note">Students see this in Learn → Class timetable. Adding the same day and time again replaces it.</p>
-        <div class="grid2" style="gap:0 12px"><div><label class="f">Day</label><select id="ttDay">${days.map(d => `<option>${d}</option>`).join('')}</select></div><div><label class="f">Time</label><select id="ttSlot">${slots.map(x => `<option>${esc(x)}</option>`).join('')}</select></div></div>
-        <label class="f">Subject</label><select id="ttSub">${SUBJECTS.map(x => `<option>${x}</option>`).join('')}</select>
-        <label class="f">Tutor (optional)</label><input id="ttTut" placeholder="e.g. Mr. Felix"><label class="f">Topic (optional)</label><input id="ttTop" placeholder="e.g. Electrolysis">
-        <button class="btn-or" type="submit" style="margin-top:12px">Save class</button>
-        <div style="margin-top:12px">${tt.rows.map(r => `<div class="sess"><div><b>${esc(r.day)} · ${esc(r.slot)}</b><small>${esc(r.subject)}${r.tutor ? ' · ' + esc(r.tutor) : ''}${r.topic ? ' · ' + esc(r.topic) : ''}</small></div><button class="btn-line sm" type="button" data-ttx="${esc(r.id)}">Remove</button></div>`).join('') || '<p class="note">No classes yet.</p>'}</div>
+      <form class="card" id="ttForm"><h3 class="h3">Weekly class timetable</h3><p class="note">Fill in the whole week once and tap Save. It repeats every week by itself, and students see today's classes on their dashboard each day. To change it, edit any box and save again.</p>
+        ${days.slice(0, 6).concat(['Sunday']).map(d => `<div class="ttday"><b>${d}</b>${slots.map(sl => { const r = tt.rows.find(x => x.day === d && x.slot === sl) || {}; return `<div class="ttcell" data-d="${d}" data-s="${esc(sl)}"><span class="ttslot">${esc(sl)}</span><select data-k="subject"><option value="">— no class —</option>${SUBJECTS.map(x => `<option ${r.subject === x ? 'selected' : ''}>${x}</option>`).join('')}</select><input data-k="tutor" placeholder="Tutor (optional)" value="${esc(r.tutor || '')}"><input data-k="topic" placeholder="Topic (optional)" value="${esc(r.topic || '')}"></div>`; }).join('')}</div>`).join('')}
+        <button class="btn-or" type="submit" style="margin-top:12px">Save whole timetable</button>
       </form>
       <div class="card"><h3 class="h3">Detailed summary notes</h3><p>Pick the notes file (.csv) Claude sends. Notes go live in Learn → Detailed summary notes straight away. Uploading a corrected file replaces those notes.</p><input type="file" id="notesIn" accept=".csv,text/csv"><div id="notesOut" style="margin-top:12px"></div><p class="note">Columns: NID, Subject, Topic, Title, Body (Free is optional). To give a note away free, type YES in its Free column in the Notes tab of the Sheet.</p></div>
       <div class="card"><h3 class="h3">Book reading links</h3><p class="note">Upload each book as a PDF to Google Drive, set sharing to "Anyone with the link", and paste the links. The free sample is a separate short PDF (e.g. chapter 1). Students read both inside the app; only buyers get the full book.</p>
         ${bk.books.map(b => `<form class="bkl" data-bkl="${esc(b.id)}"><b>${esc(b.title)}</b> <small class="note">${b.status === 'LIVE' ? 'On sale' : 'Coming soon'}${b.hasFile ? ' · full book linked' : ' · no full book yet'}</small><label class="f">Free sample link</label><input name="sample" value="${esc(b.sample)}" placeholder="https://drive.google.com/…"><label class="f">Full book link (leave empty to keep)</label><input name="file" placeholder="https://drive.google.com/…"><label class="f">Status</label><select name="status"><option value="SOON" ${b.status !== 'LIVE' ? 'selected' : ''}>Coming soon</option><option value="LIVE" ${b.status === 'LIVE' ? 'selected' : ''}>On sale</option></select><button class="btn-nv sm" type="submit" style="margin-top:8px">Save links</button></form>`).join('') || '<p class="note">No books yet. Add one in Posts.</p>'}
       </div></div>`;
-    $('ttForm').onsubmit = async ev => { ev.preventDefault(); try { const r = await api('adminTimetableAdd', { day: $('ttDay').value, slot: $('ttSlot').value, subject: $('ttSub').value, tutor: $('ttTut').value, topic: $('ttTop').value }, 'staff'); if (!r.ok) { toast(r.msg); return; } toast('✅ Saved'); loadPub(); pLearn(); } catch (err) { toast(errMsg(err)); } };
+    $('ttForm').onsubmit = async ev => {
+      ev.preventDefault();
+      const rows = [...$('ttForm').querySelectorAll('.ttcell')].map(c => ({ day: c.dataset.d, slot: c.dataset.s, subject: c.querySelector('[data-k=subject]').value, tutor: c.querySelector('[data-k=tutor]').value, topic: c.querySelector('[data-k=topic]').value })).filter(r => r.subject);
+      try { const r = await api('adminTimetableSave', { rows }, 'staff'); if (!r.ok) { toast(r.msg); return; } toast('✅ Timetable saved: ' + r.saved + ' class' + (r.saved === 1 ? '' : 'es')); loadPub(); pLearn(); } catch (err) { toast(errMsg(err)); }
+    };
     $('notesIn').onchange = async () => {
       const f = $('notesIn').files[0]; if (!f) return;
       const out = $('notesOut'), rows = parseCsv(await f.text());
