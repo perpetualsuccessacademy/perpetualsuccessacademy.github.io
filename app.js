@@ -568,18 +568,96 @@
     close(); if (block) out.push(block === 'answers' ? '</details>' : '</div>');
     return out.join('');
   }
+  // ---------- textbook-style note renderer ----------
+  const unEmoji = t => String(t).replace(/^[^\p{L}\p{N}(]+/u, '').trim();
+  function bookLite(body, ch) {
+    const lines = String(body).replace(/\r/g, '').split('\n'), out = [], toc = [];
+    let list = null, block = null, ex = null, fig = 0, exn = 0;
+    const inline = x => esc(x).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*(?!\s)(.+?)\*/g, '$1<i>$2</i>');
+    const closeList = () => { if (list) { out.push(`</${list}>`); list = null; } };
+    const closeEx = () => { closeList(); if (ex) { out.push('</div>'); ex = null; } };
+    lines.forEach(l => {
+      const s = l.trim(); let m;
+      if (/^>\s*Next step/i.test(s)) return;
+      if ((m = s.match(/^:::\s*(revision|answers|box)\s*(.*)$/i))) {
+        closeEx(); block = m[1].toLowerCase(); const t = unEmoji(m[2]);
+        if (block === 'answers') out.push('<details class="bk-ans"><summary>Show the answers</summary>');
+        else if (block === 'revision') out.push('<aside class="bx kp"><div class="bxh">Quick Revision</div>');
+        else if (/expects/i.test(t)) out.push('<aside class="bx lo"><div class="bxh">Learning Objectives</div><p class="bxs">By the end of this chapter you should be able to:</p>');
+        else if (/trap/i.test(t)) out.push('<aside class="bx tr"><div class="bxh">Exam Tips: Common Mistakes</div>');
+        else out.push(`<aside class="bx gen"><div class="bxh">${inline(t)}</div>`);
+        return;
+      }
+      if (s === ':::') { closeEx(); if (block) out.push(block === 'answers' ? '</details>' : '</aside>'); block = null; return; }
+      if (!s) { closeEx(); return; }
+      if ((m = s.match(/^!\[([^\]]*)\]\(((?:data:image\/(?:svg\+xml|png|jpeg);base64,[A-Za-z0-9+/=]+)|https:\/\/[^\s)]+)\)$/))) {
+        closeEx(); fig++;
+        out.push(`<figure class="bk-fig"><img src="${esc(m[2])}" alt="${esc(m[1])}"><figcaption><b>Figure ${ch}.${fig}</b> ${inline(m[1])}</figcaption></figure>`); return;
+      }
+      if ((m = s.match(/^###\s*(.+)/))) { closeEx(); out.push(`<h4 class="bk-h4">${inline(unEmoji(m[1]))}</h4>`); return; }
+      if ((m = s.match(/^##\s*(.+)/))) {
+        closeEx(); const t = unEmoji(m[1]); let mm;
+        if ((mm = t.match(/^(\d+)\.\s*(.+)/))) { const id = 'sec' + mm[1]; toc.push([`${ch}.${mm[1]}`, mm[2], id]); out.push(`<h3 class="bk-h3" id="${id}"><span class="bk-n">${ch}.${mm[1]}</span> ${inline(mm[2])}</h3>`); }
+        else if (/quick-check|test yourself/i.test(t)) { toc.push(['', 'Check your understanding', 'secq']); out.push('<h3 class="bk-h3 bk-q" id="secq">Check Your Understanding</h3>'); }
+        else out.push(`<h3 class="bk-h3">${inline(t)}</h3>`);
+        return;
+      }
+      if ((m = s.match(/^\*\*Example\s*(\d+)\.\*\*\s*(.*)/))) {
+        closeEx(); exn++; ex = { sol: false };
+        out.push(`<div class="wex"><div class="wexh">Worked Example ${ch}.${exn}</div><p class="wq">${inline(m[2])}</p>`); return;
+      }
+      if ((m = s.match(/^[-•]\s+(.+)/))) { if (list !== 'ul') { closeList(); out.push('<ul>'); list = 'ul'; } out.push(`<li>${inline(m[1])}</li>`); return; }
+      if ((m = s.match(/^\d+[.)]\s+(.+)/))) { if (list !== 'ol') { closeList(); out.push('<ol>'); list = 'ol'; } out.push(`<li>${inline(m[1])}</li>`); return; }
+      closeList();
+      if ((m = s.match(/^=\s*(.+)/))) { out.push(`<div class="eq">${inline(m[1])}</div>`); return; }
+      if ((m = s.match(/^>\s*(.+)/))) { out.push(`<p class="nb"><span>Note</span>${inline(m[1])}</p>`); return; }
+      if (ex && !ex.sol) { ex.sol = true; out.push(`<p class="ws"><span class="wsl">Solution</span> ${inline(s)}</p>`); return; }
+      out.push(`<p>${inline(s)}</p>`);
+    });
+    closeEx(); if (block) out.push(block === 'answers' ? '</details>' : '</aside>');
+    return { html: out.join(''), toc };
+  }
+  let WMTILE = null;
+  function noteWatermark(el) {
+    const apply = url => el.style.setProperty('--wm', `url(${url})`);
+    if (WMTILE) { apply(WMTILE); return; }
+    const img = new Image();
+    img.onload = img.onerror = () => {
+      const c = document.createElement('canvas'), W = 420, H = 300; c.width = W; c.height = H;
+      const x = c.getContext('2d'); x.translate(W / 2, H / 2); x.rotate(-Math.PI / 7); x.globalAlpha = 0.07;
+      if (img.naturalWidth) { const w = 120, h = w * img.naturalHeight / img.naturalWidth; x.drawImage(img, -w / 2, -h - 6, w, h); }
+      x.fillStyle = '#0b1b4d'; x.font = '700 20px Poppins, sans-serif'; x.textAlign = 'center'; x.fillText('Perpetual Success Academy', 0, 22);
+      try { WMTILE = c.toDataURL('image/png'); apply(WMTILE); } catch (e) { }
+    };
+    img.src = 'logo-dark.png';
+  }
+  const titleCase = t => String(t).replace(/(^|[\s(])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(And|Of|The|To|In|On|For|A|An)\b(?!$)/g, w => w.toLowerCase()).replace(/^./, c => c.toUpperCase());
   async function drawNote() {
     if (!NT.cur) { location.hash = '#notes'; return; }
-    $('ntBody').innerHTML = '<p class="note">Loading…</p>';
+    $('ntBody').classList.remove('bookmode'); $('ntBody').innerHTML = '<p class="note">Loading…</p>';
     try {
       const d = await api('note', { id: NT.cur }, 'member');
       if (!d.ok) { $('ntBody').innerHTML = `<div class="card"><h3 class="h3">🔒 ${d.buy ? 'Buy this note' : 'Locked'}</h3><p>${esc(d.msg)}</p>${d.buy ? `<button type="button" class="btn btn-or" data-buynote="${esc(d.buy)}">Buy this note · ${naira(d.price || 2000)}</button>` : ''}</div>`; return; }
       const n = d.note, me = meV(), canP = me && me.appActive;
-      $('ntBody').innerHTML = `<span class="pill">${esc(n.s)} · ${esc(n.t)}</span><h1>${esc(n.title)}</h1>${mdLite(n.body)}
+      const ch = Math.max(1, ((window.SYLLABUS[n.s] || []).indexOf(n.t)) + 1), bk = bookLite(n.body, ch);
+      $('ntBody').classList.add('bookmode');
+      $('ntBody').innerHTML = `<div class="bookpg" id="bookPg">
+        <div class="bk-run"><span>PSA · UTME Detailed Notes</span><span>${esc(n.s)}</span></div>
+        <header class="bk-chap"><div class="bk-num">Chapter ${ch}</div><h1>${esc(titleCase(n.t))}</h1><div class="bk-sub">${esc(n.s)} · Perpetual Success Academy</div></header>
+        ${bk.toc.length ? `<nav class="bk-toc"><b>In this chapter</b><ol>${bk.toc.map(([no, t, id]) => `<li><a href="#" data-sec="${id}"><span>${no}</span> ${esc(t.replace(/\*\*/g, ''))}</a></li>`).join('')}</ol></nav>` : ''}
+        ${bk.html}
+        <div class="bk-end">— Perpetual Success Academy —</div></div>
         <div class="card band-nv" style="margin-top:22px"><h3 class="h3" style="color:#fff">Now test yourself</h3><p>Practise ${esc(n.t)} questions while it's fresh.</p><button type="button" class="btn-or" data-ntp="${esc(n.s + '|' + n.t)}">${canP ? 'Practise this topic' : 'Get App Access to practise'}</button></div>`;
+      noteWatermark($('bookPg'));
     } catch (err) { $('ntBody').innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; }
   }
+  ['copy', 'cut', 'contextmenu'].forEach(ev => $('ntBody').addEventListener(ev, e => { if (e.target.closest('.bookpg')) e.preventDefault(); }));
+  window.addEventListener('scroll', () => {
+    const pg = $('bookPg'), bar = $('bkProg'); if (!pg || !bar || !location.hash.startsWith('#note')) return;
+    const r = pg.getBoundingClientRect(), total = r.height - innerHeight; bar.style.width = Math.min(100, Math.max(0, -r.top / Math.max(1, total) * 100)) + '%';
+  }, { passive: true });
   $('ntBody').addEventListener('click', e => {
+    const sec = e.target.closest('[data-sec]'); if (sec) { e.preventDefault(); const t = document.getElementById(sec.dataset.sec); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     const r = e.target.closest('[data-renew]'); if (r) { S.plan = r.dataset.renew; S.joinItem = null; return; }
     const bn = e.target.closest('[data-buynote]'); if (bn) { S.joinItem = 'NOTE:' + bn.dataset.buynote; S.plan = S.joinItem; store.set('lastPay', null); location.hash = '#join'; return; }
     const b = e.target.closest('[data-ntp]'); if (!b) return;
