@@ -773,3 +773,13 @@ html[data-theme="dark"] .bookpg{background:#fdfaf3;color:#262626}
   .wex{margin:14px 0 16px}.wex>p,.wex>.eq,.wex>ul,.wex>ol{margin-left:11px;margin-right:11px}
   .bk-fig{margin:14px 0 18px}
 }
+
+/* v3.8 mock CSV upload */
+.mqup summary{cursor:pointer;display:flex;flex-direction:column;gap:2px;list-style:none}
+.mqup summary::-webkit-details-marker{display:none}
+.mqup summary small{font-size:13px;opacity:.75;font-weight:400}
+.mqup[open] summary{margin-bottom:10px}
+.mqup input[type=file]{margin:6px 0 10px;max-width:100%}
+.mqsum{border-top:1px solid rgba(127,127,127,.25);padding-top:10px;margin-top:6px}
+.mqsum ul{margin:6px 0;padding-left:20px;font-size:14px}
+.mqlook{margin:8px 0}

@@ -889,6 +889,39 @@ else append_('MockQuestions', data);
 mockQsChanged_(String(mk.MockID));
 return { ok: true, qid: data.QID };
 },
+uploadMockQs(b, staff) {
+const mk = tab_('Mocks').rows.find(r => String(r.MockID) === String(b.mockId));
+if (!mk) return { ok: false, msg: 'Mock not found.' };
+if (!staff.admin && asDate_(mk.Deadline) && asDate_(mk.Deadline).getTime() < Date.now()) return { ok: false, msg: 'The deadline for this mock has passed. Ask an admin to upload.' };
+const pick = staff.admin ? String(b.subject || '') : staff.subject;
+const rows = Array.isArray(b.rows) ? b.rows.slice(0, 200) : [];
+if (!rows.length) return { ok: false, msg: 'No questions in the file.' };
+const good = [], bad = [];
+rows.forEach((r, i) => {
+const subj = staff.admin ? (SUBJECTS.indexOf(String(r.Subject || '').trim()) >= 0 ? String(r.Subject).trim() : pick) : staff.subject;
+const q = clean_(r.Question, 3000).trim(), o = ['A', 'B', 'C', 'D'].map(k => clean_(r[k], 600).trim()), ans = String(r.Answer || '').trim().toUpperCase().replace(/[^ABCD]/g, '').slice(0, 1);
+const img = img_(r.Image);
+const why = SUBJECTS.indexOf(subj) < 0 ? 'no subject' : (!q && !img) ? 'no question' : o.some(x => !x) ? 'an option is empty' : !ans ? 'no answer (A, B, C or D)' : '';
+if (why) { bad.push({ n: Number(r._n) || i + 1, why }); return; }
+good.push({ subj, q, o, ans, e: clean_(r.Explanation, 2000), img });
+});
+if (!good.length) return { ok: false, msg: 'No question could be saved.', bad };
+const sh = SpreadsheetApp.getActive().getSheetByName('MockQuestions');
+textCols_('MockQuestions', ['Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image']);
+let removed = 0;
+if (b.replace) { // take out this mock's old questions for the subjects in the file, bottom row first
+const subs = {}; good.forEach(g => { subs[g.subj] = 1; });
+const old = tab_('MockQuestions').rows.filter(r => String(r.MockID) === String(mk.MockID) && subs[String(r.Subject)]).map(r => r._r).sort((x, y) => y - x);
+old.forEach(r => sh.deleteRow(r)); removed = old.length;
+}
+const now = new Date(), stamp = Utilities.formatDate(now, TZ, 'yyMMdd');
+const vals = good.map(g => { const o = { MockID: String(mk.MockID), QID: 'Q' + stamp + '-' + Utilities.getUuid().replace(/-/g, '').slice(0, 10).toUpperCase(), Subject: g.subj, Question: g.q, A: g.o[0], B: g.o[1], C: g.o[2], D: g.o[3], Answer: g.ans, Explanation: g.e, Image: g.img, StaffID: staff.id, Updated: now }; return TABS.MockQuestions.map(h => o[h] === undefined ? '' : o[h]); });
+const start = nextRow_(sh); room_(sh, start + vals.length + 50);
+sh.getRange(start, 1, vals.length, TABS.MockQuestions.length).setValues(vals);
+mockQsChanged_(String(mk.MockID));
+const per = {}; good.forEach(g => { per[g.subj] = (per[g.subj] || 0) + 1; });
+return { ok: true, added: good.length, removed, per, bad };
+},
 deleteMockQ(b, staff) {
 const mq = tab_('MockQuestions');
 const row = mq.rows.find(r => String(r.QID) === String(b.qid));
@@ -1491,7 +1524,7 @@ AFFAIRS: { name: "Students' Affairs", perms: ['over', 'pay', 'students', 'addstu
 };
 const ACTION_PERM_ = {
 adminOverview: 'over', adminPayments: 'pay', adminPayDecide: 'pay', adminCashPay: 'pay', adminMembers: 'students', adminMemberPin: 'students', adminPinRequests: 'students', adminPinDecide: 'students', adminAddMember: 'addstudent',
-startClass: 'class', sessionList: 'class', adminSaveMock: 'mocks', adminMockResults: 'mocks', mockQs: 'mockq', saveMockQ: 'mockq', deleteMockQ: 'mockq',
+startClass: 'class', sessionList: 'class', adminSaveMock: 'mocks', adminMockResults: 'mocks', mockQs: 'mockq', saveMockQ: 'mockq', deleteMockQ: 'mockq', uploadMockQs: 'mockq',
 adminUpload: 'bank', adminReportDone: 'bank', adminNotesUpload: 'learn', adminBookChunk: 'learn', adminBookLinks: 'learn', adminBookList: 'learn',
 adminTimetable: 'learn', adminTimetableAdd: 'learn', adminTimetableSave: 'learn', adminTimetableRemove: 'learn',
 adminPost: 'posts', adminBanners: 'posts', adminBannerEnd: 'posts', adminNewsList: 'posts', adminNewsHide: 'posts', adminNewsRefresh: 'posts'

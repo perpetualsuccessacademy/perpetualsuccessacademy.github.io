@@ -1747,7 +1747,7 @@
   async function pMockQ() {
     waitBody();
     try { await staffHome(); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
-    const st = S.staff, admin = st.role === 'ADMIN' || st.role === 'OWNER', mocks = PN.home.mocks;
+    const st = S.staff, admin = st.role !== 'TUTOR', mocks = PN.home.mocks;
     if (!mocks.length) { body().innerHTML = '<div class="card"><p>No mocks yet. An admin creates them in the Mocks tab.</p></div>'; return; }
     if (!PN.mock || !mocks.some(m => m.id === PN.mock)) { const up = mocks.filter(m => m.closes > Date.now()).sort((a, b) => a.opens - b.opens)[0]; PN.mock = (up || mocks[0]).id; }
     if (!PN.subj) PN.subj = admin ? 'English' : st.subject;
@@ -1780,6 +1780,8 @@
         <div class="err" id="qErr"></div>
         <div class="row"><button class="btn-or" type="submit">${e ? 'Save changes' : 'Save question'}</button>${e ? '<button class="btn-line" type="button" id="qCancel">Cancel</button>' : ''}</div>
       </form>`}
+      ${n > need ? `<div class="alert warn"><span>This subject has <b>${n}</b> questions but the mock uses <b>${need}</b>. Only the first ${need} in the list go into the paper; delete the extra ones, or raise "questions per subject" in the Mocks tab.</span></div>` : ''}
+      ${d.locked ? '' : mqUploadCard(d)}
       <div class="qlist">${d.questions.map((q, i) => `<div class="qi"><div><b>${i + 1}.</b> ${esc(q.q).slice(0, 220)}${q.img ? ' 🖼️' : ''}<small>Answer ${esc(q.a)}${q.e ? ' · has explanation' : ' · no explanation'}</small></div>${d.locked ? '' : `<span><button class="btn-line sm" type="button" data-qe="${esc(q.qid)}">Edit</button><button class="btn-line sm danger" type="button" data-qd="${esc(q.qid)}">Delete</button></span>`}</div>`).join('') || '<p class="note">No questions yet.</p>'}</div>`;
     const f = $('qForm'); if (!f) return;
     if ($('qCancel')) $('qCancel').onclick = () => { PN.edit = null; paintMockQ(); };
@@ -2017,6 +2019,73 @@
       loadPub();
     };
   }
+  // ---------- mock questions from a CSV ----------
+  const MQ_COLS = ['Subject', 'Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image'];
+  function mqUploadCard(d) {
+    const admin = S.staff.role !== 'TUTOR';
+    return `<details class="card mqup"><summary><b>📄 Upload many questions from a CSV file</b><small>For a tutor's paper turned into a CSV (by any Claude chat or in Excel).</small></summary>
+      <p class="note">Columns: <b>${MQ_COLS.join(', ')}</b>. Answer is one letter, A to D. Explanation and Image can be empty.${admin ? ' Subject can be left empty: everything then goes into the subject chosen above (' + esc(d.subject) + ').' : ' Every question goes into ' + esc(d.subject) + '.'}</p>
+      <p><a href="#" id="mqTpl">Download a blank template</a></p>
+      <input type="file" id="mqCsv" accept=".csv,text/csv">
+      <div id="mqPrev"></div></details>`;
+  }
+  function mqRowsFromCsv(text) {
+    const t = parseCsv(text).filter(r => r.some(c => String(c).trim()));
+    if (t.length < 2) return { rows: [], err: 'The file has no questions.' };
+    const norm = h => String(h).trim().toLowerCase().replace(/^option\s*/, '').replace(/[^a-z]/g, '');
+    const head = t[0].map(norm), idx = {};
+    MQ_COLS.forEach(c => { idx[c] = head.indexOf(norm(c)); });
+    if (idx.Question < 0 || idx.Answer < 0 || ['A', 'B', 'C', 'D'].some(k => idx[k] < 0)) return { rows: [], err: 'The first row must have the column names: ' + MQ_COLS.join(', ') + '.' };
+    const rows = t.slice(1).map((r, i) => { const o = { _n: i + 1 }; MQ_COLS.forEach(c => { o[c] = idx[c] >= 0 ? String(r[idx[c]] || '').trim() : ''; }); return o; });
+    return { rows };
+  }
+  function mqProblems(rows, subject) {
+    const admin = S.staff.role !== 'TUTOR', out = [];
+    rows.forEach(r => {
+      const subj = admin && SUBJECTS.includes(r.Subject) ? r.Subject : subject;
+      const why = !r.Question && !r.Image ? 'no question' : ['A', 'B', 'C', 'D'].some(k => !r[k]) ? 'an option is empty' : !/^[ABCD]$/i.test(r.Answer.replace(/[^A-Da-d]/g, '').slice(0, 1)) ? 'no answer (A–D)' : '';
+      r._subj = subj; if (why) out.push({ n: r._n, why });
+    });
+    return out;
+  }
+  document.addEventListener('click', e => {
+    if (!e.target.closest('#mqTpl')) return;
+    e.preventDefault();
+    const sample = [MQ_COLS, [MQ.subject, 'What is the SI unit of force?', 'Joule', 'Newton', 'Watt', 'Pascal', 'B', 'Force is measured in newtons (N).', ''], [MQ.subject, 'Solve 2x + 3 = 11.', 'x = 3', 'x = 4', 'x = 7', 'x = 8', 'B', '2x = 8, so x = 4.', '']];
+    const csv = sample.map(r => r.map(c => /[",\n]/.test(c) ? '"' + String(c).replace(/"/g, '""') + '"' : c).join(',')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv' })); a.download = 'PSA-mock-questions-template.csv'; document.body.appendChild(a); a.click(); a.remove();
+  });
+  document.addEventListener('change', async e => {
+    if (e.target.id !== 'mqCsv' || !e.target.files[0]) return;
+    const box = $('mqPrev'), f = e.target.files[0];
+    const { rows, err } = mqRowsFromCsv(await f.text());
+    if (err) { box.innerHTML = `<p class="err">${esc(err)}</p>`; return; }
+    const probs = mqProblems(rows, MQ.subject), okRows = rows.filter(r => !probs.some(p => p.n === r._n));
+    const per = {}; okRows.forEach(r => { per[r._subj] = (per[r._subj] || 0) + 1; });
+    const need = MQ.mock.perSubject;
+    box.innerHTML = `<div class="mqsum"><p><b>${okRows.length} question${okRows.length === 1 ? '' : 's'} ready</b>${probs.length ? ` · <span class="err">${probs.length} with problems (they will be skipped)</span>` : ''}</p>
+      <p>${Object.entries(per).map(([k, v]) => `${esc(k)}: <b>${v}</b>${v < need ? ` <span class="err">(this mock needs ${need})</span>` : ''}`).join('<br>')}</p>
+      ${probs.length ? `<ul class="err">${probs.slice(0, 12).map(p => `<li>Row ${p.n}: ${esc(p.why)}</li>`).join('')}${probs.length > 12 ? `<li>…and ${probs.length - 12} more</li>` : ''}</ul>` : ''}
+      <div class="mqlook">${okRows.slice(0, 3).map((r, i) => `<div class="qi"><div><b>${i + 1}.</b> ${esc(r.Question).slice(0, 200)}${r.Image ? ' 🖼️' : ''}<small>A. ${esc(r.A)} · B. ${esc(r.B)} · C. ${esc(r.C)} · D. ${esc(r.D)} · <b>Answer ${esc(r.Answer.toUpperCase().slice(0, 1))}</b></small></div></div>`).join('')}${okRows.length > 3 ? `<p class="note">…and ${okRows.length - 3} more.</p>` : ''}</div>
+      <label class="chk"><input type="checkbox" id="mqRep"> Replace the questions already in this mock for ${Object.keys(per).map(esc).join(', ') || 'these subjects'}</label>
+      ${okRows.length ? '<button class="btn-or" type="button" id="mqGo" style="width:100%;margin-top:8px">Upload ' + okRows.length + ' questions</button>' : ''}<div id="mqOut"></div></div>`;
+    if (!$('mqGo')) return;
+    $('mqGo').onclick = async () => {
+      const rep = $('mqRep').checked, go = $('mqGo'); go.disabled = true;
+      const send = okRows.map(r => Object.assign({}, r, { Subject: r._subj }));
+      let added = 0, removed = 0;
+      try {
+        for (let i = 0; i < send.length; i += 25) {
+          go.textContent = `Uploading… ${Math.min(send.length, i + 25)}/${send.length}`;
+          const x = await api('uploadMockQs', { mockId: PN.mock, subject: MQ.subject, rows: send.slice(i, i + 25), replace: rep && i === 0 }, 'staff');
+          if (!x.ok) { $('mqOut').innerHTML = `<p class="err">${esc(x.msg)}</p>`; go.disabled = false; go.textContent = 'Try again'; return; }
+          added += x.added; removed += x.removed;
+        }
+        toast(`✅ ${added} questions added${removed ? ', ' + removed + ' old ones replaced' : ''}`, 4500);
+        PN.edit = null; loadMockQ();
+      } catch (err) { $('mqOut').innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; go.disabled = false; go.textContent = 'Try again'; }
+    };
+  });
   function parseCsv(t) {
     const rows = []; let row = [], cell = '', q = false;
     t = t.replace(/^\uFEFF/, '');
