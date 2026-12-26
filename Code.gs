@@ -21,6 +21,7 @@ Banners: ['ID', 'Time', 'Title', 'Text', 'Link', 'Until', 'Color'],
 Notes: ['NID', 'Subject', 'Topic', 'Title', 'Body', 'Updated', 'Free'],
 Timetable: ['ID', 'Day', 'Slot', 'Subject', 'Tutor', 'Topic'],
 PracticeLog: ['Time', 'MemberID', 'Name', 'Week', 'Answered', 'Correct'],
+PracticeTotals: ['MemberID', 'Name', 'Answered', 'Correct', 'Updated'],
 Messages: ['Date', 'Type', 'Text'],
 Reports: ['Time', 'QID', 'MemberID', 'Note', 'Status'],
 Settings: ['Key', 'Value']
@@ -331,6 +332,7 @@ function handle_(b) {
 try {
 const a = String(b.action || '');
 if (a === 'ping') return json_({ ok: true, version: VERSION });
+upkeep_();
 if (PUBLIC[a]) return json_(API[a](b));
 const tok = verify_(b.token);
 if (!tok) return json_({ ok: false, auth: false, msg: 'Please log in again.' });
@@ -1133,6 +1135,11 @@ if (!row) return { ok: false, msg: 'Banner not found.' };
 setCell_(t, row, 'Until', ymd_(new Date(Date.now() - 86400000)));
 return { ok: true };
 },
+adminUpkeep() { return { ok: true, upkeep: upkeepInfo_() }; },
+adminBackupNow() {
+try { backupNow_(); } catch (err) { return { ok: false, msg: 'Backup failed: ' + err.message }; }
+return { ok: true, upkeep: upkeepInfo_() };
+},
 adminSetting(b) {
 const allowed = ['utme_start', 'utme_end', 'jamb_mock', 'price_app', 'price_app_premium', 'price_class', 'price_note', 'reg_year', 'reg_start', 'reg_end'];
 const k = String(b.key);
@@ -1339,7 +1346,7 @@ adminUpload: 'bank', adminReportDone: 'bank', adminNotesUpload: 'learn', adminBo
 adminTimetable: 'learn', adminTimetableAdd: 'learn', adminTimetableSave: 'learn', adminTimetableRemove: 'learn',
 adminPost: 'posts', adminBanners: 'posts', adminBannerEnd: 'posts', adminNewsList: 'posts', adminNewsHide: 'posts', adminNewsRefresh: 'posts'
 };
-const OWNER_ONLY_ = ['adminSetting', 'adminStaffList', 'adminStaffAdd', 'adminStaffPin', 'adminStaffRemove', 'adminStaffRole', 'adminRoles', 'adminRoleSave', 'adminRoleDelete'];
+const OWNER_ONLY_ = ['adminSetting', 'adminStaffList', 'adminStaffAdd', 'adminStaffPin', 'adminStaffRemove', 'adminStaffRole', 'adminRoles', 'adminRoleSave', 'adminRoleDelete', 'adminUpkeep', 'adminBackupNow'];
 function rolesAll_() {
 const out = {};
 Object.keys(ROLE_DEFAULTS_).forEach(k => { out[k] = { key: k, name: ROLE_DEFAULTS_[k].name, perms: ROLE_DEFAULTS_[k].perms.slice(), builtIn: true }; });
@@ -1373,4 +1380,85 @@ const t = tab_('Staff');
 if (t.rows.some(r => String(r.Role).toUpperCase() === 'OWNER')) return;
 const ceo = t.rows.find(r => String(r.StaffID).toUpperCase() === 'CEO');
 if (ceo) setCell_(t, ceo, 'Role', 'OWNER');
+}
+const KEEP_WEEKS_ = 8, KEEP_BACKUPS_ = 8;
+function upkeep_() {
+try {
+const cache = CacheService.getScriptCache();
+if (cache.get('upkeep_ok') || cache.get('upkeep_run')) return;
+const props = PropertiesService.getScriptProperties(), day = today_(), now = Date.now();
+const needClean = props.getProperty('clean_day') !== day;
+const needBackup = now - Number(props.getProperty('backup_at') || 0) > 7 * 86400000 && now - Number(props.getProperty('backup_try') || 0) > 6 * 3600000;
+if (!needClean && !needBackup) { cache.put('upkeep_ok', '1', 3600); return; }
+cache.put('upkeep_run', '1', 300);
+try {
+if (needClean) {
+props.setProperty('clean_day', day);
+try { const n = cleanPracticeLog_(); props.setProperty('clean_at', String(now)); props.setProperty('clean_moved', String(n)); props.setProperty('clean_error', ''); }
+catch (err) { props.setProperty('clean_error', String(err.message).slice(0, 200)); }
+} else {
+props.setProperty('backup_try', String(now));
+try { backupNow_(); } catch (err) { props.setProperty('backup_error', String(err.message).slice(0, 200)); }
+}
+} finally { cache.remove('upkeep_run'); }
+} catch (err) { }
+}
+function cleanPracticeLog_() {
+const ss = SpreadsheetApp.getActive(), sh = ss.getSheetByName('PracticeLog');
+if (!sh || sh.getLastRow() < 2) return 0;
+const n = sh.getLastRow(), w = sh.getLastColumn(), vals = sh.getRange(1, 1, n, w).getValues(), head = vals[0].map(String);
+const iW = head.indexOf('Week'), iM = head.indexOf('MemberID'), iN = head.indexOf('Name'), iA = head.indexOf('Answered'), iC = head.indexOf('Correct');
+if (iW < 0 || iM < 0) return 0;
+const cut = weekKey_(ymd_(new Date(Date.now() - KEEP_WEEKS_ * 7 * 86400000)));
+const keep = [], old = {};
+let moved = 0;
+for (let i = 1; i < n; i++) {
+const r = vals[i];
+if (r.every(v => v === '' || v === null)) continue;
+const wk = String(r[iW]);
+if (/^W\d{4}-\d\d-\d\d$/.test(wk) && wk < cut) {
+const id = String(r[iM]), o = old[id] || (old[id] = { name: '', a: 0, c: 0 });
+o.name = String(r[iN] || o.name); o.a += Number(r[iA]) || 0; o.c += Number(r[iC]) || 0; moved++;
+} else keep.push(r);
+}
+if (!moved) return 0;
+ensureTab_('PracticeTotals');
+const t = tab_('PracticeTotals'), stamp = new Date();
+Object.keys(old).forEach(id => {
+const o = old[id], row = t.rows.find(r => String(r.MemberID) === id);
+if (row) {
+setCell_(t, row, 'Answered', (Number(row.Answered) || 0) + o.a);
+setCell_(t, row, 'Correct', (Number(row.Correct) || 0) + o.c);
+setCell_(t, row, 'Name', o.name || String(row.Name));
+setCell_(t, row, 'Updated', stamp);
+} else append_('PracticeTotals', { MemberID: id, Name: o.name, Answered: o.a, Correct: o.c, Updated: stamp });
+});
+sh.getRange(2, 1, n - 1, w).clearContent();
+if (keep.length) sh.getRange(2, 1, keep.length, w).setValues(keep);
+const spare = sh.getMaxRows() - (keep.length + 1) - 500;
+if (spare > 0) sh.deleteRows(keep.length + 502, spare);
+return moved;
+}
+function backupNow_() {
+const props = PropertiesService.getScriptProperties(), ss = SpreadsheetApp.getActive();
+let folder = null;
+const fid = props.getProperty('BACKUP_FOLDER');
+if (fid) { try { folder = DriveApp.getFolderById(fid); if (folder.isTrashed()) folder = null; } catch (err) { folder = null; } }
+if (!folder) { folder = DriveApp.createFolder('PSA Backups'); props.setProperty('BACKUP_FOLDER', folder.getId()); }
+const name = 'PSA APP backup ' + Utilities.formatDate(new Date(), 'Africa/Lagos', 'yyyy-MM-dd HH:mm');
+const copy = DriveApp.getFileById(ss.getId()).makeCopy(name, folder);
+const files = [], it = folder.getFiles();
+while (it.hasNext()) { const f = it.next(); if (/^PSA APP backup /.test(f.getName())) files.push(f); }
+files.sort((a, b) => b.getDateCreated().getTime() - a.getDateCreated().getTime());
+files.slice(KEEP_BACKUPS_).forEach(f => { try { f.setTrashed(true); } catch (err) { } });
+props.setProperty('backup_at', String(Date.now()));
+props.setProperty('backup_url', copy.getUrl());
+props.setProperty('backup_folder_url', folder.getUrl());
+props.setProperty('backup_error', '');
+return copy;
+}
+function upkeepInfo_() {
+const p = PropertiesService.getScriptProperties();
+return { backupAt: Number(p.getProperty('backup_at') || 0), backupUrl: p.getProperty('backup_url') || '', folderUrl: p.getProperty('backup_folder_url') || '', backupError: p.getProperty('backup_error') || '',
+cleanAt: Number(p.getProperty('clean_at') || 0), cleanMoved: Number(p.getProperty('clean_moved') || 0), cleanError: p.getProperty('clean_error') || '', keepWeeks: KEEP_WEEKS_, keepBackups: KEEP_BACKUPS_ };
 }

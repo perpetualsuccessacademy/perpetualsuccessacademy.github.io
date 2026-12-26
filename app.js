@@ -2103,8 +2103,27 @@
     let d; try { d = await api('adminOverview', {}, 'staff'); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
     const s = d.settings || {};
     const rows = [['utme_start', 'UTME starts', 'date'], ['utme_end', 'UTME ends', 'date'], ['jamb_mock', "JAMB's optional mock", 'date'], ['price_app', 'App Access (₦/month)', 'number'], ['price_app_premium', 'App Access for Premium Class students (₦/month)', 'number'], ['price_class', 'Premium Class (₦/month)', 'number'], ['reg_start', 'UTME registration opens', 'date'], ['reg_end', 'UTME registration closes', 'date']];
-    body().innerHTML = `<div class="card"><h3 class="h3">Dates & prices</h3><p class="note">If JAMB changes a date, change it here and every student's countdown updates.</p>${rows.map(([k, l, t]) => `<form class="setrow" data-set="${k}"><label for="set_${k}">${esc(l)}</label><input id="set_${k}" type="${t}" value="${esc(s[k] || '')}"><button class="btn-nv sm" type="submit">Save</button></form>`).join('')}</div>`;
+    body().innerHTML = `<div class="card"><h3 class="h3">Dates & prices</h3><p class="note">If JAMB changes a date, change it here and every student's countdown updates.</p>${rows.map(([k, l, t]) => `<form class="setrow" data-set="${k}"><label for="set_${k}">${esc(l)}</label><input id="set_${k}" type="${t}" value="${esc(s[k] || '')}"><button class="btn-nv sm" type="submit">Save</button></form>`).join('')}</div><div class="card" id="upk"><p class="note">Loading backups…</p></div>`;
+    drawUpkeep();
   }
+  function upkeepCard(u) {
+    const when = t => t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'not yet';
+    return `<h3 class="h3">Backups & clean-up</h3><p class="note">The app copies the whole PSA sheet into a <b>PSA Backups</b> folder in your Google Drive once a week and keeps the newest ${u.keepBackups}. Each day it also moves practice records older than ${u.keepWeeks} weeks into the <b>PracticeTotals</b> tab, so the sheet stays fast. Students keep their totals.</p>
+      <p><b>Last backup:</b> ${esc(when(u.backupAt))}${u.backupUrl ? ` · <a href="${esc(u.backupUrl)}" target="_blank" rel="noopener">Open it</a>` : ''}${u.folderUrl ? ` · <a href="${esc(u.folderUrl)}" target="_blank" rel="noopener">All backups</a>` : ''}</p>
+      ${u.backupError ? `<p class="err">Last backup try failed: ${esc(u.backupError)}</p>` : ''}
+      <p><b>Last clean-up:</b> ${esc(when(u.cleanAt))}${u.cleanAt ? ` (${u.cleanMoved} old records moved)` : ''}</p>
+      ${u.cleanError ? `<p class="err">Last clean-up failed: ${esc(u.cleanError)}</p>` : ''}
+      <button class="btn-or sm" type="button" data-backup>💾 Back up now</button>`;
+  }
+  async function drawUpkeep() {
+    const box = $('upk'); if (!box) return;
+    try { const r = await api('adminUpkeep', {}, 'staff'); if ($('upk')) $('upk').innerHTML = r.ok ? upkeepCard(r.upkeep) : `<p class="err">${esc(r.msg)}</p>`; } catch (err) { if ($('upk')) $('upk').innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; }
+  }
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-backup]'); if (!b) return;
+    b.disabled = true; b.textContent = 'Backing up… (up to a minute)';
+    try { const r = await api('adminBackupNow', {}, 'staff'); if (!r.ok) { toast(r.msg); b.disabled = false; b.textContent = '💾 Back up now'; return; } toast('✅ Backup saved in your Drive'); if ($('upk')) $('upk').innerHTML = upkeepCard(r.upkeep); } catch (err) { toast(errMsg(err)); b.disabled = false; b.textContent = '💾 Back up now'; }
+  });
   document.addEventListener('submit', async e => {
     const f = e.target.closest('[data-set]'); if (!f) return;
     e.preventDefault();
