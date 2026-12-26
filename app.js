@@ -1037,14 +1037,10 @@
       const box = $('lvBox'); if (!box) return;
       if (!d.ok) { box.innerHTML = `<p class="err">${esc(d.msg)}</p>`; return; }
       topicQs = d.questions;
-      const by = [1, 2, 3].map(l => topicQs.filter(q => q.l === l).length);
       const seen = store.get('seen', {});
       const fresh = topicQs.filter(q => !seen[q.id]).length;
-      box.innerHTML = `<p class="note">${topicQs.length} questions · ${fresh} you haven't tried. All levels are open.</p><div class="lvb">
-        <button type="button" class="btn-or" data-lv="all">All, simple to hard (${topicQs.length})</button>
-        ${by[0] ? `<button type="button" class="btn-line" data-lv="1">🟢 Level 1 · Foundation (${by[0]})</button>` : ''}
-        ${by[1] ? `<button type="button" class="btn-line" data-lv="2">🟡 Level 2 · JAMB standard (${by[1]})</button>` : ''}
-        ${by[2] ? `<button type="button" class="btn-line" data-lv="3">🔴 Level 3 · Hard (${by[2]})</button>` : ''}
+      box.innerHTML = `<p class="note">${topicQs.length} questions · ${fresh} you haven't tried. They come mixed and shuffled, a new order every time.</p><div class="lvb">
+        <button type="button" class="btn-or" data-lv="all">Start practice (${topicQs.length} questions)</button>
         ${fresh && fresh < topicQs.length ? `<button type="button" class="btn-line" data-lv="new">Only ones I haven't tried (${fresh})</button>` : ''}
       </div>`;
     } catch (err) { const box = $('lvBox'); if (box) box.innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; }
@@ -1053,10 +1049,8 @@
     const seen = store.get('seen', {});
     let qs = topicQs.slice();
     if (lv === 'new') qs = qs.filter(q => !seen[q.id]);
-    else if (lv !== 'all') qs = qs.filter(q => q.l === +lv);
     if (!qs.length) return;
-    const names = { all: '', 1: ' · Level 1', 2: ' · Level 2', 3: ' · Level 3', new: ' · New' };
-    startExam({ title: prSub + ': ' + prOpen + names[lv], mode: 'practice', instant: true, subjects: [prSub], questions: qs, back: '#practice' });
+    startExam({ title: prSub + ': ' + prOpen + (lv === 'new' ? ' · New' : ''), mode: 'practice', instant: true, subjects: [prSub], questions: shuffle(qs), back: '#practice' });
   }
   function practiceSaved() {
     const saved = store.get('saved', []);
@@ -1128,7 +1122,7 @@
     const { s, i } = EX.cur, list = EX.bySub[s], q = list[i], mine = EX.ans[key(s, i)];
     const reveal = EX.instant && mine !== undefined;
     $('exTabs').innerHTML = EX.subjects.length > 1 ? EX.subjects.map(x => `<button type="button" class="tab ${x === s ? 'on' : ''}" data-s="${esc(x)}">${esc(x)}</button>`).join('') : `<span class="block nv" style="font-size:20px">${esc(EX.title)}</span>`;
-    $('exNo').textContent = `${s} · Question ${i + 1} of ${list.length}${q.l ? ' · Level ' + q.l : ''}`;
+    $('exNo').textContent = `${s} · Question ${i + 1} of ${list.length}`;
     $('exQ').innerHTML = esc(q.q).replace(/\n/g, '<br>') + (q.img ? `<img class="qimg" src="${esc(q.img)}" alt="Diagram for this question" loading="lazy">` : '');
     $('exOpts').innerHTML = q.o.map((o, j) => {
       let cls = mine === j ? 'on' : '';
