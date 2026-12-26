@@ -186,6 +186,7 @@ const body = Utilities.base64EncodeWebSafe(JSON.stringify(payload));
 const sig = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(body, secret_()));
 return body + '.' + sig;
 }
+function pinMark_(pin) { return hash_('pin:' + String(pin)).slice(0, 12); }
 function verify_(token) {
 if (!token) return null;
 const parts = String(token).split('.');
@@ -342,6 +343,7 @@ if (tok.r === 'staff') {
 ownerFix_();
 const st = tab_('Staff').rows.find(r => String(r.StaffID).toUpperCase() === tok.k);
 if (!st) return json_({ ok: false, auth: false, msg: 'Staff login not found.' });
+if (tok.pv !== pinMark_(st.PIN)) return json_({ ok: false, auth: false, msg: 'Your PIN was changed. Please log in again.' }); // a new PIN logs out every old session
 const staff = staffView_(st);
 if (b.asStudent && MEMBER_API[a]) return json_(previewApi_(a, b, staff));
 if (!STAFF_API[a]) return json_({ ok: false, msg: 'Unknown request' });
@@ -389,7 +391,7 @@ if (tooManyTries_('S_' + id)) return { ok: false, msg: 'Too many wrong tries. Wa
 ownerFix_();
 const st = tab_('Staff').rows.find(r => String(r.StaffID).toUpperCase() === id);
 if (!st || String(st.PIN) !== pin) { failTry_('S_' + id); return { ok: false, msg: 'Staff ID or PIN is wrong.' }; }
-return { ok: true, token: sign_({ k: id, r: 'staff', x: Date.now() + 30 * 86400000 }), staff: staffView_(st) };
+return { ok: true, token: sign_({ k: id, r: 'staff', x: Date.now() + 30 * 86400000, pv: pinMark_(st.PIN) }), staff: staffView_(st) };
 },
 pay(b) {
 const s = settings_();
