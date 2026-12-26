@@ -76,7 +76,7 @@
   // ---------- nav ----------
   function drawNav() {
     let items;
-    if (S.stok && !S.preview) items = [['panel', S.staff && S.staff.role === 'ADMIN' ? 'Admin' : 'Tutor panel'], ['home', 'Home'], ['news', 'News']];
+    if (S.stok && !S.preview) items = [['panel', S.staff && S.staff.role !== 'TUTOR' ? 'Admin' : 'Tutor panel'], ['home', 'Home'], ['news', 'News']];
     else if (S.tok) items = [['dash', 'Home'], ['practice', 'Practice'], ['full', 'Full CBT'], ['mock', 'PSA Mock'], ['library', 'Learn'], ['tracker', 'Progress'], ['news', 'News'], ['me', 'Me']];
     else items = [['home', 'Home'], ['free', 'Free test'], ['champions', 'Champions'], ['news', 'News'], ['join', 'Join'], ['login', 'Log in']];
     $('nav').innerHTML = items.map(([h, l]) => `<a href="#${h}">${esc(l)}</a>`).join('');
@@ -1542,23 +1542,27 @@
   const PN = { tab: null, home: null, mock: null, subj: null, edit: null };
   function drawPanel() {
     const st = S.staff; if (!st) return;
-    const admin = st.role === 'ADMIN';
-    $('pnRole').textContent = admin ? 'Admin' : st.subject + ' tutor';
+    if (!drawPanel.checked) { drawPanel.checked = 1; staffHome().catch(() => {}); }
+    const role = st.role === 'ADMIN' && st.id === 'CEO' && !st.roleName ? 'OWNER' : st.role, admin = role === 'OWNER' || role === 'ADMIN';
+    $('pnRole').textContent = role === 'TUTOR' ? st.subject + ' tutor' : (st.roleName || (admin ? 'Admin' : 'Staff'));
     $('pnName').textContent = st.name;
-    const tabs = admin ? [['over', 'Overview'], ['students', 'Students'], ['class', 'Classes'], ['mocks', 'Mocks'], ['mockq', 'Mock questions'], ['bank', 'Question bank'], ['learn', 'Learn'], ['posts', 'Posts'], ['set', 'Settings'], ['team', 'Staff']] : [['class', 'Start class'], ['mockq', 'Mock questions']];
+    const T = { over: 'Overview', pay: 'Payments', students: 'Students', class: 'Classes', mocks: 'Mocks', mockq: 'Mock questions', bank: 'Question bank', learn: 'Learn', posts: 'Posts', set: 'Settings', team: 'Staff' };
+    const keys = { OWNER: ['over', 'pay', 'students', 'class', 'mocks', 'mockq', 'bank', 'learn', 'posts', 'set', 'team'], ADMIN: ['over', 'students', 'class', 'mocks', 'mockq', 'bank', 'learn', 'posts'], AFFAIRS: ['over', 'pay', 'students'] }[role];
+    const tabs = keys ? keys.map(k => [k, T[k]]) : [['class', 'Start class'], ['mockq', 'Mock questions']];
+    PN.role = role;
     if (!PN.tab || !tabs.some(t => t[0] === PN.tab)) PN.tab = tabs[0][0];
     $('pnTabs').innerHTML = tabs.map(([k, l]) => `<button type="button" class="tab ${PN.tab === k ? 'on' : ''}" data-pt="${k}">${esc(l)}</button>`).join('') + (admin ? '<button type="button" class="tab svbtn" data-sv>👀 Student view</button>' : '');
-    ({ over: pOver, students: pStudents, class: pClass, mocks: pMocks, mockq: pMockQ, bank: pBank, learn: pLearn, posts: pPosts, set: pSet, team: pTeam })[PN.tab]();
+    ({ over: pOver, students: pStudents, class: pClass, mocks: pMocks, mockq: pMockQ, bank: pBank, learn: pLearn, posts: pPosts, set: pSet, team: pTeam, pay: pPay })[PN.tab]();
   }
   $('pnTabs').addEventListener('click', e => { if (e.target.closest('[data-sv]')) { startPreview(); return; } const b = e.target.closest('[data-pt]'); if (b) { PN.tab = b.dataset.pt; PN.edit = null; drawPanel(); } });
   const body = () => $('pnBody');
-  async function staffHome() { const d = await api('staffHome', {}, 'staff'); if (d.ok) PN.home = d; return d; }
+  async function staffHome() { const d = await api('staffHome', {}, 'staff'); if (d.ok) { PN.home = d; if (d.staff && d.staff.roleName && (!S.staff || S.staff.role !== d.staff.role)) { S.staff = d.staff; store.set('staff', d.staff); drawPanel(); } } return d; }
   function waitBody() { body().innerHTML = '<p class="note">Loading…</p>'; }
 
   async function pClass() {
     waitBody();
     try { await staffHome(); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
-    const st = S.staff, h = PN.home, admin = st.role === 'ADMIN';
+    const st = S.staff, h = PN.home, admin = st.role === 'ADMIN' || st.role === 'OWNER';
     const sess = h.sessions.sort((a, b) => b.startedAt - a.startedAt);
     body().innerHTML = `<div class="grid2" style="align-items:start">
       <div class="card"><h3 class="h3">Start a class</h3>
@@ -1599,7 +1603,7 @@
   async function pMockQ() {
     waitBody();
     try { await staffHome(); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
-    const st = S.staff, admin = st.role === 'ADMIN', mocks = PN.home.mocks;
+    const st = S.staff, admin = st.role === 'ADMIN' || st.role === 'OWNER', mocks = PN.home.mocks;
     if (!mocks.length) { body().innerHTML = '<div class="card"><p>No mocks yet. An admin creates them in the Mocks tab.</p></div>'; return; }
     if (!PN.mock || !mocks.some(m => m.id === PN.mock)) { const up = mocks.filter(m => m.closes > Date.now()).sort((a, b) => a.opens - b.opens)[0]; PN.mock = (up || mocks[0]).id; }
     if (!PN.subj) PN.subj = admin ? 'English' : st.subject;
@@ -1670,8 +1674,9 @@
     let d; try { d = await api('adminMembers', {}, 'staff'); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
     if (!d.ok) { body().innerHTML = `<p class="err">${esc(d.msg)}</p>`; return; }
     const inMonth = (() => { const t = new Date(Date.now() + 30 * 86400000); return lagosYmd(t.getTime()); })();
-    body().innerHTML = `<div class="grid2" style="align-items:start">
-      <form class="card" id="stuForm"><h3 class="h3">Add a student</h3><p class="note">For students who paid before the app, or paid in person. New payments through the app create accounts by themselves.</p>
+    const canAdd = PN.role === 'OWNER' || PN.role === 'AFFAIRS';
+    body().innerHTML = `<div class="grid2" style="align-items:start">${canAdd ? '' : '<div class="card"><p class="note">Adding students by hand gives them access without a payment, so only the owner and Students\' Affairs can do it.</p></div>'}
+      <form class="card ${canAdd ? '' : 'hide'}" id="stuForm"><h3 class="h3">Add a student</h3><p class="note">For students who paid before the app, or paid in person. New payments through the app create accounts by themselves.</p>
         <label class="f">Type</label><div class="seg" id="stuType"><button type="button" class="on" data-ty="PREMIUM">Premium Class</button><button type="button" data-ty="APP">App Access only</button></div>
         <label class="f" for="stuName">Full name</label><input id="stuName">
         <label class="f" for="stuPhone">Phone</label><input id="stuPhone" type="tel">
@@ -1680,15 +1685,21 @@
         <label class="chk"><input type="checkbox" id="stuFound"> ⭐ Founding Student badge</label>
         <div class="err" id="stuErr"></div><button class="btn-or" type="submit" style="width:100%">Add student</button><div id="stuOut"></div>
       </form>
-      <div class="card"><h3 class="h3">Add many at once</h3><p class="note">One student per line, in this order, separated by | :<br><b>Name | Phone | Subjects | Class expires | App expires | Founding</b><br>Example: Ada Okafor | 08031234567 | English, Physics, Chemistry, Biology | 2027-01-14 | | yes</p>
+      <div class="card ${canAdd ? '' : 'hide'}"><h3 class="h3">Add many at once</h3><p class="note">One student per line, in this order, separated by | :<br><b>Name | Phone | Subjects | Class expires | App expires | Founding</b><br>Example: Ada Okafor | 08031234567 | English, Physics, Chemistry, Biology | 2027-01-14 | | yes</p>
         <textarea id="bulkIn" rows="6" placeholder="Paste the list here"></textarea><button class="btn-or" type="button" id="bulkGo" style="width:100%;margin-top:10px">Add all</button><div id="bulkOut" style="margin-top:10px"></div></div>
       <div class="card"><h3 class="h3">All students (${d.members.length})</h3><input id="stuFind" placeholder="Search name, reg number or phone"><div id="stuList" style="margin-top:10px"></div></div></div>`;
     let ty = 'PREMIUM';
     const paintList = () => {
       const q = $('stuFind').value.trim().toLowerCase();
-      $('stuList').innerHTML = d.members.filter(m => !q || (m.name + ' ' + m.id + ' 0' + m.phone).toLowerCase().includes(q)).map(m => `<div class="sess"><div><b>${esc(m.name)}</b> · ${esc(m.type === 'PREMIUM' ? m.id : showPhone(m.phone))}<small>${['PIN ' + esc(m.pin), m.type === 'PREMIUM' ? 'Class ' + (m.classActive ? 'till ' + esc(fmtD(m.classExpiry)) : 'expired') : '', m.appExpiry ? 'App ' + (m.appActive ? 'till ' + esc(fmtD(m.appExpiry)) : 'expired') : '', m.badge ? '⭐' : ''].filter(Boolean).join(' · ')}</small></div><a class="btn btn-line sm" target="_blank" rel="noopener" href="${wa(m.phone, `Hello ${m.name.split(' ')[0]}, here is your PSA app login 🔥\n- Link: https://perpetualsuccessacademy.github.io\n- ${m.type === 'PREMIUM' ? 'Reg number: ' + m.id : 'Phone: ' + showPhone(m.phone)}\n- PIN: ${m.pin}\nKeep your PIN private.`)}">Send login</a></div>`).join('') || '<p class="note">No students yet.</p>';
+      $('stuList').innerHTML = d.members.filter(m => !q || (m.name + ' ' + m.id + ' 0' + m.phone).toLowerCase().includes(q)).map(m => `<div class="sess"><div><b>${esc(m.name)}</b> · ${esc(m.type === 'PREMIUM' ? m.id : showPhone(m.phone))}<small>${['PIN ' + esc(m.pin), m.type === 'PREMIUM' ? 'Class ' + (m.classActive ? 'till ' + esc(fmtD(m.classExpiry)) : 'expired') : '', m.appExpiry ? 'App ' + (m.appActive ? 'till ' + esc(fmtD(m.appExpiry)) : 'expired') : '', m.badge ? '⭐' : ''].filter(Boolean).join(' · ')}</small></div><a class="btn btn-line sm" target="_blank" rel="noopener" href="${wa(m.phone, `Hello ${m.name.split(' ')[0]}, here is your PSA app login 🔥\n- Link: https://perpetualsuccessacademy.github.io\n- ${m.type === 'PREMIUM' ? 'Reg number: ' + m.id : 'Phone: ' + showPhone(m.phone)}\n- PIN: ${m.pin}\nKeep your PIN private.`)}">Send login</a><button class="btn-line sm" type="button" data-mpin="${esc(m.id)}" data-mname="${esc(m.name)}">New PIN</button></div>`).join('') || '<p class="note">No students yet.</p>';
     };
     paintList(); $('stuFind').oninput = paintList;
+    $('stuList').onclick = e => {
+      const b = e.target.closest('[data-mpin]'); if (!b) return;
+      confirmBox('Make a new PIN?', `${esc(b.dataset.mname)}'s old PIN will stop working. Send the new one to them privately.`, 'Make new PIN', async () => {
+        try { const r = await api('adminMemberPin', { id: b.dataset.mpin }, 'staff'); if (!r.ok) { toast(r.msg); return; } const m = d.members.find(x => x.id === r.id); if (m) m.pin = r.pin; paintList(); toast('New PIN for ' + r.name + ': ' + r.pin); } catch (err) { toast(errMsg(err)); }
+      });
+    };
     drawSubs($('stuSubs'), stuSubs); subClick($('stuSubs'), $('stuErr'), () => stuSubs, v => stuSubs = v);
     $('stuType').onclick = e => { const b = e.target.closest('[data-ty]'); if (!b) return; ty = b.dataset.ty; $('stuType').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); $('stuSubBox').classList.toggle('hide', ty === 'APP'); $('stuCeBox').classList.toggle('hide', ty === 'APP'); if (ty === 'APP' && !$('stuAe').value) $('stuAe').value = inMonth; };
     $('bulkGo').onclick = async () => {
@@ -1729,7 +1740,7 @@
     const waL = (p, msg) => `<a class="btn btn-line sm" href="${wa(p, msg)}" target="_blank" rel="noopener">WhatsApp</a>`;
     body().innerHTML = `<div class="kpis"><div><b>${d.counts.premium}</b><span>active Premium</span></div><div><b>${d.counts.app}</b><span>active App Access</span></div><div><b>${d.pending.length}</b><span>payments waiting</span></div><div><b>${d.counts.questions}</b><span>bank questions</span></div></div>
       <div class="grid2" style="align-items:start;margin-top:18px">
-        <div class="card"><h3 class="h3">Payments waiting for Miss Dumsie</h3><p class="note">She ticks the box in the Payments tab of the sheet after checking her account.</p>${d.pending.map(p => `<div class="sess"><div><b>${esc(p.name)}</b> · ${naira(p.amount)}<small>${esc(p.item)} · ${esc(showPhone(p.phone))} · ${esc(fmtT(p.time))}</small></div></div>`).join('') || '<p class="note">Nothing waiting.</p>'}</div>
+        <div class="card"><h3 class="h3">Payments waiting for Miss Dumsie</h3><p class="note">She approves them in the Payments tab here (or ticks the box in the sheet) after checking the account.</p>${PN.role === 'OWNER' || PN.role === 'AFFAIRS' ? '<button type="button" class="btn-nv sm" data-goto="pay" style="margin-bottom:8px">Open Payments</button>' : ''}${d.pending.map(p => `<div class="sess"><div><b>${esc(p.name)}</b> · ${naira(p.amount)}<small>${esc(p.item)} · ${esc(showPhone(p.phone))} · ${esc(fmtT(p.time))}</small></div></div>`).join('') || '<p class="note">Nothing waiting.</p>'}</div>
         <div class="card"><h3 class="h3">Missed 3+ classes in a row</h3>${d.atRisk.map(a => `<div class="sess"><div><b>${esc(a.name)}</b> · ${esc(a.id)}<small>Missed ${a.missedRow} in a row · attendance ${a.pct == null ? '–' : a.pct + '%'}</small></div>${waL(a.phone, `Hello ${a.name.split(' ')[0]}, this is PSA. We noticed you've missed ${a.missedRow} classes in a row. Is everything okay?`)}</div>`).join('') || '<p class="note">Everyone is attending. 🔥</p>'}</div>
         <div class="card"><h3 class="h3">Expiring in 3 days</h3>${d.expiring.map(a => `<div class="sess"><div><b>${esc(a.name)}</b><small>${a.classExpiry ? 'Class ' + esc(fmtD(a.classExpiry)) : ''} ${a.appExpiry ? '· App ' + esc(fmtD(a.appExpiry)) : ''}</small></div>${waL(a.phone, `Hello ${a.name.split(' ')[0]}, your PSA plan ends soon. Renew in the app so nothing locks. 🔥`)}</div>`).join('') || '<p class="note">None.</p>'}</div>
         <div class="card"><h3 class="h3">JAMB date news to check</h3><p class="note">Automatic news that may mean a JAMB date changed. If it's true, update the date in Settings and every countdown changes.</p>${(d.dateNews || []).map(n => `<div class="sess"><div><b>${esc(n.title)}</b><small>${esc(n.source)} · ${esc(fmtD(n.time))}</small></div>${/^https:/.test(n.link) ? `<a class="btn btn-line sm" href="${esc(n.link)}" target="_blank" rel="noopener">Read</a>` : ''}</div>`).join('') || '<p class="note">Nothing new about dates.</p>'}</div>
@@ -1918,6 +1929,27 @@
     try { const r = await api('adminPost', data, 'staff'); btn.textContent = lab; if (!r.ok) { toast(r.msg); return; } toast('✅ Posted'); f.reset(); loadPub(); if (data.kind === 'banner') drawBannerList(); } catch (err) { btn.textContent = lab; toast(errMsg(err)); }
   });
 
+  async function pPay() {
+    waitBody();
+    let d; try { d = await api('adminPayments', {}, 'staff'); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
+    if (!d.ok) { body().innerHTML = `<p class="err">${esc(d.msg)}</p>`; return; }
+    const what = p => p.item.startsWith('BOOK:') ? 'Book' : p.item.startsWith('NOTE:') ? 'Topic note' : ({ APP: 'App Access', APP_PREMIUM: 'App Access', CLASS: 'Premium Class', CLASS_APP: 'Premium + App' }[p.item] || p.item) + (p.months > 1 ? ' × ' + p.months + ' months' : '');
+    body().innerHTML = `<div class="card"><h3 class="h3">Waiting for approval (${d.pending.length})</h3><p class="note">Check that the money is in the PSA account first. Approving gives the student their login straight away.</p>
+      ${d.pending.map(p => `<div class="sess"><div><b>${esc(p.name)}</b> · ${naira(p.amount)}<small>${esc(what(p))} · ${esc(showPhone(p.phone))} · ${esc(fmtT(p.t))}</small></div><div class="row" style="gap:6px"><button class="btn-or sm" type="button" data-pok="${p.r}" data-pt2="${p.t}" data-pn="${esc(p.name)}" data-pa="${p.amount}">Approve</button><button class="btn-line sm" type="button" data-pno="${p.r}" data-pt2="${p.t}" data-pn="${esc(p.name)}">Reject</button></div></div>`).join('') || '<p class="note">Nothing waiting. 🎉</p>'}</div>
+      <div class="card"><h3 class="h3">Recently handled</h3>${d.done.map(p => `<div class="sess"><div><b>${esc(p.name)}</b> · ${naira(p.amount)}<small>${esc(what(p))} · ${esc(p.status)}</small></div></div>`).join('') || '<p class="note">None yet.</p>'}</div>`;
+  }
+  document.addEventListener('click', e => {
+    const g = e.target.closest('[data-goto]'); if (g) { PN.tab = g.dataset.goto; drawPanel(); return; }
+    const ok = e.target.closest('[data-pok]'), no = e.target.closest('[data-pno]');
+    if (!ok && !no) return;
+    const b = ok || no, r = +(ok ? ok.dataset.pok : no.dataset.pno), t = +b.dataset.pt2, nm = b.dataset.pn;
+    if (ok) confirmBox('Approve this payment?', `${esc(nm)} · ${naira(+ok.dataset.pa)}. Only approve if the money is in the account.`, 'Approve', async () => {
+      try { const x = await api('adminPayDecide', { r, t, approve: 1 }, 'staff'); if (!x.ok) { toast(x.msg); return; } toast('✅ Approved. ' + (x.status || '')); pPay(); } catch (err) { toast(errMsg(err)); }
+    });
+    else confirmBox('Reject this payment?', `${esc(nm)} will be told the payment could not be confirmed.`, 'Reject', async () => {
+      try { const x = await api('adminPayDecide', { r, t, approve: 0, why: 'not received' }, 'staff'); if (!x.ok) { toast(x.msg); return; } toast('Rejected'); pPay(); } catch (err) { toast(errMsg(err)); }
+    });
+  });
   async function pTeam(newPin) {
     waitBody();
     let d; try { d = await api('adminStaffList', {}, 'staff'); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
@@ -1928,13 +1960,13 @@
       <form class="card" id="stfForm"><h3 class="h3">Add a staff member</h3>
         <label class="f">Full name</label><input id="stfName" placeholder="e.g. Miss Dumsie" maxlength="60">
         <label class="f">Login ID (one word)</label><input id="stfId" placeholder="e.g. DUMSIE" maxlength="20" style="text-transform:uppercase">
-        <label class="f">Role</label><select id="stfRole"><option value="TUTOR">Tutor (one subject)</option><option value="ADMIN">Admin (full access)</option></select><p class="note" style="margin:6px 0 0">Tutors can start classes and add mock questions for their subject. Admins can do everything, including prices and payments.</p>
+        <label class="f">Role</label><select id="stfRole"><option value="TUTOR">Tutor (one subject)</option><option value="AFFAIRS">Students' Affairs</option><option value="ADMIN">Manager</option></select><p class="note" style="margin:6px 0 0"><b>Tutor:</b> classes and mock questions for one subject. <b>Students' Affairs:</b> approves payments, students, overview. <b>Manager:</b> runs classes, mocks, questions, notes, books and posts, but can't approve payments, change prices or manage staff. Only you (Owner) can do everything.</p>
         <div id="stfSubBox"><label class="f">Subject</label><select id="stfSub">${SUBJECTS.map(x => `<option>${x}</option>`).join('')}</select></div>
         <button class="btn-or" type="submit" style="margin-top:12px">Add staff and make PIN</button>
         <p class="note">The app makes a 6-digit PIN automatically. Students get their login after payment; staff get theirs here.</p>
       </form>
-      <div class="card"><h3 class="h3">Staff (${d.staff.length})</h3>${d.staff.map(x => `<div class="sess"><div><b>${esc(x.name)}</b><small>ID: ${esc(x.id)} · ${x.role === 'ADMIN' ? 'Admin' : esc(x.subject) + ' tutor'}${x.id === d.me ? ' · you' : ''}</small></div><div class="row" style="gap:6px"><button class="btn-line sm" type="button" data-spin="${esc(x.id)}" data-sname="${esc(x.name)}">New PIN</button>${x.id === d.me ? '' : `<button class="btn-line sm" type="button" data-srm="${esc(x.id)}" data-sname="${esc(x.name)}">Remove</button>`}</div></div>`).join('')}</div></div>`;
-    const syncRole = () => $('stfSubBox').classList.toggle('hide', $('stfRole').value === 'ADMIN');
+      <div class="card"><h3 class="h3">Staff (${d.staff.length})</h3>${d.staff.map(x => `<div class="sess"><div><b>${esc(x.name)}</b><small>ID: ${esc(x.id)} · ${x.role === 'TUTOR' ? esc(x.subject) + ' tutor' : esc(x.roleName || x.role)}${x.id === d.me ? ' · you' : ''}</small></div><div class="row" style="gap:6px"><button class="btn-line sm" type="button" data-spin="${esc(x.id)}" data-sname="${esc(x.name)}">New PIN</button>${x.id === d.me || x.role === 'OWNER' ? '' : `<button class="btn-line sm" type="button" data-srm="${esc(x.id)}" data-sname="${esc(x.name)}">Remove</button>`}</div></div>`).join('')}</div></div>`;
+    const syncRole = () => $('stfSubBox').classList.toggle('hide', $('stfRole').value !== 'TUTOR');
     $('stfRole').onchange = syncRole; syncRole();
     $('stfName').oninput = () => { if (!$('stfId').dataset.touched) $('stfId').value = $('stfName').value.replace(/^(mr|mrs|miss|ms|dr)\.?\s+/i, '').split(/\s+/)[0].toUpperCase().replace(/[^A-Z0-9]/g, ''); };
     $('stfId').oninput = () => { $('stfId').dataset.touched = 1; };

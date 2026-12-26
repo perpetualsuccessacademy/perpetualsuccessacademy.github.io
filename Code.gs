@@ -55,7 +55,7 @@ const DEFAULT_STAFF = [
   ['AYODELE', 'Mr. Ayodele', 'TUTOR', 'Physics'],
   ['PRINCE', 'Mr. Prince', 'TUTOR', 'Biology'],
   ['AISHAT', 'Miss Aishat', 'TUTOR', 'English'],
-  ['CEO', 'Perpetual Success', 'ADMIN', ''],
+  ['CEO', 'Perpetual Success', 'OWNER', ''],
   ['FAVOUR', 'Mr. Favour', 'ADMIN', '']
 ];
 
@@ -391,12 +391,13 @@ function handle_(b) {
     const tok = verify_(b.token);
     if (!tok) return json_({ ok: false, auth: false, msg: 'Please log in again.' });
     if (tok.r === 'staff') {
+      ownerFix_();
       const st = tab_('Staff').rows.find(r => String(r.StaffID).toUpperCase() === tok.k);
       if (!st) return json_({ ok: false, auth: false, msg: 'Staff login not found.' });
-      const staff = { id: String(st.StaffID).toUpperCase(), name: String(st.Name), role: String(st.Role).toUpperCase(), subject: String(st.Subject) };
+      const staff = staffView_(st);
       if (b.asStudent && MEMBER_API[a]) return json_(previewApi_(a, b, staff));
       if (!STAFF_API[a]) return json_({ ok: false, msg: 'Unknown request' });
-      if (/^admin/.test(a) && staff.role !== 'ADMIN') return json_({ ok: false, msg: 'Only admins can do this.' });
+      if (!canDo_(staff.role, a)) return json_({ ok: false, msg: "Your staff role can't do this. Ask the owner." });
       return json_(STAFF_API[a](b, staff));
     }
     processPayments_();
@@ -443,9 +444,10 @@ const API = {
   staffLogin(b) {
     const id = String(b.id || '').trim().toUpperCase(), pin = String(b.pin || '').trim();
     if (tooManyTries_('S_' + id)) return { ok: false, msg: 'Too many wrong tries. Wait 15 minutes.' };
+    ownerFix_();
     const st = tab_('Staff').rows.find(r => String(r.StaffID).toUpperCase() === id);
     if (!st || String(st.PIN) !== pin) { failTry_('S_' + id); return { ok: false, msg: 'Staff ID or PIN is wrong.' }; }
-    return { ok: true, token: sign_({ k: id, r: 'staff', x: Date.now() + 30 * 86400000 }), staff: { id, name: String(st.Name), role: String(st.Role).toUpperCase(), subject: String(st.Subject) } };
+    return { ok: true, token: sign_({ k: id, r: 'staff', x: Date.now() + 30 * 86400000 }), staff: staffView_(st) };
   },
 
   pay(b) {
@@ -480,6 +482,7 @@ const API = {
     if (!mine.length) return { ok: false, msg: 'No payment from this phone on this device. If you paid on another phone, message Miss Dumsie.' };
     const last = mine[mine.length - 1];
     if (!String(last.Status)) return { ok: true, status: 'pending' };
+    if (/^REJECTED/.test(String(last.Status))) return { ok: false, msg: 'Miss Dumsie could not confirm this payment. Please message her with your receipt.' };
     const m = findMember_(tab_('Members'), phone);
     if (!m) return { ok: true, status: 'pending' };
     return { ok: true, status: 'done', id: String(m.ID), pin: String(m.PIN), name: String(m.Name), type: String(m.Type) };
@@ -823,7 +826,7 @@ function ranking_(mockId) {
 const STAFF_API = {
   staffHome(b, staff) {
     const today = today_();
-    const sessions = tab_('Sessions').rows.filter(r => asYmd_(r.Date) === today && (staff.role === 'ADMIN' || String(r.Subject) === staff.subject))
+    const sessions = tab_('Sessions').rows.filter(r => asYmd_(r.Date) === today && (staff.admin || String(r.Subject) === staff.subject))
       .map(r => sessionView_(r));
     const mocks = tab_('Mocks').rows.map(r => {
       const v = mockPublic_(r); v.deadline = asDate_(r.Deadline) ? asDate_(r.Deadline).getTime() : 0; v.counts = {};
@@ -836,7 +839,7 @@ const STAFF_API = {
   },
 
   startClass(b, staff) {
-    const subject = staff.role === 'ADMIN' ? String(b.subject) : staff.subject;
+    const subject = staff.admin ? String(b.subject) : staff.subject;
     if (SUBJECTS.indexOf(subject) < 0) return { ok: false, msg: 'Pick a subject.' };
     const slot = SLOTS.indexOf(String(b.slot)) >= 0 ? String(b.slot) : SLOTS[0];
     const lock = LockService.getScriptLock(); lock.waitLock(20000);
@@ -856,27 +859,27 @@ const STAFF_API = {
 
   sessionList(b, staff) {
     const s = tab_('Sessions').rows.find(r => String(r.SessionID) === String(b.sessionId));
-    if (!s || (staff.role !== 'ADMIN' && String(s.Subject) !== staff.subject)) return { ok: false, msg: 'Not found.' };
+    if (!s || (!staff.admin && String(s.Subject) !== staff.subject)) return { ok: false, msg: 'Not found.' };
     const present = tab_('Attendance').rows.filter(r => String(r.SessionID) === String(s.SessionID)).map(r => ({ id: String(r.MemberID), name: String(r.Name), time: asDate_(r.Time).getTime() }));
     const expected = tab_('Members').rows.filter(r => { const v = memberView_(r); return v.classActive && v.subjects.indexOf(String(s.Subject)) >= 0; }).map(r => ({ id: String(r.ID), name: String(r.Name) }));
     return { ok: true, session: sessionView_(s), present, absent: expected.filter(e => !present.some(p => p.id === e.id)) };
   },
 
   mockQs(b, staff) {
-    const subject = staff.role === 'ADMIN' ? String(b.subject) : staff.subject;
+    const subject = staff.admin ? String(b.subject) : staff.subject;
     const mk = tab_('Mocks').rows.find(r => String(r.MockID) === String(b.mockId));
     if (!mk) return { ok: false, msg: 'Mock not found.' };
     const qs = tab_('MockQuestions').rows.filter(r => String(r.MockID) === String(mk.MockID) && String(r.Subject) === subject)
       .map(r => ({ qid: String(r.QID), q: String(r.Question), o: [r.A, r.B, r.C, r.D].map(String), a: String(r.Answer), e: String(r.Explanation || ''), img: String(r.Image || '') }));
-    return { ok: true, mock: mockPublic_(mk), deadline: asDate_(mk.Deadline) ? asDate_(mk.Deadline).getTime() : 0, subject, questions: qs, locked: staff.role !== 'ADMIN' && asDate_(mk.Deadline) && asDate_(mk.Deadline).getTime() < Date.now() };
+    return { ok: true, mock: mockPublic_(mk), deadline: asDate_(mk.Deadline) ? asDate_(mk.Deadline).getTime() : 0, subject, questions: qs, locked: !staff.admin && asDate_(mk.Deadline) && asDate_(mk.Deadline).getTime() < Date.now() };
   },
 
   saveMockQ(b, staff) {
-    const subject = staff.role === 'ADMIN' ? String(b.subject) : staff.subject;
+    const subject = staff.admin ? String(b.subject) : staff.subject;
     if (SUBJECTS.indexOf(subject) < 0) return { ok: false, msg: 'Pick a subject.' };
     const mk = tab_('Mocks').rows.find(r => String(r.MockID) === String(b.mockId));
     if (!mk) return { ok: false, msg: 'Mock not found.' };
-    if (staff.role !== 'ADMIN' && asDate_(mk.Deadline) && asDate_(mk.Deadline).getTime() < Date.now()) return { ok: false, msg: 'The deadline for this mock has passed. Ask an admin to make changes.' };
+    if (!staff.admin && asDate_(mk.Deadline) && asDate_(mk.Deadline).getTime() < Date.now()) return { ok: false, msg: 'The deadline for this mock has passed. Ask an admin to make changes.' };
     const q = b.q || {};
     const opts = (q.o || []).map(x => clean_(x, 600).trim());
     if (!clean_(q.q, 3000).trim() && !q.imgData && !q.img) return { ok: false, msg: 'Type the question.' };
@@ -897,7 +900,7 @@ const STAFF_API = {
     const mq = tab_('MockQuestions');
     const row = mq.rows.find(r => String(r.QID) === String(b.qid));
     if (!row) return { ok: false, msg: 'Not found.' };
-    if (staff.role !== 'ADMIN') {
+    if (!staff.admin) {
       const mk = tab_('Mocks').rows.find(r => String(r.MockID) === String(row.MockID));
       if (String(row.Subject) !== staff.subject) return { ok: false, msg: 'Not your subject.' };
       if (mk && asDate_(mk.Deadline) && asDate_(mk.Deadline).getTime() < Date.now()) return { ok: false, msg: 'The deadline has passed.' };
@@ -1147,25 +1150,26 @@ const STAFF_API = {
   },
 
   adminStaffList(b, staff) {
-    return { ok: true, me: staff.id, staff: tab_('Staff').rows.filter(r => String(r.StaffID)).map(r => ({ id: String(r.StaffID).toUpperCase(), name: String(r.Name), role: String(r.Role).toUpperCase(), subject: String(r.Subject || '') })) };
+    return { ok: true, me: staff.id, staff: tab_('Staff').rows.filter(r => String(r.StaffID)).map(r => ({ id: String(r.StaffID).toUpperCase(), name: String(r.Name), role: String(r.Role).toUpperCase(), roleName: ROLE_NAMES_[String(r.Role).toUpperCase()] || 'Tutor', subject: String(r.Subject || '') })) };
   },
 
   adminStaffAdd(b) {
     const name = clean_(b.name, 60).trim(), id = String(b.id || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20);
-    const role = String(b.role).toUpperCase() === 'ADMIN' ? 'ADMIN' : 'TUTOR', subject = SUBJECTS.indexOf(String(b.subject)) >= 0 ? String(b.subject) : '';
+    const role = ['ADMIN', 'AFFAIRS'].indexOf(String(b.role).toUpperCase()) >= 0 ? String(b.role).toUpperCase() : 'TUTOR', subject = SUBJECTS.indexOf(String(b.subject)) >= 0 ? String(b.subject) : '';
     if (name.length < 2) return { ok: false, msg: 'Type the staff name.' };
     if (id.length < 3) return { ok: false, msg: 'Give a login ID of at least 3 letters, e.g. DUMSIE.' };
     if (role === 'TUTOR' && !subject) return { ok: false, msg: 'Pick the subject this tutor teaches.' };
     const t = tab_('Staff');
     if (t.rows.some(r => String(r.StaffID).toUpperCase() === id)) return { ok: false, msg: 'That login ID is already used. Pick another.' };
     const pin = randDigits_(6);
-    append_('Staff', { StaffID: id, Name: name, Role: role, Subject: role === 'ADMIN' ? '' : subject, PIN: pin });
+    append_('Staff', { StaffID: id, Name: name, Role: role, Subject: role === 'TUTOR' ? subject : '', PIN: pin });
     return { ok: true, id, pin };
   },
 
-  adminStaffPin(b) {
+  adminStaffPin(b, staff) {
     const t = tab_('Staff'), r = t.rows.find(x => String(x.StaffID).toUpperCase() === String(b.id).toUpperCase());
     if (!r) return { ok: false, msg: 'Staff not found.' };
+    if (String(r.Role).toUpperCase() === 'OWNER' && String(r.StaffID).toUpperCase() !== String(staff.id)) return { ok: false, msg: "Only the owner can change the owner's PIN." };
     const pin = randDigits_(6); setCell_(t, r, 'PIN', pin);
     return { ok: true, id: String(r.StaffID).toUpperCase(), pin };
   },
@@ -1174,9 +1178,38 @@ const STAFF_API = {
     const id = String(b.id).toUpperCase(), t = tab_('Staff'), r = t.rows.find(x => String(x.StaffID).toUpperCase() === id);
     if (!r) return { ok: false, msg: 'Staff not found.' };
     if (id === staff.id) return { ok: false, msg: "You can't remove your own login." };
-    if (String(r.Role).toUpperCase() === 'ADMIN' && t.rows.filter(x => String(x.Role).toUpperCase() === 'ADMIN').length <= 1) return { ok: false, msg: 'There must be at least one admin.' };
+    if (String(r.Role).toUpperCase() === 'OWNER') return { ok: false, msg: "The owner's login can't be removed." };
     t.sh.deleteRow(r._r);
     return { ok: true };
+  },
+
+  adminPayments(b) {
+    processPayments_();
+    const rows = tab_('Payments').rows;
+    const v = r => ({ r: r._r, t: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0, name: String(r.Name), phone: String(r.Phone), item: String(r.Item), months: Number(r.Months) || 1, amount: Number(r.Amount), status: String(r.Status || '') });
+    return { ok: true, pending: rows.filter(r => r.Approved !== true && !String(r.Status)).map(v), done: rows.filter(r => String(r.Status)).slice(-25).reverse().map(v) };
+  },
+
+  adminPayDecide(b, staff) {
+    const pt = tab_('Payments'), r = pt.rows.find(x => x._r === Number(b.r));
+    const t = r && asDate_(r.Time) ? asDate_(r.Time).getTime() : -1;
+    if (!r || t !== Number(b.t)) return { ok: false, msg: 'That payment has changed. Refresh and try again.' };
+    if (r.Approved === true || String(r.Status)) return { ok: false, msg: 'This payment was already handled.' };
+    if (b.approve) {
+      setCell_(pt, r, 'Approved', true);
+      processPayments_();
+      const after = tab_('Payments').rows.find(x => x._r === r._r);
+      return { ok: true, status: String(after && after.Status || '') };
+    }
+    setCell_(pt, r, 'Status', 'REJECTED by ' + staff.name + ' · ' + clean_(b.why, 100));
+    return { ok: true, status: 'REJECTED' };
+  },
+
+  adminMemberPin(b) {
+    const mt = tab_('Members'), m = mt.rows.find(r => String(r.ID) === String(b.id));
+    if (!m) return { ok: false, msg: 'Student not found.' };
+    const pin = randDigits_(4); setCell_(mt, m, 'PIN', pin);
+    return { ok: true, id: String(m.ID), pin, name: String(m.Name) };
   },
 
   adminBookList(b) {
@@ -1416,10 +1449,34 @@ function bookPdf_(bk, fileId, sample, part) {
 /** Admin "student view": everything unlocked, and nothing the admin does is saved as a student record. */
 const PREVIEW_READ_ = ['me', 'notesList', 'note', 'rapid', 'book', 'topics', 'questions', 'fullMock', 'weekBoard', 'result', 'mockResult'];
 function previewApi_(a, b, staff) {
-  if (staff.role !== 'ADMIN') return { ok: false, msg: 'Only admins can use student view.' };
+  if (!staff.admin) return { ok: false, msg: 'Only the owner and managers can use student view.' };
   if (a === 'practiceLog' || a === 'report' || a === 'avatar') return { ok: true, preview: true };
   if (PREVIEW_READ_.indexOf(a) < 0) return { ok: false, msg: 'This is student view: check-ins and PSA mock attempts are not saved for admins.' };
   const m = { ID: 'PREVIEW-' + staff.id, Type: 'PREMIUM', Name: staff.name || 'Admin', Phone: '', Subjects: SUBJECTS.slice(0, 4).join(', '),
     ClassExpiry: '2099-12-31', AppExpiry: '2099-12-31', Active: 'YES', Avatar: '', Badge: '', Joined: today_(), _admin: true };
   return MEMBER_API[a](b, m, null);
+}
+
+/** Staff roles. OWNER: everything. ADMIN (Manager): runs the academy but no prices/settings, staff or payment approval.
+ *  AFFAIRS (Students' Affairs): payments, students, overview. TUTOR: classes and mock questions for one subject. */
+const ROLE_NAMES_ = { OWNER: 'Owner', ADMIN: 'Manager', AFFAIRS: "Students' Affairs", TUTOR: 'Tutor' };
+const AFFAIRS_CAN_ = ['staffHome', 'adminOverview', 'adminMembers', 'adminMemberPin', 'adminAddMember', 'adminPayments', 'adminPayDecide'];
+const OWNER_ONLY_ = ['adminSetting', 'adminStaffList', 'adminStaffAdd', 'adminStaffPin', 'adminStaffRemove'];
+const MONEY_ = ['adminPayments', 'adminPayDecide', 'adminAddMember'];
+function canDo_(role, a) {
+  if (role === 'OWNER') return true;
+  if (role === 'AFFAIRS') return AFFAIRS_CAN_.indexOf(a) >= 0;
+  if (role === 'ADMIN') return OWNER_ONLY_.indexOf(a) < 0 && MONEY_.indexOf(a) < 0;
+  return !/^admin/.test(a);
+}
+function staffView_(st) {
+  const role = String(st.Role).toUpperCase();
+  return { id: String(st.StaffID).toUpperCase(), name: String(st.Name), role, roleName: ROLE_NAMES_[role] || 'Tutor', subject: String(st.Subject || ''), admin: role === 'OWNER' || role === 'ADMIN' };
+}
+/** The first time this version runs, the CEO login becomes the Owner. */
+function ownerFix_() {
+  const t = tab_('Staff');
+  if (t.rows.some(r => String(r.Role).toUpperCase() === 'OWNER')) return;
+  const ceo = t.rows.find(r => String(r.StaffID).toUpperCase() === 'CEO');
+  if (ceo) setCell_(t, ceo, 'Role', 'OWNER');
 }

@@ -668,3 +668,5 @@ html[data-theme="dark"] .reader .nbox.revision{background:#13224f;border-color:#
 .pvbar{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:10px;justify-content:space-between;padding:10px 14px;background:#2a6fdb;color:#fff;font-size:14px}
 .pvbar .btn{flex:none}
 .tab.svbtn{background:#2a6fdb;color:#fff;border-color:#2a6fdb}
+.sess>div:first-child{flex:1;min-width:0}
+.sess>.row{flex:none;flex-direction:column;align-items:stretch}
