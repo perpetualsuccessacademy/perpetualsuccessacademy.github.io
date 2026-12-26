@@ -34,7 +34,7 @@
   async function api(action, data, who) {
     if (!C.apiUrl) throw new Error('offline');
     const body = Object.assign({ action }, data || {});
-    if (who === 'member') body.token = S.tok;
+    if (who === 'member') { body.token = S.preview ? S.stok : S.tok; if (S.preview) body.asStudent = 1; }
     if (who === 'staff') body.token = S.stok;
     let d;
     if (C.apiUrl === 'demo') d = await window.PSA_DEMO.call(body);
@@ -55,16 +55,28 @@
   }
   async function loadMe() {
     if (!S.tok) return null;
-    try { const d = await api('me', {}, 'member'); if (d.ok) { S.me = d; store.set('me', d); } return d; } catch (e) { return null; }
+    try { const d = await api('me', {}, 'member'); if (d.ok) { S.me = d; if (!S.preview) store.set('me', d); } return d; } catch (e) { return null; }
   }
-  function logout() { S.tok = null; S.me = null; store.set('tok', null); store.set('me', null); drawNav(); markTabs(); if (/^#(dash|practice|full|mock|me|library|tracker)/.test(location.hash)) location.hash = '#home'; }
-  function staffLogout() { S.stok = null; S.staff = null; store.set('stok', null); store.set('staff', null); drawNav(); if (location.hash === '#panel') location.hash = '#staff'; }
+  function logout() { if (S.preview) { exitPreview(); return; } S.tok = null; S.me = null; store.set('tok', null); store.set('me', null); drawNav(); markTabs(); if (/^#(dash|practice|full|mock|me|library|tracker)/.test(location.hash)) location.hash = '#home'; }
+  // Admin "student view": see the app exactly as a student with everything unlocked; nothing is saved as a student record.
+  async function startPreview() {
+    S.preview = true; S.tok = 'preview'; S.me = null; NT.list = null;
+    $('pvBar').classList.remove('hide'); document.body.classList.add('previewing');
+    await loadMe(); drawNav(); location.hash = '#dash';
+  }
+  function exitPreview() {
+    S.preview = false; S.tok = store.get('tok', null); S.me = store.get('me', null); NT.list = null;
+    $('pvBar').classList.add('hide'); document.body.classList.remove('previewing');
+    drawNav(); markTabs(); location.hash = '#panel';
+  }
+  $('pvExit').onclick = exitPreview;
+  function staffLogout() { if (S.preview) exitPreview(); S.stok = null; S.staff = null; store.set('stok', null); store.set('staff', null); drawNav(); if (location.hash === '#panel') location.hash = '#staff'; }
   const meV = () => (S.me && S.me.me) || null;
 
   // ---------- nav ----------
   function drawNav() {
     let items;
-    if (S.stok) items = [['panel', S.staff && S.staff.role === 'ADMIN' ? 'Admin' : 'Tutor panel'], ['home', 'Home'], ['news', 'News']];
+    if (S.stok && !S.preview) items = [['panel', S.staff && S.staff.role === 'ADMIN' ? 'Admin' : 'Tutor panel'], ['home', 'Home'], ['news', 'News']];
     else if (S.tok) items = [['dash', 'Home'], ['practice', 'Practice'], ['full', 'Full CBT'], ['mock', 'PSA Mock'], ['library', 'Learn'], ['tracker', 'Progress'], ['news', 'News'], ['me', 'Me']];
     else items = [['home', 'Home'], ['free', 'Free test'], ['champions', 'Champions'], ['news', 'News'], ['join', 'Join'], ['login', 'Log in']];
     $('nav').innerHTML = items.map(([h, l]) => `<a href="#${h}">${esc(l)}</a>`).join('');
@@ -652,11 +664,81 @@
     return m ? 'https://drive.google.com/file/d/' + m[1] + '/preview' : u;
   }
   function openReader(title, url, sample) {
-    $('brTitle').textContent = (sample ? 'Free sample · ' : '') + title;
+    $('brTitle').textContent = (sample ? 'Free sample · ' : '') + title; $('brPage').textContent = '';
+    $('brPages').classList.add('hide'); $('brFrame').classList.remove('hide'); $('brOpen').classList.remove('hide');
     $('brFrame').src = drivePreview(url); $('brOpen').href = url;
     $('bookReader').classList.remove('hide'); document.body.style.overflow = 'hidden';
   }
-  $('brClose').onclick = () => { $('bookReader').classList.add('hide'); $('brFrame').src = 'about:blank'; document.body.style.overflow = ''; };
+  // Protected reader: the PDF comes from PSA in pieces, is drawn page by page on canvases with the PSA watermark,
+  // and is never saved, linked or offered for download.
+  let BR = null;
+  function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Could not load the book reader. Check your internet.')); document.head.appendChild(s); }); }
+  async function pdfLib() {
+    if (!window.pdfjsLib) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    return window.pdfjsLib;
+  }
+  let WM = null;
+  function wmLogo() { if (WM) return WM; WM = new Image(); WM.src = 'logo-dark.png'; return WM; }
+  function watermark(ctx, w, h) {
+    const logo = wmLogo(), step = Math.max(260, w / 1.7);
+    ctx.save(); ctx.globalAlpha = 0.11; ctx.translate(w / 2, h / 2); ctx.rotate(-Math.PI / 6);
+    ctx.fillStyle = '#0b1b4d'; ctx.font = `700 ${Math.round(step / 14)}px Poppins, sans-serif`; ctx.textAlign = 'center';
+    for (let y = -h; y < h; y += step * 0.95) for (let x = -w; x < w; x += step) {
+      if (logo.complete && logo.naturalWidth) ctx.drawImage(logo, x - step * 0.18, y - step * 0.3, step * 0.36, step * 0.36 * logo.naturalHeight / logo.naturalWidth);
+      ctx.fillText('Perpetual Success Academy', x, y + step * 0.18);
+    }
+    ctx.restore();
+  }
+  async function openPdfBook(id, first) {
+    const box = $('brPages');
+    $('brTitle').textContent = (first.sample ? 'Free sample · ' : '') + first.title; $('brPage').textContent = '';
+    $('brFrame').classList.add('hide'); $('brFrame').src = 'about:blank'; $('brOpen').classList.add('hide');
+    box.classList.remove('hide'); box.innerHTML = '<p class="note brload">Opening your book…</p>';
+    $('bookReader').classList.remove('hide'); document.body.style.overflow = 'hidden';
+    const token = BR = { id };
+    try {
+      let b64 = first.data;
+      for (let p = 1; p < first.parts; p++) {
+        box.innerHTML = `<p class="note brload">Loading your book… ${Math.round(p / first.parts * 100)}%</p>`;
+        const d = await api('book', { bookId: id, sample: first.sample, part: p }, 'member');
+        if (!d.ok) throw new Error(d.msg || 'Could not load the book.');
+        if (BR !== token) return;
+        b64 += d.data;
+      }
+      const bin = atob(b64), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      b64 = null;
+      const lib = await pdfLib(); wmLogo();
+      const doc = await lib.getDocument({ data: bytes }).promise;
+      if (BR !== token) return;
+      token.doc = doc;
+      box.innerHTML = Array.from({ length: doc.numPages }, (_, i) => `<div class="brpg" data-p="${i + 1}"><canvas></canvas></div>`).join('');
+      const W = Math.min(box.clientWidth - 16, 900), dpr = Math.min(2, window.devicePixelRatio || 1);
+      const first1 = await doc.getPage(1), v1 = first1.getViewport({ scale: 1 }), ratio = v1.height / v1.width;
+      box.querySelectorAll('.brpg').forEach(el => { el.style.width = W + 'px'; el.style.height = Math.round(W * ratio) + 'px'; });
+      const draw = async el => {
+        if (el.dataset.done || BR !== token) return; el.dataset.done = 1;
+        const page = await doc.getPage(+el.dataset.p), vp0 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: W / vp0.width * dpr });
+        const c = el.querySelector('canvas'); c.width = vp.width; c.height = vp.height; c.style.width = W + 'px'; c.style.height = Math.round(vp.height / dpr) + 'px'; el.style.height = 'auto';
+        const ctx = c.getContext('2d'); await page.render({ canvasContext: ctx, viewport: vp }).promise; watermark(ctx, c.width, c.height);
+      };
+      token.obs = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting) draw(en.target); }), { root: box, rootMargin: '600px 0px' });
+      token.lab = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting) $('brPage').textContent = 'Page ' + en.target.dataset.p + ' of ' + doc.numPages; }), { root: box, threshold: 0.5 });
+      box.querySelectorAll('.brpg').forEach(el => { token.obs.observe(el); token.lab.observe(el); });
+    } catch (err) { if (BR === token) box.innerHTML = `<p class="err brload">${esc(err.message || errMsg(err))}</p>`; }
+  }
+  function closeReader() {
+    $('bookReader').classList.add('hide'); $('brFrame').src = 'about:blank'; document.body.style.overflow = '';
+    if (BR) { if (BR.obs) BR.obs.disconnect(); if (BR.lab) BR.lab.disconnect(); if (BR.doc) BR.doc.destroy(); BR = null; }
+    $('brPages').innerHTML = '';
+  }
+  $('brClose').onclick = closeReader;
+  ['contextmenu', 'copy', 'cut', 'dragstart', 'selectstart'].forEach(ev => $('bookReader').addEventListener(ev, e => e.preventDefault()));
+  document.addEventListener('visibilitychange', () => $('bookReader').classList.toggle('brhide', document.hidden));
+  window.addEventListener('blur', () => { if (!$('bookReader').classList.contains('hide')) $('bookReader').classList.add('brhide'); });
+  window.addEventListener('focus', () => $('bookReader').classList.remove('brhide'));
+  document.addEventListener('keyup', e => { if (e.key === 'PrintScreen' && !$('bookReader').classList.contains('hide')) { $('bookReader').classList.add('brhide'); try { navigator.clipboard.writeText(''); } catch (x) { } setTimeout(() => $('bookReader').classList.remove('brhide'), 1500); } });
+  document.addEventListener('keydown', e => { if (!$('bookReader').classList.contains('hide') && (e.ctrlKey || e.metaKey) && /^[spc]$/i.test(e.key)) e.preventDefault(); });
 
   // ---------- dashboard ----------
   async function drawDash() {
@@ -1378,7 +1460,7 @@
 
   // ---------- books, videos, news ----------
   async function drawBooks() {
-    if (!S.pub) await loadPub();
+    await Promise.all([S.pub ? null : loadPub(), S.tok ? loadMe() : null]);
     const books = (S.pub && S.pub.books) || [], owned = (S.me && S.me.books) || [];
     $('booksList').innerHTML = books.length ? books.map(b => {
       const mine = owned.includes(b.id);
@@ -1392,7 +1474,7 @@
     const smp = e.target.closest('[data-sample]');
     if (open || smp) {
       const id = (open || smp).dataset[open ? 'open' : 'sample'];
-      try { const d = await api('book', { bookId: id, sample: !!smp }, 'member'); if (d.ok) openReader(d.title, d.url, d.sample); else toast(d.msg); } catch (err) { toast(errMsg(err)); }
+      try { const d = await api('book', { bookId: id, sample: !!smp }, 'member'); if (!d.ok) toast(d.msg); else if (d.pdf) openPdfBook(id, d); else openReader(d.title, d.url, d.sample); } catch (err) { toast(errMsg(err)); }
     }
   });
   function vidCard(v) {
@@ -1465,10 +1547,10 @@
     $('pnName').textContent = st.name;
     const tabs = admin ? [['over', 'Overview'], ['students', 'Students'], ['class', 'Classes'], ['mocks', 'Mocks'], ['mockq', 'Mock questions'], ['bank', 'Question bank'], ['learn', 'Learn'], ['posts', 'Posts'], ['set', 'Settings']] : [['class', 'Start class'], ['mockq', 'Mock questions']];
     if (!PN.tab || !tabs.some(t => t[0] === PN.tab)) PN.tab = tabs[0][0];
-    $('pnTabs').innerHTML = tabs.map(([k, l]) => `<button type="button" class="tab ${PN.tab === k ? 'on' : ''}" data-pt="${k}">${esc(l)}</button>`).join('');
+    $('pnTabs').innerHTML = tabs.map(([k, l]) => `<button type="button" class="tab ${PN.tab === k ? 'on' : ''}" data-pt="${k}">${esc(l)}</button>`).join('') + (admin ? '<button type="button" class="tab svbtn" data-sv>👀 Student view</button>' : '');
     ({ over: pOver, students: pStudents, class: pClass, mocks: pMocks, mockq: pMockQ, bank: pBank, learn: pLearn, posts: pPosts, set: pSet })[PN.tab]();
   }
-  $('pnTabs').addEventListener('click', e => { const b = e.target.closest('[data-pt]'); if (b) { PN.tab = b.dataset.pt; PN.edit = null; drawPanel(); } });
+  $('pnTabs').addEventListener('click', e => { if (e.target.closest('[data-sv]')) { startPreview(); return; } const b = e.target.closest('[data-pt]'); if (b) { PN.tab = b.dataset.pt; PN.edit = null; drawPanel(); } });
   const body = () => $('pnBody');
   async function staffHome() { const d = await api('staffHome', {}, 'staff'); if (d.ok) PN.home = d; return d; }
   function waitBody() { body().innerHTML = '<p class="note">Loading…</p>'; }
@@ -1699,8 +1781,11 @@
         <button class="btn-or" type="submit" style="margin-top:12px">Save whole timetable</button>
       </form>
       <div class="card"><h3 class="h3">Detailed summary notes</h3><p>Pick the notes file (.csv) Claude sends. Notes go live in Learn → Detailed summary notes straight away. Uploading a corrected file replaces those notes.</p><input type="file" id="notesIn" accept=".csv,text/csv"><div id="notesOut" style="margin-top:12px"></div><p class="note">Columns: NID, Subject, Topic, Title, Body (Free is optional). To give a note away free, type YES in its Free column in the Notes tab of the Sheet.</p></div>
-      <div class="card"><h3 class="h3">Book reading links</h3><p class="note">Upload each book as a PDF to Google Drive, set sharing to "Anyone with the link", and paste the links. The free sample is a separate short PDF (e.g. chapter 1). Students read both inside the app; only buyers get the full book.</p>
-        ${bk.books.map(b => `<form class="bkl" data-bkl="${esc(b.id)}"><b>${esc(b.title)}</b> <small class="note">${b.status === 'LIVE' ? 'On sale' : 'Coming soon'}${b.hasFile ? ' · full book linked' : ' · no full book yet'}</small><label class="f">Free sample link</label><input name="sample" value="${esc(b.sample)}" placeholder="https://drive.google.com/…"><label class="f">Full book link (leave empty to keep)</label><input name="file" placeholder="https://drive.google.com/…"><label class="f">Status</label><select name="status"><option value="SOON" ${b.status !== 'LIVE' ? 'selected' : ''}>Coming soon</option><option value="LIVE" ${b.status === 'LIVE' ? 'selected' : ''}>On sale</option></select><button class="btn-nv sm" type="submit" style="margin-top:8px">Save links</button></form>`).join('') || '<p class="note">No books yet. Add one in Posts.</p>'}
+      <div class="card"><h3 class="h3">Books (in-app reader)</h3><p class="note">Upload each book as a PDF straight from here. It is stored privately: there is no public link. Buyers read the full book page by page inside the app with the PSA watermark, and nothing can be downloaded. The free sample is a separate short PDF (e.g. chapter 1). PDFs up to 25 MB.</p>
+        ${bk.books.map(b => `<form class="bkl" data-bkl="${esc(b.id)}"><b>${esc(b.title)}</b> <small class="note">${b.status === 'LIVE' ? 'On sale' : 'Coming soon'}</small>
+          <label class="bkup">Full book (PDF)<input type="file" accept="application/pdf,.pdf" data-up="full"></label><div class="bkst note" data-st="full">${b.uploaded ? '✅ Full book uploaded. Pick a new file to replace it.' : b.hasFile ? 'Linked from Google Drive (old way). Upload the PDF here to protect it.' : 'No full book yet.'}</div>
+          <label class="bkup">Free sample (PDF, optional)<input type="file" accept="application/pdf,.pdf" data-up="sample"></label><div class="bkst note" data-st="sample">${b.sampleUploaded ? '✅ Sample uploaded.' : 'No sample yet.'}</div>
+          <label class="f">Status</label><select name="status"><option value="SOON" ${b.status !== 'LIVE' ? 'selected' : ''}>Coming soon</option><option value="LIVE" ${b.status === 'LIVE' ? 'selected' : ''}>On sale</option></select><button class="btn-nv sm" type="submit" style="margin-top:8px">Save status</button></form>`).join('') || '<p class="note">No books yet. Add one in Posts.</p>'}
       </div></div>`;
     $('ttForm').onsubmit = async ev => {
       ev.preventDefault();
@@ -1726,7 +1811,32 @@
   document.addEventListener('submit', async e => {
     const f = e.target.closest('[data-bkl]'); if (!f) return; e.preventDefault();
     const d = Object.fromEntries(new FormData(f).entries());
-    try { const r = await api('adminBookLinks', { id: f.dataset.bkl, sample: d.sample, file: d.file, status: d.status }, 'staff'); if (!r.ok) { toast(r.msg); return; } toast('✅ Book links saved'); loadPub(); pLearn(); } catch (err) { toast(errMsg(err)); }
+    try { const r = await api('adminBookLinks', { id: f.dataset.bkl, sample: d.sample, file: d.file, status: d.status }, 'staff'); if (!r.ok) { toast(r.msg); return; } toast('✅ Status saved'); loadPub(); pLearn(); } catch (err) { toast(errMsg(err)); }
+  });
+  document.addEventListener('change', async e => {
+    const inp = e.target.closest('[data-up]'); if (!inp) return;
+    const form = inp.closest('[data-bkl]'), kind = inp.dataset.up, st = form.querySelector(`[data-st="${kind}"]`), f = inp.files[0];
+    if (!f) return;
+    if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') { st.innerHTML = '<span class="err">Pick a PDF file.</span>'; inp.value = ''; return; }
+    if (f.size > 25 * 1024 * 1024) { st.innerHTML = '<span class="err">That PDF is over 25 MB. Compress it first (e.g. ilovepdf.com → Compress PDF).</span>'; inp.value = ''; return; }
+    form.querySelectorAll('input,select,button').forEach(x => x.disabled = true);
+    try {
+      st.textContent = 'Reading the file…';
+      const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(new Error('Could not read the file.')); r.readAsDataURL(f); });
+      const CH = 2400000, n = Math.ceil(b64.length / CH), up = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      let r;
+      for (let i = 0; i < n; i++) {
+        st.textContent = `Uploading… ${Math.round(i / n * 100)}% (don't close the app)`;
+        for (let tries = 0; ; tries++) {
+          try { r = await api('adminBookChunk', { id: form.dataset.bkl, kind, up, i, n, data: b64.slice(i * CH, (i + 1) * CH) }, 'staff'); break; }
+          catch (err) { if (tries >= 2) throw err; await new Promise(z => setTimeout(z, 2000)); }
+        }
+        if (!r.ok) throw new Error(r.msg);
+      }
+      st.innerHTML = `✅ Uploaded (${(r.size / 1048576).toFixed(1)} MB). Students can read it now.`;
+      loadPub();
+    } catch (err) { st.innerHTML = `<span class="err">${esc(err.message || errMsg(err))} Pick the file again to retry.</span>`; }
+    form.querySelectorAll('input,select,button').forEach(x => x.disabled = false); inp.value = '';
   });
   function pBank() {
     body().innerHTML = `<div class="grid2" style="align-items:start"><div class="card"><h3 class="h3">Upload questions</h3>

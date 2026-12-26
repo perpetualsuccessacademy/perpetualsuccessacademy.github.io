@@ -22,7 +22,7 @@ const TABS = {
   MockQuestions: ['MockID', 'QID', 'Subject', 'Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image', 'StaffID', 'Updated'],
   Attempts: ['MockID', 'MemberID', 'Name', 'Subjects', 'StartedAt', 'EndsAt', 'SubmittedAt', 'Paper', 'Answers', 'Scores', 'Total'],
   Results: ['Time', 'MemberID', 'Name', 'Mode', 'Title', 'Subjects', 'Scores', 'Total'],
-  Books: ['BookID', 'Title', 'Price', 'Description', 'Cover', 'FileURL', 'Status', 'Sample'],
+  Books: ['BookID', 'Title', 'Price', 'Description', 'Cover', 'FileURL', 'Status', 'Sample', 'FileID', 'SampleID'],
   Purchases: ['Time', 'MemberID', 'Phone', 'BookID'],
   Videos: ['Time', 'Title', 'URL', 'Audience'],
   News: ['Time', 'Title', 'Body'],
@@ -385,6 +385,7 @@ function handle_(b) {
       const st = tab_('Staff').rows.find(r => String(r.StaffID).toUpperCase() === tok.k);
       if (!st) return json_({ ok: false, auth: false, msg: 'Staff login not found.' });
       const staff = { id: String(st.StaffID).toUpperCase(), name: String(st.Name), role: String(st.Role).toUpperCase(), subject: String(st.Subject) };
+      if (b.asStudent && MEMBER_API[a]) return json_(previewApi_(a, b, staff));
       if (!STAFF_API[a]) return json_({ ok: false, msg: 'Unknown request' });
       if (/^admin/.test(a) && staff.role !== 'ADMIN') return json_({ ok: false, msg: 'Only admins can do this.' });
       return json_(STAFF_API[a](b, staff));
@@ -410,7 +411,7 @@ const API = {
     const news = allNews_();
     const today = today_();
     const msgs = tab_('Messages').rows.filter(r => asYmd_(r.Date) === today).map(r => ({ type: String(r.Type).toUpperCase(), text: String(r.Text) }));
-    const books = tab_('Books').rows.map(r => ({ id: String(r.BookID), title: String(r.Title), price: Number(r.Price) || 0, desc: String(r.Description), cover: String(r.Cover), status: String(r.Status || 'SOON').toUpperCase(), sample: !!String(r.Sample || '') }));
+    const books = tab_('Books').rows.map(r => ({ id: String(r.BookID), title: String(r.Title), price: Number(r.Price) || 0, desc: String(r.Description), cover: String(r.Cover), status: String(r.Status || 'SOON').toUpperCase(), sample: !!(String(r.Sample || '') || String(r.SampleID || '')) }));
     const topics = topicCounts_();
     return {
       ok: true, settings: { utmeStart: s.utme_start, utmeEnd: s.utme_end, jambMock: s.jamb_mock, regStart: s.reg_start, regEnd: s.reg_end, prices: { APP: priceOf_('APP', s), APP_PREMIUM: priceOf_('APP_PREMIUM', s), CLASS: priceOf_('CLASS', s), CLASS_APP: priceOf_('CLASS_APP', s), NOTE: Number(s.price_note || 2000) } },
@@ -493,7 +494,7 @@ const MEMBER_API = {
     const me = memberView_(m);
     const out = { ok: true, me };
     if (me.classActive || me.type === 'PREMIUM') out.attendance = attendanceSummary_(m);
-    out.books = tab_('Purchases').rows.filter(r => String(r.MemberID) === String(m.ID) || phoneKey_(r.Phone) === phoneKey_(m.Phone)).map(r => String(r.BookID));
+    out.books = m._admin ? tab_('Books').rows.map(r => String(r.BookID)) : tab_('Purchases').rows.filter(r => String(r.MemberID) === String(m.ID) || phoneKey_(r.Phone) === phoneKey_(m.Phone)).map(r => String(r.BookID));
     out.premiumVideos = me.classActive ? tab_('Videos').rows.filter(r => String(r.Audience).toUpperCase() === 'PREMIUM').map(videoView_).reverse() : [];
     const mk = nextMock_();
     out.mock = mk ? mockForMember_(mk, m) : null;
@@ -505,7 +506,7 @@ const MEMBER_API = {
     const sh = SpreadsheetApp.getActive().getSheetByName('Notes');
     if (!sh) return { ok: true, notes: [], full: false, owned: [] };
     const list = tab_('Notes').rows.map(r => ({ id: String(r.NID), s: String(r.Subject), t: String(r.Topic), title: String(r.Title), words: String(r.Body).split(/\s+/).length, f: isFree_(r) }));
-    return { ok: true, notes: list, full: false, free: freeNoteIds_(list), owned: ownedNotes_(m), price: Number(settings_().price_note || 2000) };
+    return { ok: true, notes: list, full: false, free: freeNoteIds_(list), owned: m._admin ? list.map(n => n.id) : ownedNotes_(m), price: Number(settings_().price_note || 2000) };
   },
 
   note(b, m) {
@@ -514,7 +515,7 @@ const MEMBER_API = {
     const rows = tab_('Notes').rows, r = rows.find(x => String(x.NID) === String(b.id));
     if (!r) return { ok: false, msg: 'Note not found.' };
     const list = rows.map(x => ({ id: String(x.NID), s: String(x.Subject), f: isFree_(x) }));
-    if (freeNoteIds_(list).indexOf(String(r.NID)) < 0 && ownedNotes_(m).indexOf(String(r.NID)) < 0) return { ok: false, locked: true, buy: String(r.NID), price: Number(settings_().price_note || 2000), msg: 'This note costs ₦' + Number(settings_().price_note || 2000).toLocaleString() + ' and stays yours until your UTME.' };
+    if (!m._admin && freeNoteIds_(list).indexOf(String(r.NID)) < 0 && ownedNotes_(m).indexOf(String(r.NID)) < 0) return { ok: false, locked: true, buy: String(r.NID), price: Number(settings_().price_note || 2000), msg: 'This note costs ₦' + Number(settings_().price_note || 2000).toLocaleString() + ' and stays yours until your UTME.' };
     return { ok: true, note: { id: String(r.NID), s: String(r.Subject), t: String(r.Topic), title: String(r.Title), body: String(r.Body) } };
   },
 
@@ -528,9 +529,12 @@ const MEMBER_API = {
 
   book(b, m) {
     const id = String(b.bookId);
-    const owned = tab_('Purchases').rows.some(r => String(r.BookID) === id && (String(r.MemberID) === String(m.ID) || phoneKey_(r.Phone) === phoneKey_(m.Phone)));
+    const owned = !!m._admin || tab_('Purchases').rows.some(r => String(r.BookID) === id && (String(r.MemberID) === String(m.ID) || phoneKey_(r.Phone) === phoneKey_(m.Phone)));
     const bk = tab_('Books').rows.find(r => String(r.BookID) === id);
-    if (!owned && b.sample && bk && String(bk.Sample || '')) return { ok: true, url: String(bk.Sample), title: String(bk.Title), sample: true };
+    const useSample = !owned && b.sample && bk;
+    if (useSample && String(bk.SampleID || '')) return bookPdf_(bk, String(bk.SampleID), true, b.part);
+    if (owned && bk && String(bk.FileID || '')) return bookPdf_(bk, String(bk.FileID), false, b.part);
+    if (useSample && String(bk.Sample || '')) return { ok: true, url: String(bk.Sample), title: String(bk.Title), sample: true };
     if (!owned) return { ok: false, msg: 'Buy this book to open it.' };
     if (!bk || !String(bk.FileURL)) return { ok: false, msg: 'This book is not uploaded yet.' };
     return { ok: true, url: String(bk.FileURL), title: String(bk.Title) };
@@ -1104,9 +1108,38 @@ const STAFF_API = {
     return { ok: true };
   },
 
+  /** Book PDFs come up in pieces (base64, about 2 MB each) and are joined into one private Drive file. */
+  adminBookChunk(b) {
+    const id = String(b.id || ''), kind = b.kind === 'sample' ? 'sample' : 'full', up = String(b.up || '').replace(/[^\w-]/g, '').slice(0, 40);
+    const i = Number(b.i), n = Number(b.n), data = String(b.data || '');
+    if (!up || !(n >= 1 && n <= 40) || !(i >= 0 && i < n) || !/^[A-Za-z0-9+/=]*$/.test(data) || data.length > 3000000) return { ok: false, msg: 'That upload piece was not valid. Try again.' };
+    ensureCols_('Books');
+    const t = tab_('Books'), row = t.rows.find(r => String(r.BookID) === id);
+    if (!row) return { ok: false, msg: 'Book not found.' };
+    const folder = bookFolder_();
+    folder.createFile(Utilities.newBlob(data, 'text/plain', 'psa_up_' + up + '_' + i));
+    if (i < n - 1) return { ok: true, done: false };
+    let all = '';
+    const parts = [];
+    for (let k = 0; k < n; k++) {
+      const it = folder.getFilesByName('psa_up_' + up + '_' + k);
+      if (!it.hasNext()) return { ok: false, msg: 'A piece of the upload is missing. Please upload the file again.' };
+      const f = it.next(); parts.push(f); all += f.getBlob().getDataAsString();
+    }
+    const bytes = Utilities.base64Decode(all);
+    parts.forEach(f => f.setTrashed(true));
+    if (!(bytes.length > 4 && bytes[0] === 37 && bytes[1] === 80 && bytes[2] === 68 && bytes[3] === 70)) return { ok: false, msg: 'That file is not a PDF.' };
+    const col = kind === 'sample' ? 'SampleID' : 'FileID';
+    const old = String(row[col] || '');
+    const file = folder.createFile(Utilities.newBlob(bytes, 'application/pdf', id + '-' + kind + '.pdf'));
+    setCell_(t, row, col, file.getId());
+    if (old) { try { DriveApp.getFileById(old).setTrashed(true); } catch (e) { } }
+    return { ok: true, done: true, size: bytes.length };
+  },
+
   adminBookList(b) {
     const t = tab_('Books');
-    return { ok: true, books: t.rows.map(r => ({ id: String(r.BookID), title: String(r.Title), status: String(r.Status || 'SOON').toUpperCase(), hasFile: !!String(r.FileURL || ''), sample: String(r.Sample || '') })) };
+    return { ok: true, books: t.rows.map(r => ({ id: String(r.BookID), title: String(r.Title), status: String(r.Status || 'SOON').toUpperCase(), hasFile: !!(String(r.FileURL || '') || String(r.FileID || '')), uploaded: !!String(r.FileID || ''), sampleUploaded: !!String(r.SampleID || ''), sample: String(r.Sample || '') })) };
   },
 
   adminBannerEnd(b) {
@@ -1318,4 +1351,33 @@ function ownedNotes_(m) {
 function noteRow_(id) {
   const sh = SpreadsheetApp.getActive().getSheetByName('Notes');
   return sh ? tab_('Notes').rows.find(r => String(r.NID) === String(id)) : null;
+}
+
+/** Private Drive folder for book PDFs: never shared, read only by this script. */
+function bookFolder_() {
+  const props = PropertiesService.getScriptProperties(), id = props.getProperty('BOOK_FOLDER');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { } }
+  const f = DriveApp.createFolder('PSA books (private, do not share)');
+  props.setProperty('BOOK_FOLDER', f.getId());
+  return f;
+}
+/** Sends a book PDF in base64 parts of up to 2.7 MB of text, so big books still load. */
+function bookPdf_(bk, fileId, sample, part) {
+  const PART = 2700000;
+  let b64;
+  try { b64 = Utilities.base64Encode(DriveApp.getFileById(fileId).getBlob().getBytes()); }
+  catch (e) { return { ok: false, msg: 'This book file could not be opened. Please tell PSA.' }; }
+  const parts = Math.max(1, Math.ceil(b64.length / PART)), p = Math.min(parts - 1, Math.max(0, Number(part) || 0));
+  return { ok: true, pdf: true, title: String(bk.Title), sample: !!sample, parts, part: p, data: b64.slice(p * PART, (p + 1) * PART) };
+}
+
+/** Admin "student view": everything unlocked, and nothing the admin does is saved as a student record. */
+const PREVIEW_READ_ = ['me', 'notesList', 'note', 'rapid', 'book', 'topics', 'questions', 'fullMock', 'weekBoard', 'result', 'mockResult'];
+function previewApi_(a, b, staff) {
+  if (staff.role !== 'ADMIN') return { ok: false, msg: 'Only admins can use student view.' };
+  if (a === 'practiceLog' || a === 'report' || a === 'avatar') return { ok: true, preview: true };
+  if (PREVIEW_READ_.indexOf(a) < 0) return { ok: false, msg: 'This is student view: check-ins and PSA mock attempts are not saved for admins.' };
+  const m = { ID: 'PREVIEW-' + staff.id, Type: 'PREMIUM', Name: staff.name || 'Admin', Phone: '', Subjects: SUBJECTS.slice(0, 4).join(', '),
+    ClassExpiry: '2099-12-31', AppExpiry: '2099-12-31', Active: 'YES', Avatar: '', Badge: '', Joined: today_(), _admin: true };
+  return MEMBER_API[a](b, m, null);
 }

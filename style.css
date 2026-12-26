@@ -653,3 +653,18 @@ html[data-theme="dark"] .reader .nbox.revision{background:#13224f;border-color:#
 .today-cls b{display:block}
 .today-cls small{display:block;color:var(--mut);font-size:13px;margin-top:2px}
 .today-cls .chev{margin-left:auto;font-size:22px;color:var(--mut)}
+/* v3.3: protected book reader */
+.brpages{flex:1;overflow:auto;padding:8px;background:#5b6070;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.brpg{margin:0 auto 10px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.brpg canvas{display:block;pointer-events:none}
+.brload{color:#fff;text-align:center;margin-top:40px}
+.brbar #brPage{white-space:nowrap;font-size:12px}
+.readerx.brhide .brpages,.readerx.brhide iframe{filter:blur(24px);opacity:.15}
+.bkup{display:block;margin:8px 0 2px;font-weight:700;font-size:14px}
+.bkup input{display:block;margin-top:6px;font-weight:400}
+.bkst{font-size:13px;margin:4px 0 8px}
+@media print{body *{display:none!important}body::after{content:'Printing is not allowed.'}}
+/* v3.4: admin student view */
+.pvbar{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:10px;justify-content:space-between;padding:10px 14px;background:#2a6fdb;color:#fff;font-size:14px}
+.pvbar .btn{flex:none}
+.tab.svbtn{background:#2a6fdb;color:#fff;border-color:#2a6fdb}

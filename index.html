@@ -26,6 +26,7 @@
 </header>
 
 <div id="bannerZone"></div>
+<div id="pvBar" class="pvbar hide"><span>👀 <b>Student view</b>: everything is unlocked. Nothing you do here is saved as a student.</span><button type="button" id="pvExit" class="btn btn-cr sm">Exit</button></div>
 
 <main id="app">
 
@@ -415,8 +416,9 @@
 
 <!-- BOOK READER -->
 <div class="readerx hide" id="bookReader" role="dialog" aria-modal="true" aria-labelledby="brTitle">
-  <div class="brbar"><button type="button" class="ibtn" id="brClose" aria-label="Close the book">✕</button><b id="brTitle"></b><a class="btn btn-line sm" id="brOpen" target="_blank" rel="noopener">Open in new tab</a></div>
-  <iframe id="brFrame" title="Book" allow="autoplay"></iframe>
+  <div class="brbar"><button type="button" class="ibtn" id="brClose" aria-label="Close the book">✕</button><b id="brTitle"></b><span id="brPage" class="note"></span><a class="btn btn-line sm hide" id="brOpen" target="_blank" rel="noopener">Open in new tab</a></div>
+  <iframe id="brFrame" title="Book" allow="autoplay" class="hide"></iframe>
+  <div id="brPages" class="brpages hide"></div>
 </div>
 
 </main>
