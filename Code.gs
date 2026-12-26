@@ -41,7 +41,7 @@ const DEFAULT_SETTINGS = [
   ['utme_start', '2027-03-15'],
   ['utme_end', '2027-03-25'],
   ['jamb_mock', '2027-02-20'],
-  ['price_app', '2000'],
+  ['price_app', '3000'],
   ['price_note', '2000'],
   ['price_app_premium', '2000'],
   ['price_class', '6000'],
@@ -305,7 +305,7 @@ const ITEMS = {
   CLASS_APP: { label: 'Premium Class + App', key: null, cls: true, app: true }
 };
 function priceOf_(item, s) {
-  if (item === 'CLASS_APP') return Number(s.price_class) + Number(s.price_app);
+  if (item === 'CLASS_APP') return Number(s.price_class) + Number(s.price_app_premium);
   const nm = String(item).match(/^NOTE:(.+)$/);
   if (nm) return noteRow_(nm[1]) ? Number(s.price_note || 2000) : 0;
   if (ITEMS[item]) return Number(s[ITEMS[item].key]);
@@ -518,7 +518,7 @@ const MEMBER_API = {
     const sh = SpreadsheetApp.getActive().getSheetByName('Notes');
     if (!sh) return { ok: true, notes: [], full: false, owned: [] };
     const list = tab_('Notes').rows.map(r => ({ id: String(r.NID), s: String(r.Subject), t: String(r.Topic), title: String(r.Title), words: String(r.Body).split(/\s+/).length, f: isFree_(r) }));
-    return { ok: true, notes: list, full: false, free: freeNoteIds_(list), owned: m._admin ? list.map(n => n.id) : ownedNotes_(m), price: Number(settings_().price_note || 2000) };
+    return { ok: true, notes: list, full: !!m._admin || memberView_(m).appActive, free: freeNoteIds_(list), owned: m._admin ? list.map(n => n.id) : ownedNotes_(m), price: Number(settings_().price_note || 2000) };
   },
 
   note(b, m) {
@@ -527,7 +527,7 @@ const MEMBER_API = {
     const rows = tab_('Notes').rows, r = rows.find(x => String(x.NID) === String(b.id));
     if (!r) return { ok: false, msg: 'Note not found.' };
     const list = rows.map(x => ({ id: String(x.NID), s: String(x.Subject), f: isFree_(x) }));
-    if (!m._admin && freeNoteIds_(list).indexOf(String(r.NID)) < 0 && ownedNotes_(m).indexOf(String(r.NID)) < 0) return { ok: false, locked: true, buy: String(r.NID), price: Number(settings_().price_note || 2000), msg: 'This note costs ₦' + Number(settings_().price_note || 2000).toLocaleString() + ' and stays yours until your UTME.' };
+    if (!m._admin && !memberView_(m).appActive && freeNoteIds_(list).indexOf(String(r.NID)) < 0 && ownedNotes_(m).indexOf(String(r.NID)) < 0) return { ok: false, locked: true, msg: 'Detailed summary notes come with App Access. Subscribe to read every note, practise every topic and take full CBT mocks.' };
     return { ok: true, note: { id: String(r.NID), s: String(r.Subject), t: String(r.Topic), title: String(r.Title), body: String(r.Body) } };
   },
 

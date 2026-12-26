@@ -21,6 +21,6 @@ window.PSA = {
   // Used only until the app reaches the PSA sheet. The admin page changes the real ones.
   defaults: {
     utmeStart: '2027-03-15', utmeEnd: '2027-03-25', jambMock: '2027-02-20',
-    prices: { APP: 2000, APP_PREMIUM: 2000, CLASS: 6000, CLASS_APP: 8000, NOTE: 2000 }
+    prices: { APP: 3000, APP_PREMIUM: 2000, CLASS: 6000, CLASS_APP: 8000, NOTE: 2000 }
   }
 };

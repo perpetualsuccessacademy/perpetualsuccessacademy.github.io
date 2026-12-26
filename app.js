@@ -162,10 +162,10 @@
   function planCards(items, pickable) {
     const pr = settings().prices;
     const info = {
-      APP: { name: 'App Access', price: pr.APP, tag: 'For self-study', pts: ['Every topic in all 5 subjects', 'Unlimited practice questions with explanations', 'Full 180-question CBT mocks', '60-second rapid fire, weak-topic finder', 'Progress tracker and early video alerts'] },
+      APP: { name: 'App Access', price: pr.APP, tag: 'For self-study', pts: ['All detailed summary notes, every topic', 'Unlimited practice questions with explanations', 'Full 180-question CBT mocks', '60-second rapid fire, weak-topic finder', 'Progress tracker and early video alerts'] },
       CLASS: { name: 'Premium Class', price: pr.CLASS, tag: 'Live classes', pts: ['Classes Monday to Saturday, 7pm & 9pm', 'Reg number and PSA student ID', 'Attendance with tutor follow-up', 'Biweekly PSA mock with ranking', 'Premium class videos'] },
-      CLASS_APP: { name: 'Premium + App', price: pr.CLASS_APP, tag: 'Class + app', pts: ['Everything in Premium Class', 'Plus full App Access: topic practice and CBT', 'One payment for both'], star: true },
-      APP_PREMIUM: { name: 'Add App Access', price: pr.APP_PREMIUM, tag: 'Premium student rate', pts: ['Every topic in all 5 subjects', 'Full 180-question CBT mocks', 'Runs on its own monthly date'] }
+      CLASS_APP: { name: 'Premium + App', price: pr.CLASS_APP, tag: 'Class + app', pts: ['Everything in Premium Class', 'Plus full App Access: notes, practice and CBT', 'App at ' + naira(pr.APP_PREMIUM) + ' instead of ' + naira(pr.APP)], star: true },
+      APP_PREMIUM: { name: 'Add App Access', price: pr.APP_PREMIUM, tag: 'Premium student rate', pts: ['All detailed summary notes', 'Practice in every topic and full CBT mocks', 'Runs on its own monthly date'] }
     };
     return items.map(k => {
       const i = info[k];
@@ -221,10 +221,11 @@
   function joinItems() {
     const me = meV();
     if (S.joinItem && oneOff(S.joinItem)) return [S.joinItem];
-    return ['APP', 'CLASS', 'CLASS_APP'];
+    return me && me.type === 'PREMIUM' ? ['CLASS', 'APP_PREMIUM', 'CLASS_APP'] : ['APP', 'CLASS', 'CLASS_APP'];
   }
   function oneOff(it) { return /^(BOOK|NOTE):/.test(String(it || '')); }
   function noteOf(it) { const id = String(it).slice(5); return (NT.list || []).find(n => n.id === id); }
+  function appItem() { const me = meV(); return me && me.type === 'PREMIUM' ? 'APP_PREMIUM' : 'APP'; }
   function itemLabel(it) {
     if (it.startsWith('NOTE:')) { const n = noteOf(it); return 'Topic note: ' + (n ? n.t : 'note'); }
     if (it.startsWith('BOOK:')) { const b = ((S.pub && S.pub.books) || []).find(x => 'BOOK:' + x.id === it); return b ? 'Book: ' + b.title : 'Book'; }
@@ -542,7 +543,7 @@
     $('ntList').innerHTML = `<div class="mgroup">${topics.concat(extra).map(t => {
       const ns = have[t];
       if (!ns) return `<div class="mrow off"><span class="mic c-nv">${icon('note')}</span><span class="mtx"><b>${esc(t)}</b><small>Notes coming soon</small></span></div>`;
-      return ns.map(n => { const free = NT.free.indexOf(n.id) >= 0, mine = (NT.owned || []).indexOf(n.id) >= 0, open = NT.full || free || mine; return `<button type="button" class="mrow" data-nid="${esc(n.id)}"><span class="mic ${open ? 'c-or' : 'c-nv'}">${icon(open ? 'note' : 'lock')}</span><span class="mtx"><b>${esc(n.title)}</b><small>${esc(t)} · ${Math.max(1, Math.round(n.words / 200))} min read · ${mine ? 'YOURS' : free ? 'FREE' : naira(NT.price || 2000)}</small></span><span class="chev">›</span></button>`; }).join('');
+      return ns.map(n => { const free = NT.free.indexOf(n.id) >= 0, mine = (NT.owned || []).indexOf(n.id) >= 0, open = NT.full || free || mine; return `<button type="button" class="mrow" data-nid="${esc(n.id)}"><span class="mic ${open ? 'c-or' : 'c-nv'}">${icon(open ? 'note' : 'lock')}</span><span class="mtx"><b>${esc(n.title)}</b><small>${esc(t)} · ${Math.max(1, Math.round(n.words / 200))} min read${NT.full ? '' : mine ? ' · YOURS' : free ? ' · FREE' : ' · App Access'}</small></span><span class="chev">›</span></button>`; }).join('');
     }).join('')}</div>`;
   }
   $('ntSubs').addEventListener('click', e => { const b = e.target.closest('[data-ns]'); if (b) { NT.sub = b.dataset.ns; drawNotes(); } });
@@ -637,7 +638,7 @@
     $('ntBody').classList.remove('bookmode'); $('ntBody').innerHTML = '<p class="note">Loading…</p>';
     try {
       const d = await api('note', { id: NT.cur }, 'member');
-      if (!d.ok) { $('ntBody').innerHTML = `<div class="card"><h3 class="h3">🔒 ${d.buy ? 'Buy this note' : 'Locked'}</h3><p>${esc(d.msg)}</p>${d.buy ? `<button type="button" class="btn btn-or" data-buynote="${esc(d.buy)}">Buy this note · ${naira(d.price || 2000)}</button>` : ''}</div>`; return; }
+      if (!d.ok) { $('ntBody').innerHTML = `<div class="card"><h3 class="h3">🔒 Part of App Access</h3><p>${esc(d.msg)}</p>${d.locked ? `<a class="btn btn-or" href="#join" data-renew="${appItem()}">Get App Access · ${naira(settings().prices[appItem()])}/month</a>` : ''}</div>`; return; }
       const n = d.note, me = meV(), canP = me && me.appActive;
       const ch = Math.max(1, ((window.SYLLABUS[n.s] || []).indexOf(n.t)) + 1), bk = bookLite(n.body, ch);
       $('ntBody').classList.add('bookmode');
@@ -661,7 +662,7 @@
     const r = e.target.closest('[data-renew]'); if (r) { S.plan = r.dataset.renew; S.joinItem = null; return; }
     const bn = e.target.closest('[data-buynote]'); if (bn) { S.joinItem = 'NOTE:' + bn.dataset.buynote; S.plan = S.joinItem; store.set('lastPay', null); location.hash = '#join'; return; }
     const b = e.target.closest('[data-ntp]'); if (!b) return;
-    const me = meV(); if (!me || !me.appActive) { S.plan = 'APP'; S.joinItem = null; location.hash = '#join'; return; }
+    const me = meV(); if (!me || !me.appActive) { S.plan = appItem(); S.joinItem = null; location.hash = '#join'; return; }
     const [s, t] = b.dataset.ntp.split('|'); prSub = s; prOpen = t; location.hash = '#practice';
   });
 
@@ -686,7 +687,7 @@
   $('rpBox').addEventListener('click', async e => {
     const s = e.target.closest('[data-rs]'); if (s) { RP.sub = s.dataset.rs; document.querySelectorAll('#rpSubs button').forEach(b => b.classList.toggle('on', b === s)); return; }
     if (e.target.closest('#rpGo')) {
-      const me = meV(); if (!me.appActive && !me.classActive) { S.plan = 'APP'; S.joinItem = null; location.hash = '#join'; return; }
+      const me = meV(); if (!me.appActive && !me.classActive) { S.plan = appItem(); S.joinItem = null; location.hash = '#join'; return; }
       const btn = e.target.closest('#rpGo'); btn.textContent = 'Getting questions…'; btn.disabled = true;
       try { const d = await api('rapid', { subject: RP.sub }, 'member'); if (!d.ok) { toast(d.msg); drawRapid(); return; } if (d.questions.length < 5) { toast('Not enough questions in this subject yet.'); drawRapid(); return; } startRapid(d.questions); }
       catch (err) { toast(errMsg(err)); drawRapid(); }
@@ -846,7 +847,7 @@
       else if (end - Date.now() < 3 * 86400000) al.push(`<div class="alert warn"><span><b>Your ${label} ends ${d <= 0 ? 'today' : 'in ' + d + ' day' + (d > 1 ? 's' : '')}.</b> Renew now so nothing locks.</span><a class="btn btn-nv sm" href="#join" data-renew="${item}">Renew now</a></div>`);
     };
     if (me.type === 'PREMIUM') exp('Premium Class', me.classExpiry, 'CLASS');
-    if (me.appExpiry) exp('App Access', me.appExpiry, 'APP');
+    if (me.appExpiry) exp('App Access', me.appExpiry, appItem());
     if (!C.apiUrl) al.push(`<div class="alert warn"><span>${OFF}</span></div>`);
     const todayName = new Date(lagosYmd() + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
     const todays = ((S.pub && S.pub.timetable) || []).filter(r => r.day === todayName);
@@ -865,7 +866,7 @@
   $('dAlerts').addEventListener('click', e => { const a = e.target.closest('[data-renew]'); if (a) { S.plan = a.dataset.renew; S.joinItem = null; } });
   $('dTiles').addEventListener('click', e => {
     const a = e.target.closest('[data-tile]'); if (!a) return;
-    if (a.classList.contains('lock')) { e.preventDefault(); S.plan = 'APP'; S.joinItem = null; location.hash = '#join'; return; }
+    if (a.classList.contains('lock')) { e.preventDefault(); S.plan = appItem(); S.joinItem = null; location.hash = '#join'; return; }
     if (a.dataset.tile === 'saved') { e.preventDefault(); practiceSaved(); }
     if (a.dataset.tile === 'mistakes') { e.preventDefault(); practiceMistakes(); }
   });
@@ -888,7 +889,7 @@
       </div>`;
     }
     if (me.type === 'APP') return `<div class="idcard app ${me.appActive ? '' : 'expired'}"><div class="idtop"><img src="logo-white.png" alt=""><span>APP ACCESS</span></div><div class="idbody"><button type="button" class="idav" data-avatar aria-label="Change avatar">${avatarSvg(me.avatar, me.name, 76)}<em>Change</em></button><div class="idinfo"><h3>${esc(me.name)}</h3><dl><dt>Login</dt><dd>${esc(showPhone(me.phone))}</dd><dt>Expires</dt><dd>${esc(me.appExpiry ? fmtD(me.appExpiry) : '–')}</dd></dl></div></div><div class="idfoot"><span class="st">${me.appActive ? '● ACTIVE' : '● EXPIRED'}</span></div></div>`;
-    return `<div class="card"><h3 style="font-size:26px;color:var(--head)">${esc(me.name)}</h3><p>Your PSA account holds your books. Add App Access for every topic and full CBT mocks.</p><a class="btn btn-or" href="#join" data-renew="APP">Get App Access</a></div>`;
+    return `<div class="card"><h3 style="font-size:26px;color:var(--head)">${esc(me.name)}</h3><p>Your PSA account holds your books. Add App Access for every topic and full CBT mocks.</p><a class="btn btn-or" href="#join" data-renew="${appItem()}">Get App Access</a></div>`;
   }
   function attendBox(me, a) {
     if (me.type !== 'PREMIUM') return '';
@@ -1080,7 +1081,7 @@
   function topicCounts() { return (S.pub && S.pub.topics) || {}; }
   function drawPractice() {
     const me = meV(); if (!me) return;
-    $('prLock').innerHTML = me.appActive ? '' : `<div class="alert warn"><span><b>🔒 Topic practice is part of App Access.</b> You can see every topic, but you need App Access to practise.</span><a class="btn btn-nv sm" href="#join" data-renew="APP">Get App Access</a></div>`;
+    $('prLock').innerHTML = me.appActive ? '' : `<div class="alert warn"><span><b>🔒 Topic practice is part of App Access.</b> You can see every topic, but you need App Access to practise.</span><a class="btn btn-nv sm" href="#join" data-renew="${appItem()}">Get App Access</a></div>`;
     $('prSubs').innerHTML = SUBJECTS.map(s => `<button type="button" class="tab ${s === prSub ? 'on' : ''}" data-s="${esc(s)}">${esc(s)}</button>`).join('');
     const counts = topicCounts();
     const extra = Object.keys(counts).filter(k => k.startsWith(prSub + '|')).map(k => k.split('|')[1]).filter(t => !window.SYLLABUS[prSub].includes(t));
@@ -1105,7 +1106,7 @@
     const lv = e.target.closest('[data-lv]');
     if (lv) { startTopic(lv.dataset.lv); return; }
     const b = e.target.closest('.topic'); if (!b || b.disabled) return;
-    if (!meV().appActive) { S.plan = 'APP'; S.joinItem = null; location.hash = '#join'; return; }
+    if (!meV().appActive) { S.plan = appItem(); S.joinItem = null; location.hash = '#join'; return; }
     prOpen = prOpen === b.dataset.t ? null : b.dataset.t; drawPractice();
   });
   let topicQs = [];
@@ -1142,7 +1143,7 @@
   function drawFull() {
     const me = meV(); if (!me) return;
     if (me.subjects && me.subjects.length === 4 && fullPicked.length === 1) fullPicked = me.subjects.slice();
-    $('fullLock').innerHTML = me.appActive ? '' : `<div class="alert warn"><span><b>🔒 Full CBT mocks are part of App Access.</b></span><a class="btn btn-nv sm" href="#join" data-renew="APP">Get App Access</a></div>`;
+    $('fullLock').innerHTML = me.appActive ? '' : `<div class="alert warn"><span><b>🔒 Full CBT mocks are part of App Access.</b></span><a class="btn btn-nv sm" href="#join" data-renew="${appItem()}">Get App Access</a></div>`;
     drawSubs($('fullSubs'), fullPicked);
   }
   $('fullLock').addEventListener('click', e => { const a = e.target.closest('[data-renew]'); if (a) { S.plan = a.dataset.renew; S.joinItem = null; } });
@@ -1151,7 +1152,7 @@
   $('halfGo').onclick = () => startFull(true);
   async function startFull(half) {
     const me = meV();
-    if (!me.appActive) { S.plan = 'APP'; location.hash = '#join'; return; }
+    if (!me.appActive) { S.plan = appItem(); location.hash = '#join'; return; }
     if (fullPicked.length !== 4) { $('fullErr').textContent = 'Pick English and 3 other subjects.'; return; }
     $('fullErr').textContent = 'Getting your questions…';
     try {
@@ -2075,7 +2076,7 @@
     waitBody();
     let d; try { d = await api('adminOverview', {}, 'staff'); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
     const s = d.settings || {};
-    const rows = [['utme_start', 'UTME starts', 'date'], ['utme_end', 'UTME ends', 'date'], ['jamb_mock', "JAMB's optional mock", 'date'], ['price_app', 'App Access (₦/month)', 'number'], ['price_note', 'Each topic note (₦, one-off)', 'number'], ['price_class', 'Premium Class (₦/month)', 'number'], ['reg_start', 'UTME registration opens', 'date'], ['reg_end', 'UTME registration closes', 'date']];
+    const rows = [['utme_start', 'UTME starts', 'date'], ['utme_end', 'UTME ends', 'date'], ['jamb_mock', "JAMB's optional mock", 'date'], ['price_app', 'App Access (₦/month)', 'number'], ['price_app_premium', 'App Access for Premium Class students (₦/month)', 'number'], ['price_class', 'Premium Class (₦/month)', 'number'], ['reg_start', 'UTME registration opens', 'date'], ['reg_end', 'UTME registration closes', 'date']];
     body().innerHTML = `<div class="card"><h3 class="h3">Dates & prices</h3><p class="note">If JAMB changes a date, change it here and every student's countdown updates.</p>${rows.map(([k, l, t]) => `<form class="setrow" data-set="${k}"><label for="set_${k}">${esc(l)}</label><input id="set_${k}" type="${t}" value="${esc(s[k] || '')}"><button class="btn-nv sm" type="submit">Save</button></form>`).join('')}</div>`;
   }
   document.addEventListener('submit', async e => {
