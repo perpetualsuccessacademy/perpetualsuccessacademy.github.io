@@ -41,7 +41,8 @@ const DEFAULT_SETTINGS = [
   ['utme_start', '2027-03-15'],
   ['utme_end', '2027-03-25'],
   ['jamb_mock', '2027-02-20'],
-  ['price_app', '3000'],
+  ['price_app', '2000'],
+  ['price_note', '2000'],
   ['price_app_premium', '2000'],
   ['price_class', '6000'],
   ['reg_start', ''],
@@ -295,7 +296,9 @@ const ITEMS = {
   CLASS_APP: { label: 'Premium Class + App', key: null, cls: true, app: true }
 };
 function priceOf_(item, s) {
-  if (item === 'CLASS_APP') return Number(s.price_class) + Number(s.price_app_premium);
+  if (item === 'CLASS_APP') return Number(s.price_class) + Number(s.price_app);
+  const nm = String(item).match(/^NOTE:(.+)$/);
+  if (nm) return noteRow_(nm[1]) ? Number(s.price_note || 2000) : 0;
   if (ITEMS[item]) return Number(s[ITEMS[item].key]);
   const m = String(item).match(/^BOOK:(.+)$/);
   if (m) { const b = tab_('Books').rows.find(r => String(r.BookID) === m[1]); return b ? Number(b.Price) : 0; }
@@ -326,9 +329,9 @@ function applyPayment_(p, mt) {
   const ext = cur => addMonths_(active_(cur) ? asYmd_(cur) : today, months);
   const info = ITEMS[item];
 
-  if (/^BOOK:/.test(item)) {
+  if (/^(BOOK|NOTE):/.test(item)) {
     if (!m) m = createMember_(mt, 'FREE', p);
-    append_('Purchases', { Time: new Date(), MemberID: String(m.ID), Phone: phone, BookID: item.slice(5) });
+    append_('Purchases', { Time: new Date(), MemberID: String(m.ID), Phone: phone, BookID: /^NOTE:/.test(item) ? item : item.slice(5) });
     return 'DONE · ' + m.ID + ' · PIN ' + m.PIN;
   }
   if (!info) throw new Error('unknown item');
@@ -410,7 +413,7 @@ const API = {
     const books = tab_('Books').rows.map(r => ({ id: String(r.BookID), title: String(r.Title), price: Number(r.Price) || 0, desc: String(r.Description), cover: String(r.Cover), status: String(r.Status || 'SOON').toUpperCase(), sample: !!String(r.Sample || '') }));
     const topics = topicCounts_();
     return {
-      ok: true, settings: { utmeStart: s.utme_start, utmeEnd: s.utme_end, jambMock: s.jamb_mock, regStart: s.reg_start, regEnd: s.reg_end, prices: { APP: priceOf_('APP', s), APP_PREMIUM: priceOf_('APP_PREMIUM', s), CLASS: priceOf_('CLASS', s), CLASS_APP: priceOf_('CLASS_APP', s) } },
+      ok: true, settings: { utmeStart: s.utme_start, utmeEnd: s.utme_end, jambMock: s.jamb_mock, regStart: s.reg_start, regEnd: s.reg_end, prices: { APP: priceOf_('APP', s), APP_PREMIUM: priceOf_('APP_PREMIUM', s), CLASS: priceOf_('CLASS', s), CLASS_APP: priceOf_('CLASS_APP', s), NOTE: Number(s.price_note || 2000) } },
       videos: vids, news, messages: msgs, books, topics, nextMock: mockPublic_(nextMock_()), qod: safeQod_(), banners: banners_(), timetable: timetable_(), today, now: Date.now()
     };
   },
@@ -438,11 +441,11 @@ const API = {
   pay(b) {
     const s = settings_();
     const item = String(b.item || '');
-    if (!ITEMS[item] && !/^BOOK:/.test(item)) return { ok: false, msg: 'Pick a plan.' };
+    if (!ITEMS[item] && !/^(BOOK|NOTE):/.test(item)) return { ok: false, msg: 'Pick a plan.' };
     const name = clean_(b.name, 80).trim(), phone = phoneKey_(b.phone);
     if (name.length < 3) return { ok: false, msg: 'Type your full name.' };
     if (phone.length !== 10) return { ok: false, msg: 'Type a correct phone number, e.g. 0803 123 4567.' };
-    const months = /^BOOK:/.test(item) ? 1 : Math.min(6, Math.max(1, Number(b.months) || 1));
+    const months = /^(BOOK|NOTE):/.test(item) ? 1 : Math.min(6, Math.max(1, Number(b.months) || 1));
     let subjects = '';
     if (ITEMS[item] && ITEMS[item].cls) {
       const subs = String(b.subjects || '').split(',').map(x => x.trim()).filter(x => SUBJECTS.indexOf(x) >= 0);
@@ -457,7 +460,7 @@ const API = {
     const amount = priceOf_(item, s) * months;
     if (!amount) return { ok: false, msg: 'That item is not on sale yet.' };
     append_('Payments', { Time: new Date(), Name: name, Phone: phone, Item: item, Months: months, Amount: amount, Subjects: subjects, Approved: false, Status: '', Claim: hash_(b.claim) });
-    return { ok: true, amount, label: ITEMS[item] ? ITEMS[item].label : 'Book' };
+    return { ok: true, amount, label: ITEMS[item] ? ITEMS[item].label : /^NOTE:/.test(item) ? 'Topic note' : 'Book' };
   },
 
   checkPay(b) {
@@ -500,9 +503,9 @@ const MEMBER_API = {
 
   notesList(b, m) {
     const sh = SpreadsheetApp.getActive().getSheetByName('Notes');
-    if (!sh) return { ok: true, notes: [], full: canStudy_(m) };
+    if (!sh) return { ok: true, notes: [], full: false, owned: [] };
     const list = tab_('Notes').rows.map(r => ({ id: String(r.NID), s: String(r.Subject), t: String(r.Topic), title: String(r.Title), words: String(r.Body).split(/\s+/).length }));
-    return { ok: true, notes: list, full: canStudy_(m), free: freeNoteIds_(list) };
+    return { ok: true, notes: list, full: false, free: freeNoteIds_(list), owned: ownedNotes_(m), price: Number(settings_().price_note || 2000) };
   },
 
   note(b, m) {
@@ -511,7 +514,7 @@ const MEMBER_API = {
     const rows = tab_('Notes').rows, r = rows.find(x => String(x.NID) === String(b.id));
     if (!r) return { ok: false, msg: 'Note not found.' };
     const list = rows.map(x => ({ id: String(x.NID), s: String(x.Subject) }));
-    if (!canStudy_(m) && freeNoteIds_(list).indexOf(String(r.NID)) < 0) return { ok: false, locked: true, msg: 'Get App Access to read every note. The first note in each subject is free.' };
+    if (freeNoteIds_(list).indexOf(String(r.NID)) < 0 && ownedNotes_(m).indexOf(String(r.NID)) < 0) return { ok: false, locked: true, buy: String(r.NID), price: Number(settings_().price_note || 2000), msg: 'This note costs ₦' + Number(settings_().price_note || 2000).toLocaleString() + ' and stays yours until your UTME. The first note in each subject is free.' };
     return { ok: true, note: { id: String(r.NID), s: String(r.Subject), t: String(r.Topic), title: String(r.Title), body: String(r.Body) } };
   },
 
@@ -1095,7 +1098,7 @@ const STAFF_API = {
   },
 
   adminSetting(b) {
-    const allowed = ['utme_start', 'utme_end', 'jamb_mock', 'price_app', 'price_app_premium', 'price_class', 'reg_year', 'reg_start', 'reg_end'];
+    const allowed = ['utme_start', 'utme_end', 'jamb_mock', 'price_app', 'price_app_premium', 'price_class', 'price_note', 'reg_year', 'reg_start', 'reg_end'];
     const k = String(b.key);
     if (allowed.indexOf(k) < 0) return { ok: false, msg: 'Unknown setting.' };
     const t = tab_('Settings');
@@ -1285,4 +1288,14 @@ function timetable_() {
   if (!sh) return [];
   return tab_('Timetable').rows.map(r => ({ id: String(r.ID), day: String(r.Day), slot: String(r.Slot), subject: String(r.Subject), tutor: String(r.Tutor), topic: String(r.Topic) }))
     .sort((a, b) => DAYS_.indexOf(a.day) - DAYS_.indexOf(b.day) || SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot));
+}
+
+/** Topic notes are bought one by one (Purchases rows with BookID 'NOTE:<NID>'). */
+function ownedNotes_(m) {
+  if (!m) return [];
+  return tab_('Purchases').rows.filter(r => /^NOTE:/.test(String(r.BookID)) && (String(r.MemberID) === String(m.ID) || phoneKey_(r.Phone) === phoneKey_(m.Phone))).map(r => String(r.BookID).slice(5));
+}
+function noteRow_(id) {
+  const sh = SpreadsheetApp.getActive().getSheetByName('Notes');
+  return sh ? tab_('Notes').rows.find(r => String(r.NID) === String(id)) : null;
 }
