@@ -38,12 +38,26 @@
     if (who === 'staff') body.token = S.stok;
     let d;
     if (C.apiUrl === 'demo') d = await window.PSA_DEMO.call(body);
-    else { const r = await fetch(C.apiUrl, { method: 'POST', body: JSON.stringify(body) }); d = await r.json(); }
+    else { const r = await fetch(C.apiUrl, { method: 'POST', body: JSON.stringify(body) }); if (!r.ok) throw new Error('busy'); d = await r.json(); }
     if (d && d.auth === false) {
       if (who === 'staff') staffLogout(); else if (who === 'member') logout();
       toast(d.msg || 'Please log in again.');
     }
     return d;
+  }
+  /** For mock day: tries again quietly when the server is busy or the network blips. */
+  async function apiRetry(action, data, who, tries, onWait) {
+    let last = null;
+    for (let i = 0; i < tries; i++) {
+      try {
+        const d = await api(action, data, who);
+        if (d && (d.ok || d.auth === false || !(d.retry || /^Server error|busy|too many|timed out|lock/i.test(String(d.msg || ''))))) return d;
+        last = d;
+      } catch (e) { last = null; }
+      if (i < tries - 1) { if (onWait) onWait(i + 1); await new Promise(r => setTimeout(r, Math.min(12000, 2000 * (i + 1)) + Math.random() * 1500)); }
+    }
+    if (last) return last;
+    throw new Error('net');
   }
   const NET = 'Could not reach PSA. Check your internet and try again.';
   const OFF = 'The app is not connected to the PSA sheet yet.';
@@ -1207,7 +1221,12 @@
     $('exMapNote').textContent = cfg.instant ? 'Green: right · red: wrong.' : 'Green: answered.';
     location.hash = '#exam'; drawExam(); runTimer();
     clearInterval(autosave);
-    if (cfg.mode === 'mock') autosave = setInterval(saveMock, 30000);
+    clearInterval(startExam.keep);
+    if (cfg.mode === 'mock') {
+      saveMock.last = JSON.stringify(mockAnswers());
+      autosave = setInterval(saveMock, 45000 + Math.floor(Math.random() * 15000)); // spread out so 150 phones don't all save at once
+      startExam.keep = setInterval(() => { if (EX && EX.mode === 'mock') { try { store.set('mockAns_' + EX.mockId, mockAnswers()); } catch (e) { } } else clearInterval(startExam.keep); }, 5000);
+    }
   }
   const key = (s, i) => s + ':' + i;
   function drawExam() {
@@ -1276,24 +1295,39 @@
     $('modal').classList.remove('hide'); $('modalYes').focus();
   }
   function mockAnswers() { const out = {}; EX.subjects.forEach(s => EX.bySub[s].forEach((q, i) => { const a = EX.ans[key(s, i)]; if (a !== undefined) out[q.id] = a; })); return out; }
-  async function saveMock() { if (!EX || EX.mode !== 'mock') return; try { await api('mockSave', { mockId: EX.mockId, answers: mockAnswers() }, 'member'); } catch (e) { } }
+  async function saveMock() {
+    if (!EX || EX.mode !== 'mock') return;
+    const a = mockAnswers(), j = JSON.stringify(a);
+    try { store.set('mockAns_' + EX.mockId, a); } catch (e) { }
+    if (j === saveMock.last) return; // nothing new to save
+    try { const d = await api('mockSave', { mockId: EX.mockId, answers: a }, 'member'); if (d && d.ok) saveMock.last = j; } catch (e) { }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden && EX && EX.mode === 'mock') saveMock(); });
+  async function submitMock(mockId, answers, box) {
+    store.set('pendingSubmit', { mockId, answers, at: Date.now() });
+    const say = n => { if (box) box.innerHTML = `<div class="card"><p>Submitting your answers…</p><p class="note">The server is busy${n > 1 ? ' (try ' + (n + 1) + ')' : ''}. Keep this page open — we keep trying.</p></div>`; };
+    try {
+      const d = await apiRetry('mockSubmit', { mockId, answers }, 'member', 8, say);
+      if (d.ok) { store.set('pendingSubmit', null); store.set('mockAns_' + mockId, null); toast('✅ Mock submitted. Results drop at ' + (d.resultsAt ? fmtHM(d.resultsAt) : '11:00 pm') + '.', 5000); return { ok: true }; }
+      if (!/^Server error/.test(String(d.msg || ''))) store.set('pendingSubmit', null);
+      return { ok: false, msg: d.msg || 'Could not submit.' };
+    } catch (e) { return { ok: false, net: true }; }
+  }
   async function finish() {
     if (!EX) return;
     clearInterval(tick); clearInterval(autosave); closeModal();
     if (EX.mode === 'mock') {
       const ex = EX, answers = mockAnswers();
       EX = null; $('timer').classList.add('hide');
+      S.submitting = true;
       $('mockBox').innerHTML = '<div class="card"><p>Submitting your answers…</p></div>';
       location.hash = '#mock';
-      for (let t = 0; t < 3; t++) {
-        try {
-          const d = await api('mockSubmit', { mockId: ex.mockId, answers }, 'member');
-          if (d.ok) { toast('✅ Mock submitted. Results drop at ' + (d.resultsAt ? fmtHM(d.resultsAt) : '11:00 pm') + '.', 5000); await loadMe(); drawMock(); return; }
-          $('mockBox').innerHTML = `<div class="card"><p class="err">${esc(d.msg || 'Could not submit.')}</p></div>`; return;
-        } catch (err) { await new Promise(r => setTimeout(r, 2500)); }
-      }
-      $('mockBox').innerHTML = `<div class="card"><p class="err">We could not reach PSA to submit. Your answers were saved every 30 seconds, and the last save will be marked. Check your internet.</p><button class="btn-or" type="button" id="retrySub">Try again</button></div>`;
-      $('retrySub').onclick = async () => { try { const d = await api('mockSubmit', { mockId: ex.mockId, answers }, 'member'); if (d.ok) { await loadMe(); drawMock(); } } catch (e) { toast(NET); } };
+      const r = await submitMock(ex.mockId, answers, $('mockBox'));
+      S.submitting = false;
+      if (r.ok) { await loadMe(); drawMock(); return; }
+      if (!r.net) { $('mockBox').innerHTML = `<div class="card"><p class="err">${esc(r.msg)}</p></div>`; return; }
+      $('mockBox').innerHTML = `<div class="card"><p class="err">We could not reach PSA to submit. Your answers are kept on this phone, and your last autosave is also on the server. Check your internet, then tap Try again (within 5 minutes is best).</p><button class="btn-or" type="button" id="retrySub">Try again</button></div>`;
+      $('retrySub').onclick = async () => { $('retrySub').disabled = true; const x = await submitMock(ex.mockId, answers, null); if (x.ok) { await loadMe(); drawMock(); } else { $('retrySub').disabled = false; toast(x.msg || NET); } };
       return;
     }
     const per = {};
@@ -1402,6 +1436,15 @@
     box.innerHTML = '<p class="note">Loading…</p>';
     await loadMe();
     const mk = S.me && S.me.mock, me = meV();
+    const pend = store.get('pendingSubmit', null);
+    if (pend && !S.submitting && mk && mk.id === pend.mockId && mk.attempt !== 'submitted' && Date.now() - pend.at < 3 * 3600000) {
+      box.innerHTML = '<div class="card"><p>Sending the answers saved on this phone…</p></div>';
+      const r = await submitMock(pend.mockId, pend.answers, box);
+      if (r.ok) await loadMe();
+      else if (r.net) { box.innerHTML = `<div class="card"><p class="err">Your answers are saved on this phone but could not be sent yet. Check your internet.</p><button class="btn-or" type="button" onclick="location.reload()">Try again</button></div>`; return; }
+      return drawMock();
+    }
+    if (pend && (!mk || mk.id !== pend.mockId || mk.attempt === 'submitted')) store.set('pendingSubmit', null);
     if (!mk) { box.innerHTML = `<h1 class="h1">PSA Mock</h1><div class="card"><p>No mock is scheduled right now. The next biweekly mock will show here.</p>${S.me && S.me.lastMock ? `<button class="btn-or" type="button" data-res="${esc(S.me.lastMock.id)}">See my last result</button>` : ''}</div>`; return; }
     const info = `<div class="mockinfo"><div><b>${esc(fmtD(mk.opens))}</b><span>date</span></div><div><b>${esc(fmtHM(mk.opens))} – ${esc(fmtHM(mk.closes))}</b><span>start any time in this window</span></div><div><b>${esc(mk.perSubject * 4)} questions</b><span>${esc(mk.perSubject)} per subject</span></div><div><b>${esc(mk.minutes)} minutes</b><span>once you start</span></div><div><b>${esc(fmtHM(mk.resultsAt))}</b><span>results for everyone</span></div></div>`;
     let act = '';
@@ -1445,14 +1488,18 @@
   }
   async function startMock(mk) {
     try {
+      if (startMock.busy) return; startMock.busy = true;
       $('mkStart') && ($('mkStart').textContent = 'Opening your paper…');
-      const d = await api('mockStart', { mockId: mk.id, subjects: mockPicked.join(',') }, 'member');
+      const d = await apiRetry('mockStart', { mockId: mk.id, subjects: mockPicked.join(',') }, 'member', 6, n => { $('mkStart') && ($('mkStart').textContent = 'Busy, trying again… (' + (n + 1) + ')'); });
+      startMock.busy = false;
       if (!d.ok) { toast(d.msg, 5000); drawMock(); return; }
       const qs = d.questions.map(q => ({ id: q.id, s: q.s, q: q.q, o: q.o, img: q.img }));
       const ans = {};
       d.subjects.forEach(s => qs.filter(q => q.s === s).forEach((q, i) => { if (d.answers[q.id] !== undefined) ans[s + ':' + i] = Number(d.answers[q.id]); }));
+      const local = store.get('mockAns_' + mk.id, null); // answers kept on this phone beat an older server autosave
+      if (local) d.subjects.forEach(s => qs.filter(q => q.s === s).forEach((q, i) => { if (local[q.id] !== undefined) ans[s + ':' + i] = Number(local[q.id]); }));
       startExam({ title: d.title, mode: 'mock', mockId: mk.id, subjects: d.subjects, questions: qs, end: Date.now() + (d.endsAt - d.now), ans, scale400: true });
-    } catch (err) { toast(errMsg(err)); drawMock(); }
+    } catch (err) { startMock.busy = false; toast(errMsg(err)); drawMock(); }
   }
   async function showMockResult(id) {
     const box = $('mockBox');

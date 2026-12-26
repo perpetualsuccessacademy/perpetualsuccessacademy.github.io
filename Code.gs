@@ -271,6 +271,7 @@ if (m) { const b = tab_('Books').rows.find(r => String(r.BookID) === m[1]); retu
 return 0;
 }
 function processPayments_() {
+if (!tab_('Payments').rows.some(r => r.Approved === true && !String(r.Status))) return; // nothing to apply: no lock needed
 const lock = LockService.getScriptLock();
 if (!lock.tryLock(20000)) return;
 try {
@@ -347,7 +348,6 @@ if (!STAFF_API[a]) return json_({ ok: false, msg: 'Unknown request' });
 if (!canDo_(staff, a)) return json_({ ok: false, msg: "Your staff role can't do this. Ask the owner." });
 return json_(STAFF_API[a](b, staff));
 }
-processPayments_();
 const mt = tab_('Members');
 const m = mt.rows.find(r => String(r.ID) === tok.k);
 if (!m || blocked_(m)) return json_({ ok: false, auth: false, msg: 'Your account is not active. Please contact PSA.' });
@@ -565,85 +565,72 @@ append_('Results', { Time: new Date(), MemberID: String(m.ID), Name: String(m.Na
 return { ok: true };
 },
 mockStart(b, m) {
-const lock = LockService.getScriptLock(); lock.waitLock(20000);
-try {
 const mk = tab_('Mocks').rows.find(r => String(r.MockID) === String(b.mockId));
 if (!mk) return { ok: false, msg: 'Mock not found.' };
 const st = mockForMember_(mk, m);
 if (!st.canSit) return { ok: false, msg: st.why || 'You cannot sit this mock.' };
-const at = tab_('Attempts');
-let att = at.rows.find(r => String(r.MockID) === String(mk.MockID) && String(r.MemberID) === String(m.ID));
+let att = findAttempt_(String(mk.MockID), String(m.ID));
 const me = memberView_(m);
 if (att && att.SubmittedAt) return { ok: false, msg: 'You have already submitted this mock. Results drop at ' + fmtTime_(asDate_(mk.ResultsAt)) + '.' };
 const now = Date.now(), closes = asDate_(mk.Closes).getTime();
+const qs = mockQs_(String(mk.MockID));
 if (!att) {
 if (now >= closes) return { ok: false, msg: 'This mock has closed.' };
 let subs = me.subjects;
 if (!me.classActive) subs = String(b.subjects || '').split(',').filter(x => SUBJECTS.indexOf(x) >= 0);
 if (subs.length !== 4 || subs.indexOf('English') < 0) return { ok: false, msg: 'Pick English and 3 other subjects.' };
 const per = Number(mk.PerSubject) || 15;
-const qs = tab_('MockQuestions').rows.filter(r => String(r.MockID) === String(mk.MockID));
 const paper = [];
-subs.forEach(sj => {
-qs.filter(r => String(r.Subject) === sj).slice(0, per).forEach(r => paper.push([String(r.QID), shuffle_([0, 1, 2, 3])]));
-});
+subs.forEach(sj => { qs.filter(r => r.Subject === sj).slice(0, per).forEach(r => paper.push([r.QID, shuffle_([0, 1, 2, 3])])); });
 if (!paper.length) return { ok: false, msg: 'The questions for this mock are not ready yet.' };
 shuffle_(paper);
 const ends = Math.min(now + (Number(mk.Minutes) || 30) * 60000, closes);
-append_('Attempts', { MockID: String(mk.MockID), MemberID: String(m.ID), Name: String(m.Name), Subjects: subs.join(', '), StartedAt: new Date(now), EndsAt: new Date(ends), SubmittedAt: '', Paper: JSON.stringify(paper), Answers: '', Scores: '', Total: '' });
-att = tab_('Attempts').rows.find(r => String(r.MockID) === String(mk.MockID) && String(r.MemberID) === String(m.ID));
+const sh = SpreadsheetApp.getActive().getSheetByName('Attempts');
+const o = { MockID: String(mk.MockID), MemberID: String(m.ID), Name: String(m.Name), Subjects: subs.join(', '), StartedAt: new Date(now), EndsAt: new Date(ends), SubmittedAt: '', Paper: JSON.stringify(paper), Answers: '', Scores: '', Total: '' };
+sh.appendRow(TABS.Attempts.map(h => o[h]));
+att = findAttempt_(String(mk.MockID), String(m.ID)); // the first row wins if a student tapped twice
+if (!att) return { ok: false, retry: true, msg: 'Busy. Please tap Start again.' };
 }
 const paper = JSON.parse(att.Paper);
-const byId = {}; tab_('MockQuestions').rows.forEach(r => { if (String(r.MockID) === String(mk.MockID)) byId[String(r.QID)] = r; });
+const byId = {}; qs.forEach(r => { byId[r.QID] = r; });
 const questions = paper.map(p => {
 const r = byId[p[0]] || {};
-const opts = [r.A, r.B, r.C, r.D].map(String);
-return { id: p[0], s: String(r.Subject), q: String(r.Question || ''), img: String(r.Image || ''), o: p[1].map(i => opts[i]) };
+const opts = [r.A, r.B, r.C, r.D].map(x => String(x == null ? '' : x));
+return { id: p[0], s: String(r.Subject || ''), q: String(r.Question || ''), img: String(r.Image || ''), o: p[1].map(i => opts[i]) };
 });
 return { ok: true, endsAt: asDate_(att.EndsAt).getTime(), now, title: String(mk.Title), subjects: String(att.Subjects).split(',').map(x => x.trim()), questions, answers: att.Answers ? JSON.parse(att.Answers) : {} };
-} finally { lock.releaseLock(); }
 },
 mockSave(b, m) { // autosave answers while sitting
-const at = tab_('Attempts');
-const att = at.rows.find(r => String(r.MockID) === String(b.mockId) && String(r.MemberID) === String(m.ID));
+const att = findAttempt_(String(b.mockId), String(m.ID));
 if (!att || att.SubmittedAt) return { ok: false };
-if (Date.now() > asDate_(att.EndsAt).getTime() + 60000) return { ok: false };
-setCell_(at, att, 'Answers', JSON.stringify(b.answers || {}));
+if (Date.now() > asDate_(att.EndsAt).getTime() + MOCK_GRACE_) return { ok: false };
+att._sh.getRange(att._r, att._head.indexOf('Answers') + 1).setValue(JSON.stringify(b.answers || {}));
 return { ok: true };
 },
 mockSubmit(b, m) {
-const lock = LockService.getScriptLock(); lock.waitLock(20000);
-try {
-const at = tab_('Attempts');
-const att = at.rows.find(r => String(r.MockID) === String(b.mockId) && String(r.MemberID) === String(m.ID));
+const att = findAttempt_(String(b.mockId), String(m.ID));
 if (!att) return { ok: false, msg: 'No attempt found.' };
-if (att.SubmittedAt) return { ok: true, already: true };
+if (att.SubmittedAt) return { ok: true, already: true, resultsAt: mockResultsAt_(b.mockId) };
 let answers = b.answers || {};
-if (Date.now() > asDate_(att.EndsAt).getTime() + 90000) answers = att.Answers ? JSON.parse(att.Answers) : {};
+if (Date.now() > asDate_(att.EndsAt).getTime() + MOCK_GRACE_) answers = att.Answers ? JSON.parse(att.Answers) : {};
 const graded = gradeAttempt_(att, answers);
-setCell_(at, att, 'Answers', JSON.stringify(answers));
-setCell_(at, att, 'Scores', JSON.stringify(graded.scores));
-setCell_(at, att, 'Total', graded.total);
-setCell_(at, att, 'SubmittedAt', new Date());
-const mk = tab_('Mocks').rows.find(r => String(r.MockID) === String(b.mockId));
-return { ok: true, resultsAt: asDate_(mk.ResultsAt).getTime() };
-} finally { lock.releaseLock(); }
+writeAttempt_(att, { Answers: JSON.stringify(answers), Scores: JSON.stringify(graded.scores), Total: graded.total, SubmittedAt: new Date() });
+return { ok: true, resultsAt: mockResultsAt_(b.mockId) };
 },
 mockResult(b, m) {
 const mk = tab_('Mocks').rows.find(r => String(r.MockID) === String(b.mockId));
 if (!mk) return { ok: false, msg: 'Mock not found.' };
 if (asDate_(mk.ResultsAt).getTime() > Date.now()) return { ok: false, wait: true, msg: 'Results drop at ' + fmtTime_(asDate_(mk.ResultsAt)) + '.' };
-closeOpenAttempts_(String(mk.MockID));
-const att = tab_('Attempts').rows.find(r => String(r.MockID) === String(mk.MockID) && String(r.MemberID) === String(m.ID));
-if (!att) return { ok: false, msg: 'You did not sit this mock.' };
 const rank = ranking_(String(mk.MockID));
+const att = findAttempt_(String(mk.MockID), String(m.ID));
+if (!att) return { ok: false, msg: 'You did not sit this mock.' };
 const pos = rank.findIndex(r => r.id === String(m.ID));
-const byId = {}; tab_('MockQuestions').rows.forEach(r => { if (String(r.MockID) === String(mk.MockID)) byId[String(r.QID)] = r; });
+const byId = {}; mockQs_(String(mk.MockID)).forEach(r => { byId[r.QID] = r; });
 const answers = att.Answers ? JSON.parse(att.Answers) : {};
 const review = JSON.parse(att.Paper).map(p => {
 const r = byId[p[0]] || {};
-const opts = [r.A, r.B, r.C, r.D].map(String);
-const correct = 'ABCD'.indexOf(String(r.Answer).trim().toUpperCase());
+const opts = [r.A, r.B, r.C, r.D].map(x => String(x == null ? '' : x));
+const correct = 'ABCD'.indexOf(String(r.Answer || '').trim().toUpperCase());
 return { s: String(r.Subject), q: String(r.Question || ''), img: String(r.Image || ''), o: p[1].map(i => opts[i]), a: p[1].indexOf(correct), mine: answers[p[0]] === undefined ? null : Number(answers[p[0]]), e: String(r.Explanation || '') };
 });
 return { ok: true, title: String(mk.Title), date: asYmd_(mk.Opens), scores: JSON.parse(att.Scores || '{}'), total: Number(att.Total) || 0, position: pos + 1, of: rank.length, top: rank.slice(0, 10).map(r => ({ name: r.name, total: r.total })), review };
@@ -696,7 +683,7 @@ return { id: String(mk.MockID), title: String(mk.Title), opens: asDate_(mk.Opens
 }
 function mockForMember_(mk, m) {
 const me = memberView_(m), v = mockPublic_(mk), now = Date.now();
-const att = tab_('Attempts').rows.find(r => String(r.MockID) === v.id && String(r.MemberID) === String(m.ID));
+const att = attLite_().find(r => String(r.MockID) === v.id && String(r.MemberID) === String(m.ID));
 v.allowed = me.classActive || (v.audience === 'ALL' && me.appActive);
 v.status = now < v.opens ? 'soon' : now < v.closes ? 'open' : now < v.resultsAt ? 'closed' : 'results';
 v.attempt = att ? (att.SubmittedAt ? 'submitted' : (asDate_(att.EndsAt).getTime() < now ? 'timeup' : 'running')) : 'none';
@@ -709,14 +696,14 @@ return v;
 }
 function lastResultMock_(m) {
 const now = Date.now();
-const ids = {}; tab_('Attempts').rows.forEach(r => { if (String(r.MemberID) === String(m.ID)) ids[String(r.MockID)] = 1; });
+const ids = {}; attLite_().forEach(r => { if (String(r.MemberID) === String(m.ID)) ids[String(r.MockID)] = 1; });
 const mocks = tab_('Mocks').rows.filter(r => ids[String(r.MockID)] && asDate_(r.ResultsAt).getTime() <= now);
 mocks.sort((x, y) => asDate_(y.ResultsAt) - asDate_(x.ResultsAt));
 return mocks[0] ? { id: String(mocks[0].MockID), title: String(mocks[0].Title) } : null;
 }
 function gradeAttempt_(att, answers) {
 const paper = JSON.parse(att.Paper);
-const byId = {}; tab_('MockQuestions').rows.forEach(r => { if (String(r.MockID) === String(att.MockID)) byId[String(r.QID)] = r; });
+const byId = {}; mockQs_(String(att.MockID)).forEach(r => { byId[r.QID] = r; });
 const per = {};
 paper.forEach(p => {
 const r = byId[p[0]]; if (!r) return;
@@ -728,20 +715,107 @@ const scores = {}; let total = 0;
 Object.keys(per).forEach(s => { const sc = Math.round(per[s].c / per[s].n * 100); scores[s] = { c: per[s].c, n: per[s].n, score: sc }; total += sc; });
 return { scores, total };
 }
+const MOCK_GRACE_ = 5 * 60000; // answers are accepted up to 5 minutes after time is up (slow networks, busy server)
+function attLite_() {
+const sh = SpreadsheetApp.getActive().getSheetByName('Attempts'), n = sh.getLastRow();
+if (n < 2) return [];
+const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+const iP = head.indexOf('Paper'), iA = head.indexOf('Answers');
+if (iP < 0 || iA !== iP + 1) return tab_('Attempts').rows; // unusual column order: read everything
+const left = sh.getRange(2, 1, n - 1, iP).getValues(), w = head.length - iA - 1;
+const right = w > 0 ? sh.getRange(2, iA + 2, n - 1, w).getValues() : [];
+const out = [];
+for (let i = 0; i < n - 1; i++) {
+if (left[i][0] === '' && left[i][1] === '') continue;
+const o = { _r: i + 2 };
+for (let j = 0; j < iP; j++) o[head[j]] = left[i][j];
+for (let j = 0; j < w; j++) o[head[iA + 1 + j]] = right[i][j];
+out.push(o);
+}
+return out;
+}
+function findAttempt_(mockId, memberId) {
+const sh = SpreadsheetApp.getActive().getSheetByName('Attempts'), n = sh.getLastRow();
+if (n < 2) return null;
+const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+const iM = head.indexOf('MockID'), iU = head.indexOf('MemberID');
+const c0 = Math.min(iM, iU), c1 = Math.max(iM, iU);
+const ids = sh.getRange(2, c0 + 1, n - 1, c1 - c0 + 1).getValues();
+for (let i = 0; i < ids.length; i++) {
+if (String(ids[i][iM - c0]) === mockId && String(ids[i][iU - c0]) === memberId) {
+const v = sh.getRange(i + 2, 1, 1, head.length).getValues()[0], o = { _r: i + 2, _sh: sh, _head: head };
+head.forEach((h, j) => o[h] = v[j]);
+return o;
+}
+}
+return null;
+}
+function writeAttempt_(att, vals) {
+const sh = att._sh || SpreadsheetApp.getActive().getSheetByName('Attempts');
+const head = att._head || sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+const cols = Object.keys(vals).map(k => head.indexOf(k)).filter(i => i >= 0);
+const a = Math.min.apply(null, cols), z = Math.max.apply(null, cols);
+const row = sh.getRange(att._r, a + 1, 1, z - a + 1).getValues()[0];
+Object.keys(vals).forEach(k => { const i = head.indexOf(k); if (i >= 0) row[i - a] = vals[k]; att[k] = vals[k]; });
+sh.getRange(att._r, a + 1, 1, z - a + 1).setValues([row]);
+}
+function mockQs_(mockId) {
+const key = 'mq_' + mockId, hit = cacheGetBig_(key);
+if (hit) return JSON.parse(hit);
+const rows = tab_('MockQuestions').rows.filter(r => String(r.MockID) === mockId)
+.map(r => ({ QID: String(r.QID), Subject: String(r.Subject), Question: String(r.Question || ''), A: String(r.A), B: String(r.B), C: String(r.C), D: String(r.D), Answer: String(r.Answer || ''), Explanation: String(r.Explanation || ''), Image: String(r.Image || '') }));
+cachePutBig_(key, JSON.stringify(rows), 600);
+return rows;
+}
+function mockQsChanged_(mockId) { cacheDelBig_('mq_' + mockId); }
+function mockResultsAt_(mockId) { const mk = tab_('Mocks').rows.find(r => String(r.MockID) === String(mockId)); return mk && asDate_(mk.ResultsAt) ? asDate_(mk.ResultsAt).getTime() : 0; }
+function cachePutBig_(key, text, secs) {
+try {
+if (text.length > 2000000) return;
+const c = CacheService.getScriptCache(), obj = {}; let k = 0;
+for (let p = 0; p < text.length; p += 90000) { obj[key + '_' + k] = text.substr(p, 90000); k++; }
+obj[key + '_n'] = String(k);
+c.putAll(obj, secs);
+} catch (e) { }
+}
+function cacheGetBig_(key) {
+try {
+const c = CacheService.getScriptCache(), n = Number(c.get(key + '_n') || 0);
+if (!n) return null;
+const keys = []; for (let i = 0; i < n; i++) keys.push(key + '_' + i);
+const got = c.getAll(keys), parts = [];
+for (let i = 0; i < n; i++) { if (got[key + '_' + i] == null) return null; parts.push(got[key + '_' + i]); }
+return parts.join('');
+} catch (e) { return null; }
+}
+function cacheDelBig_(key) { try { CacheService.getScriptCache().remove(key + '_n'); } catch (e) { } }
 function closeOpenAttempts_(mockId) { // grade attempts that were never submitted, from their autosave
-const at = tab_('Attempts');
-at.rows.filter(r => String(r.MockID) === mockId && !r.SubmittedAt).forEach(att => {
+const mk = tab_('Mocks').rows.find(r => String(r.MockID) === mockId);
+const props = PropertiesService.getScriptProperties(), done = props.getProperty('closed_' + mockId);
+const settled = mk && asDate_(mk.Closes) && Date.now() > asDate_(mk.Closes).getTime() + MOCK_GRACE_;
+if (done && settled) return; // already graded everyone after the mock closed
+const now = Date.now();
+attLite_().filter(r => String(r.MockID) === mockId && !r.SubmittedAt && asDate_(r.EndsAt) && asDate_(r.EndsAt).getTime() + MOCK_GRACE_ < now).forEach(lite => {
+const att = findAttempt_(mockId, String(lite.MemberID));
+if (!att || att.SubmittedAt || att._r !== lite._r) return;
 const g = gradeAttempt_(att, att.Answers ? JSON.parse(att.Answers) : {});
-setCell_(at, att, 'Scores', JSON.stringify(g.scores));
-setCell_(at, att, 'Total', g.total);
-setCell_(at, att, 'SubmittedAt', asDate_(att.EndsAt));
+writeAttempt_(att, { Scores: JSON.stringify(g.scores), Total: g.total, SubmittedAt: asDate_(att.EndsAt) });
 });
+if (settled) props.setProperty('closed_' + mockId, '1');
 }
 function ranking_(mockId) {
+const cache = CacheService.getScriptCache(), hit = cache.get('rank_' + mockId);
+if (hit) return JSON.parse(hit);
 closeOpenAttempts_(mockId);
-return tab_('Attempts').rows.filter(r => String(r.MockID) === mockId && r.SubmittedAt)
-.map(r => ({ id: String(r.MemberID), name: String(r.Name), total: Number(r.Total) || 0, t: asDate_(r.SubmittedAt).getTime() - asDate_(r.StartedAt).getTime() }))
-.sort((x, y) => y.total - x.total || x.t - y.t);
+const seen = {}, rows = [];
+attLite_().filter(r => String(r.MockID) === mockId && r.SubmittedAt).forEach(r => {
+const id = String(r.MemberID); if (seen[id]) return; seen[id] = 1; // one row per student
+rows.push({ id, name: String(r.Name), total: Number(r.Total) || 0, t: asDate_(r.SubmittedAt).getTime() - asDate_(r.StartedAt).getTime() });
+});
+rows.sort((x, y) => y.total - x.total || x.t - y.t);
+const mk = tab_('Mocks').rows.find(r => String(r.MockID) === mockId);
+if (mk && asDate_(mk.Closes) && Date.now() > asDate_(mk.Closes).getTime() + MOCK_GRACE_) { try { cache.put('rank_' + mockId, JSON.stringify(rows), 300); } catch (e) { } }
+return rows;
 }
 const STAFF_API = {
 staffHome(b, staff) {
@@ -809,6 +883,7 @@ const row = q.qid ? mq.rows.find(r => String(r.QID) === String(q.qid) && String(
 const data = { MockID: String(mk.MockID), QID: row ? String(row.QID) : newId_('Q'), Subject: subject, Question: clean_(q.q, 3000), A: opts[0], B: opts[1], C: opts[2], D: opts[3], Answer: String(q.a), Explanation: clean_(q.e, 2000), Image: img, StaffID: staff.id, Updated: new Date() };
 if (row) TABS.MockQuestions.forEach(h => setCell_(mq, row, h, data[h]));
 else append_('MockQuestions', data);
+mockQsChanged_(String(mk.MockID));
 return { ok: true, qid: data.QID };
 },
 deleteMockQ(b, staff) {
@@ -821,6 +896,7 @@ if (String(row.Subject) !== staff.subject) return { ok: false, msg: 'Not your su
 if (mk && asDate_(mk.Deadline) && asDate_(mk.Deadline).getTime() < Date.now()) return { ok: false, msg: 'The deadline has passed.' };
 }
 mq.sh.deleteRow(row._r);
+mockQsChanged_(String(row.MockID));
 return { ok: true };
 },
 adminOverview(b, staff) {
@@ -961,17 +1037,18 @@ adminNotesUpload(b) {
 const rows = Array.isArray(b.rows) ? b.rows : [];
 ensureCols_('Notes');
 const t = tab_('Notes'), byId = {}; t.rows.forEach(r => { byId[String(r.NID)] = r; });
-let added = 0, updated = 0, skipped = 0;
+let added = 0, updated = 0, skipped = 0; const tooLong = [];
 rows.forEach(r => {
 const id = clean_(r.NID, 40).trim(), subj = String(r.Subject || '').trim(), body = String(r.Body || '');
 if (!id || SUBJECTS.indexOf(subj) < 0 || !String(r.Topic || '').trim() || !body.trim()) { skipped++; return; }
-const vals = { NID: id, Subject: subj, Topic: clean_(r.Topic, 120), Title: clean_(r.Title || r.Topic, 150), Body: body.slice(0, 45000), Updated: new Date() };
+if (body.length > 49000) { tooLong.push(id); skipped++; return; } // a Google Sheets cell holds at most 50,000 characters
+const vals = { NID: id, Subject: subj, Topic: clean_(r.Topic, 120), Title: clean_(r.Title || r.Topic, 150), Body: body, Updated: new Date() };
 if (r.Free !== undefined) vals.Free = /^(yes|true|1|free)$/i.test(String(r.Free).trim()) ? 'YES' : '';
 const ex = byId[id];
 if (ex) { TABS.Notes.forEach(h => { if (vals[h] !== undefined) setCell_(t, ex, h, vals[h]); }); updated++; }
 else { append_('Notes', vals); byId[id] = vals; added++; }
 });
-return { ok: true, added, updated, skipped };
+return { ok: true, added, updated, skipped, tooLong, msg: tooLong.length ? 'Too long for one Sheet cell (split them in two): ' + tooLong.join(', ') : '' };
 },
 adminTimetable(b) { return { ok: true, rows: timetable_() }; },
 adminTimetableAdd(b) {
