@@ -221,6 +221,9 @@ let max = 0; // numbering starts again at 0001 for each new set (year)
 t.rows.forEach(r => { const m = String(r.ID).match(/^PSA\/(?:UTME\/)?(\d+)\/(\d+)$/); if (m && (m[1] === year || '20' + m[1] === year)) max = Math.max(max, Number(m[2])); });
 return 'PSA/UTME/' + year + '/' + String(max + 1).padStart(4, '0');
 }
+function regNo_(v) { const s = String(v || '').trim().toUpperCase().replace(/\s+/g, ''); return /^PSA\/(UTME\/)?\d{2,4}\/\d{1,6}$/.test(s) ? s : ''; }
+const SUB_SHORT_ = { eng: 'English', english: 'English', maths: 'Mathematics', math: 'Mathematics', mth: 'Mathematics', mathematics: 'Mathematics', phy: 'Physics', physics: 'Physics', chem: 'Chemistry', che: 'Chemistry', chm: 'Chemistry', chemistry: 'Chemistry', bio: 'Biology', biology: 'Biology' };
+function subjectsOf_(v) { return String(v || '').split(/[,;\/|]+/).map(x => SUB_SHORT_[x.trim().toLowerCase()] || x.trim()).filter(x => SUBJECTS.indexOf(x) >= 0).filter((x, i, a) => a.indexOf(x) === i); }
 function memberView_(m) {
 const isPrem = String(m.Type).toUpperCase() === 'PREMIUM';
 return {
@@ -1003,7 +1006,13 @@ const lock = LockService.getScriptLock(); lock.waitLock(20000);
 try {
 const mt = tab_('Members');
 if (findMember_(mt, phone)) return { ok: false, msg: 'Someone with this phone number is already in the app.' };
-const o = { ID: type === 'PREMIUM' ? nextRegNo_(mt) : phone, Type: type, Name: name, Phone: phone, PIN: randDigits_(4), Subjects: subjects, ClassExpiry: type === 'PREMIUM' ? ymd(m.classExpiry) : '', AppExpiry: ymd(m.appExpiry), Avatar: '', Badge: m.founding ? 'FOUNDING' : '', Active: 'YES', Joined: today_() };
+let id = '';
+if (type === 'PREMIUM' && String(m.id || '').trim()) {
+id = regNo_(m.id);
+if (!id) return { ok: false, msg: 'That reg number does not look right. Use the PSA format, e.g. PSA/UTME/2027/0045, or leave it empty.' };
+if (mt.rows.some(r => String(r.ID).toUpperCase() === id)) return { ok: false, msg: id + ' already belongs to another student.' };
+}
+const o = { ID: type === 'PREMIUM' ? (id || nextRegNo_(mt)) : phone, Type: type, Name: name, Phone: phone, PIN: randDigits_(4), Subjects: subjects, ClassExpiry: type === 'PREMIUM' ? ymd(m.classExpiry) : '', AppExpiry: ymd(m.appExpiry), Avatar: '', Badge: m.founding ? 'FOUNDING' : '', Active: 'YES', Joined: today_() };
 append_('Members', o);
 return { ok: true, id: o.ID, pin: o.PIN, name };
 } finally { lock.releaseLock(); }
@@ -1374,6 +1383,97 @@ append_('AccessLog', { Time: new Date(), MemberID: String(m.ID), Name: String(m.
 const fresh = tab_('Members').rows.find(r => String(r.ID) === String(b.id));
 return { ok: true, change, member: Object.assign(memberView_(fresh), { pin: String(fresh.PIN), active: String(fresh.Active || 'YES') }) };
 },
+adminImportStudents(b) {
+const rows = Array.isArray(b.rows) ? b.rows.slice(0, 100) : [];
+if (!rows.length) return { ok: false, msg: 'No students in the file.' };
+const ymd = v => { const s = String(v || '').trim(); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : ''; };
+const lock = LockService.getScriptLock(); lock.waitLock(25000);
+try {
+textCols_('Members', ['ID', 'Phone', 'PIN', 'Subjects']);
+const mt = tab_('Members'), ids = {}, phones = {};
+mt.rows.forEach(r => { ids[String(r.ID).toUpperCase()] = 1; phones[phoneKey_(r.Phone)] = 1; });
+const good = [], bad = [];
+rows.forEach((r, i) => {
+const n = Number(r._n) || i + 1, name = clean_(r.Name, 80).trim(), phone = phoneKey_(r.Phone), subs = subjectsOf_(r.Subjects);
+const given = String(r.RegNumber || '').trim(), id = given ? regNo_(given) : '';
+const why = name.length < 3 ? 'no full name' : phone.length !== 10 ? 'phone number is not right' : phones[phone] ? 'phone already in the app' : given && !id ? 'reg number not in PSA format' : id && ids[id] ? id + ' already used' : subs.length !== 4 || subs.indexOf('English') < 0 ? 'needs English + 3 subjects' : (String(r.ClassEnds || '').trim() && !ymd(r.ClassEnds)) ? 'class end date must look like 2027-01-31' : (String(r.AppEnds || '').trim() && !ymd(r.AppEnds)) ? 'app end date must look like 2027-01-31' : '';
+if (why) { bad.push({ n, name, why }); return; }
+phones[phone] = 1; if (id) ids[id] = 1;
+good.push({ id, name, phone, subjects: subs.join(', '), ce: ymd(r.ClassEnds), ae: ymd(r.AppEnds) });
+});
+const year = (() => { let y = String(settings_().reg_year || '2027'); return y.length === 2 ? '20' + y : y; })();
+let max = 0; Object.keys(ids).forEach(k => { const m = k.match(/^PSA\/(?:UTME\/)?(\d+)\/(\d+)$/); if (m && (m[1] === year || '20' + m[1] === year)) max = Math.max(max, Number(m[2])); });
+const today = today_(), out = [];
+const vals = good.map(g => { const id = g.id || ('PSA/UTME/' + year + '/' + String(++max).padStart(4, '0')), pin = randDigits_(4); out.push({ id, name: g.name, phone: g.phone, pin }); const o = { ID: id, Type: 'PREMIUM', Name: g.name, Phone: g.phone, PIN: pin, Subjects: g.subjects, ClassExpiry: g.ce, AppExpiry: g.ae, Avatar: '', Badge: '', Active: 'YES', Joined: today }; return mt.head.map(h => o[h] === undefined ? '' : o[h]); });
+if (vals.length) { const start = nextRow_(mt.sh); room_(mt.sh, start + vals.length + 50); mt.sh.getRange(start, 1, vals.length, mt.head.length).setValues(vals); }
+return { ok: true, added: out, bad };
+} finally { lock.releaseLock(); }
+},
+adminMemberEdit(b, staff) {
+const mt = tab_('Members'), m = mt.rows.find(r => String(r.ID) === String(b.id));
+if (!m) return { ok: false, msg: 'Student not found.' };
+const name = clean_(b.name, 80).trim(), phone = phoneKey_(b.phone), subs = subjectsOf_(b.subjects);
+if (name.length < 3) return { ok: false, msg: 'Type the full name.' };
+if (phone.length !== 10) return { ok: false, msg: 'Type a correct phone number.' };
+if (phone !== phoneKey_(m.Phone) && mt.rows.some(r => r !== m && phoneKey_(r.Phone) === phone)) return { ok: false, msg: 'Another student already has this phone number.' };
+if (String(m.Type).toUpperCase() === 'APP' && phone !== phoneKey_(m.Phone)) return { ok: false, msg: 'App Access students log in with their phone number, so it cannot be changed here.' };
+if (String(m.Type).toUpperCase() === 'PREMIUM' && (subs.length !== 4 || subs.indexOf('English') < 0)) return { ok: false, msg: 'Pick English and 3 other subjects.' };
+const changes = [];
+if (name !== String(m.Name)) { changes.push('name'); setCell_(mt, m, 'Name', name); }
+if (phone !== phoneKey_(m.Phone)) { changes.push('phone'); setCell_(mt, m, 'Phone', phone); }
+if (String(m.Type).toUpperCase() === 'PREMIUM' && subs.join(', ') !== String(m.Subjects)) { changes.push('subjects'); setCell_(mt, m, 'Subjects', subs.join(', ')); }
+if (changes.length) { ensureTab_('AccessLog'); append_('AccessLog', { Time: new Date(), MemberID: String(m.ID), Name: name, Change: 'Details changed: ' + changes.join(', '), By: staff.name }); }
+const fresh = tab_('Members').rows.find(r => String(r.ID) === String(b.id));
+return { ok: true, changed: changes, member: Object.assign(memberView_(fresh), { pin: String(fresh.PIN), active: String(fresh.Active || 'YES') }) };
+},
+adminStartFresh(b, staff) {
+if (String(b.confirm || '') !== 'DELETE') return { ok: false, msg: 'Type DELETE to confirm.' };
+let copy;
+try { copy = backupNow_(); } catch (err) { return { ok: false, msg: 'Stopped: the backup copy could not be made (' + err.message + '). Nothing was deleted.' }; }
+const ss = SpreadsheetApp.getActive(), wiped = {};
+['Members', 'Payments', 'Attempts', 'Results', 'Attendance', 'Sessions', 'PracticeLog', 'PracticeTotals', 'Purchases', 'PinRequests', 'AccessLog', 'Reports', 'Mocks', 'MockQuestions'].forEach(n => {
+const sh = ss.getSheetByName(n); if (!sh) return;
+const last = sh.getLastRow(); if (last < 2) { wiped[n] = 0; return; }
+wiped[n] = sh.getRange(2, 1, last - 1, 1).getValues().filter(r => r[0] !== '' && r[0] !== null && r[0] !== false).length; // rows that had something, not empty tick boxes
+sh.getRange(2, 1, last - 1, Math.max(1, sh.getLastColumn())).clearContent();
+});
+try { const c = CacheService.getScriptCache(); c.removeAll(['topics', 'upkeep_ok']); } catch (e) { }
+return { ok: true, wiped, backupUrl: copy ? copy.getUrl() : '' };
+},
+adminNotesAdmin() {
+const sh = SpreadsheetApp.getActive().getSheetByName('Notes');
+return { ok: true, notes: sh ? tab_('Notes').rows.filter(r => String(r.NID)).map(r => ({ id: String(r.NID), s: String(r.Subject), t: String(r.Topic), title: String(r.Title || r.Topic), free: isFree_(r) })) : [] };
+},
+adminNoteFree(b) {
+ensureCols_('Notes');
+const t = tab_('Notes'), r = t.rows.find(x => String(x.NID) === String(b.id));
+if (!r) return { ok: false, msg: 'Note not found.' };
+setCell_(t, r, 'Free', b.free ? 'YES' : '');
+return { ok: true, free: !!b.free };
+},
+adminQFind(b) {
+const q = String(b.q || '').trim().toLowerCase(), subj = String(b.subject || '');
+if (q.length < 2) return { ok: false, msg: 'Type at least 2 letters, or a question ID.' };
+const out = [];
+tab_('Questions').rows.some(r => {
+if (subj && String(r.Subject) !== subj) return false;
+if (String(r.QID).toLowerCase() === q || String(r.Question).toLowerCase().indexOf(q) >= 0) out.push(r);
+return out.length >= 30;
+});
+return { ok: true, questions: out.map(r => ({ id: String(r.QID), s: String(r.Subject), t: String(r.Topic), l: Number(r.Level) || 2, q: String(r.Question), o: [r.A, r.B, r.C, r.D].map(String), a: String(r.Answer).trim().toUpperCase(), e: String(r.Explanation || ''), off: String(r.Status).toUpperCase() === 'OFF', img: !!String(r.Image || '') })) };
+},
+adminQSave(b) {
+const t = tab_('Questions'), r = t.rows.find(x => String(x.QID) === String(b.id));
+if (!r) return { ok: false, msg: 'Question not found.' };
+if (b.off !== undefined && b.q === undefined) { setCell_(t, r, 'Status', b.off ? 'OFF' : ''); CacheService.getScriptCache().remove('topics'); return { ok: true }; }
+const o = (b.o || []).map(x => clean_(x, 600).trim()), a = String(b.a || '').toUpperCase();
+if (!clean_(b.q, 3000).trim()) return { ok: false, msg: 'Type the question.' };
+if (o.length !== 4 || o.some(x => !x)) return { ok: false, msg: 'Fill all four options.' };
+if ('ABCD'.indexOf(a) < 0 || !a) return { ok: false, msg: 'Pick the answer (A to D).' };
+textCols_('Questions', ['Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation']);
+setCell_(t, r, 'Question', clean_(b.q, 3000)); ['A', 'B', 'C', 'D'].forEach((k, i) => setCell_(t, r, k, o[i])); setCell_(t, r, 'Answer', a); setCell_(t, r, 'Explanation', clean_(b.e, 2000));
+return { ok: true };
+},
 adminMemberPin(b) {
 const mt = tab_('Members'), m = mt.rows.find(r => String(r.ID) === String(b.id));
 if (!m) return { ok: false, msg: 'Student not found.' };
@@ -1598,13 +1698,13 @@ ADMIN: { name: 'Manager', perms: ['over', 'students', 'class', 'mocks', 'mockq',
 AFFAIRS: { name: "Students' Affairs", perms: ['over', 'pay', 'students', 'addstudent'] }
 };
 const ACTION_PERM_ = {
-adminOverview: 'over', adminPayments: 'pay', adminPayDecide: 'pay', adminCashPay: 'pay', adminPayUndo: 'pay', adminMembers: 'students', adminMemberPin: 'students', adminMemberAccess: 'access', adminPinRequests: 'students', adminPinDecide: 'students', adminAddMember: 'addstudent',
+adminOverview: 'over', adminPayments: 'pay', adminPayDecide: 'pay', adminCashPay: 'pay', adminPayUndo: 'pay', adminMembers: 'students', adminMemberPin: 'students', adminMemberAccess: 'access', adminImportStudents: 'addstudent', adminMemberEdit: 'students', adminNotesAdmin: 'learn', adminNoteFree: 'learn', adminQFind: 'bank', adminQSave: 'bank', adminPinRequests: 'students', adminPinDecide: 'students', adminAddMember: 'addstudent',
 startClass: 'class', sessionList: 'class', adminSaveMock: 'mocks', adminMockResults: 'mocks', mockQs: 'mockq', saveMockQ: 'mockq', deleteMockQ: 'mockq', uploadMockQs: 'mockq',
 adminUpload: 'bank', adminReportDone: 'bank', adminNotesUpload: 'learn', adminBookChunk: 'learn', adminBookLinks: 'learn', adminBookList: 'learn',
 adminTimetable: 'learn', adminTimetableAdd: 'learn', adminTimetableSave: 'learn', adminTimetableRemove: 'learn',
 adminPost: 'posts', adminBanners: 'posts', adminBannerEnd: 'posts', adminNewsList: 'posts', adminNewsHide: 'posts', adminNewsRefresh: 'posts'
 };
-const OWNER_ONLY_ = ['adminSetting', 'adminStaffList', 'adminStaffAdd', 'adminStaffPin', 'adminStaffRemove', 'adminStaffRole', 'adminRoles', 'adminRoleSave', 'adminRoleDelete', 'adminUpkeep', 'adminBackupNow', 'adminRevenue'];
+const OWNER_ONLY_ = ['adminSetting', 'adminStaffList', 'adminStaffAdd', 'adminStaffPin', 'adminStaffRemove', 'adminStaffRole', 'adminRoles', 'adminRoleSave', 'adminRoleDelete', 'adminUpkeep', 'adminBackupNow', 'adminRevenue', 'adminStartFresh'];
 function rolesAll_() {
 const out = {};
 Object.keys(ROLE_DEFAULTS_).forEach(k => { out[k] = { key: k, name: ROLE_DEFAULTS_[k].name, perms: ROLE_DEFAULTS_[k].perms.slice(), builtIn: true }; });

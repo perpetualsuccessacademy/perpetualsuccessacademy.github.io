@@ -1877,6 +1877,7 @@
     body().innerHTML = `<div class="grid2" style="align-items:start">${canAdd ? '' : '<div class="card"><p class="note">Adding students by hand gives them access without a payment, so only the owner and Students\' Affairs can do it.</p></div>'}
       <form class="card ${canAdd ? '' : 'hide'}" id="stuForm"><h3 class="h3">Add a student</h3><p class="note">For students who paid before the app, or paid in person. New payments through the app create accounts by themselves.</p>
         <label class="f">Type</label><div class="seg" id="stuType"><button type="button" class="on" data-ty="PREMIUM">Premium Class</button><button type="button" data-ty="APP">App Access only</button></div>
+        <div id="stuRegBox"><label class="f" for="stuReg">Reg number (optional)</label><input id="stuReg" placeholder="e.g. PSA/UTME/2027/0045. Leave empty for the next number" autocapitalize="characters"></div>
         <label class="f" for="stuName">Full name</label><input id="stuName">
         <label class="f" for="stuPhone">Phone</label><input id="stuPhone" type="tel">
         <div id="stuSubBox"><label class="f">Subjects</label><div class="subs" id="stuSubs"></div></div>
@@ -1884,51 +1885,76 @@
         <label class="chk"><input type="checkbox" id="stuFound"> ⭐ Founding Student badge</label>
         <div class="err" id="stuErr"></div><button class="btn-or" type="submit" style="width:100%">Add student</button><div id="stuOut"></div>
       </form>
-      <div class="card ${canAdd ? '' : 'hide'}"><h3 class="h3">Add many at once</h3><p class="note">One student per line, in this order, separated by | :<br><b>Name | Phone | Subjects | Class expires | App expires | Founding</b><br>Example: Ada Okafor | 08031234567 | English, Physics, Chemistry, Biology | 2027-01-14 | | yes</p>
-        <textarea id="bulkIn" rows="6" placeholder="Paste the list here"></textarea><button class="btn-or" type="button" id="bulkGo" style="width:100%;margin-top:10px">Add all</button><div id="bulkOut" style="margin-top:10px"></div></div>
+      <div class="card ${canAdd ? '' : 'hide'}"><h3 class="h3">Upload many students (CSV)</h3><p class="note">For Premium Class students. One row per student with these columns: <b>RegNumber, Name, Phone, Subjects, ClassEnds, AppEnds</b>. Leave RegNumber empty to get the next number. Dates look like 2027-01-31; leave AppEnds empty if they have no App Access. Every student gets a new PIN. You can upload again any time.</p>
+        <p><a href="#" id="stuTpl">Download a blank template</a></p>
+        <input type="file" id="stuCsv" accept=".csv,text/csv"><div id="stuPrev"></div></div>
       <div class="card"><h3 class="h3">All students (${d.members.length})</h3><input id="stuFind" placeholder="Search name, reg number or phone"><div id="stuList" style="margin-top:10px"></div></div></div>`;
     addPinReqs();
     let ty = 'PREMIUM';
     const canAcc = PN.role === 'OWNER' || (PN.perms || []).includes('access');
     const paintList = () => {
       const q = $('stuFind').value.trim().toLowerCase();
-      $('stuList').innerHTML = d.members.filter(m => !q || (m.name + ' ' + m.id + ' 0' + m.phone).toLowerCase().includes(q)).map(m => `<div class="sess"><div><b>${esc(m.name)}</b> · ${esc(m.type === 'PREMIUM' ? m.id : showPhone(m.phone))}<small>${['PIN ' + esc(m.pin), m.type === 'PREMIUM' ? 'Class ' + (m.classActive ? 'till ' + esc(fmtD(m.classExpiry)) : 'expired') : '', m.appExpiry ? 'App ' + (m.appActive ? 'till ' + esc(fmtD(m.appExpiry)) : 'expired') : '', m.badge ? '⭐' : '', String(m.active).toUpperCase() === 'NO' ? '<b class="err">⏸ Paused</b>' : ''].filter(Boolean).join(' · ')}</small></div>${canAcc ? `<button class="btn-line sm" type="button" data-macc="${esc(m.id)}">Access</button>` : ''}<a class="btn btn-line sm" target="_blank" rel="noopener" href="${wa(m.phone, `Hello ${m.name.split(' ')[0]}, here is your PSA app login 🔥\n- Link: https://perpetualsuccessacademy.github.io\n- ${m.type === 'PREMIUM' ? 'Reg number: ' + m.id : 'Phone: ' + showPhone(m.phone)}\n- PIN: ${m.pin}\nKeep your PIN private.`)}">Send login</a><button class="btn-line sm" type="button" data-mpin="${esc(m.id)}" data-mname="${esc(m.name)}">New PIN</button></div>`).join('') || '<p class="note">No students yet.</p>';
+      $('stuList').innerHTML = d.members.filter(m => !q || (m.name + ' ' + m.id + ' 0' + m.phone).toLowerCase().includes(q)).map(m => `<div class="sess"><div><b>${esc(m.name)}</b> · ${esc(m.type === 'PREMIUM' ? m.id : showPhone(m.phone))}<small>${['PIN ' + esc(m.pin), m.type === 'PREMIUM' ? 'Class ' + (m.classActive ? 'till ' + esc(fmtD(m.classExpiry)) : 'expired') : '', m.appExpiry ? 'App ' + (m.appActive ? 'till ' + esc(fmtD(m.appExpiry)) : 'expired') : '', m.badge ? '⭐' : '', String(m.active).toUpperCase() === 'NO' ? '<b class="err">⏸ Paused</b>' : ''].filter(Boolean).join(' · ')}</small></div><button class="btn-line sm" type="button" data-macc="${esc(m.id)}">Manage</button><a class="btn btn-line sm" target="_blank" rel="noopener" href="${wa(m.phone, `Hello ${m.name.split(' ')[0]}, here is your PSA app login 🔥\n- Link: https://perpetualsuccessacademy.github.io\n- ${m.type === 'PREMIUM' ? 'Reg number: ' + m.id : 'Phone: ' + showPhone(m.phone)}\n- PIN: ${m.pin}\nKeep your PIN private.`)}">Send login</a><button class="btn-line sm" type="button" data-mpin="${esc(m.id)}" data-mname="${esc(m.name)}">New PIN</button></div>`).join('') || '<p class="note">No students yet.</p>';
     };
     paintList(); $('stuFind').oninput = paintList;
     $('stuList').onclick = e => {
-      const ac = e.target.closest('[data-macc]'); if (ac) { const m = d.members.find(x => x.id === ac.dataset.macc); if (m) openAccess(m, upd => { Object.assign(m, upd); paintList(); }); return; }
+      const ac = e.target.closest('[data-macc]'); if (ac) { const m = d.members.find(x => x.id === ac.dataset.macc); if (m) openAccess(m, upd => { Object.assign(m, upd); paintList(); }, canAcc); return; }
       const b = e.target.closest('[data-mpin]'); if (!b) return;
       confirmBox('Make a new PIN?', `${esc(b.dataset.mname)}'s old PIN will stop working. Send the new one to them privately.`, 'Make new PIN', async () => {
         try { const r = await api('adminMemberPin', { id: b.dataset.mpin }, 'staff'); if (!r.ok) { toast(r.msg); return; } const m = d.members.find(x => x.id === r.id); if (m) m.pin = r.pin; paintList(); toast('New PIN for ' + r.name + ': ' + r.pin); } catch (err) { toast(errMsg(err)); }
       });
     };
     drawSubs($('stuSubs'), stuSubs); subClick($('stuSubs'), $('stuErr'), () => stuSubs, v => stuSubs = v);
-    $('stuType').onclick = e => { const b = e.target.closest('[data-ty]'); if (!b) return; ty = b.dataset.ty; $('stuType').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); $('stuSubBox').classList.toggle('hide', ty === 'APP'); $('stuCeBox').classList.toggle('hide', ty === 'APP'); if (ty === 'APP' && !$('stuAe').value) $('stuAe').value = inMonth; };
-    $('bulkGo').onclick = async () => {
-      const lines = $('bulkIn').value.split('\n').map(l => l.trim()).filter(Boolean);
-      if (!lines.length) { toast('Paste the list first.'); return; }
-      const out = $('bulkOut'); out.innerHTML = ''; $('bulkGo').disabled = true;
-      for (const line of lines) {
-        const f = line.split('|').map(x => x.trim());
-        const appExp = f[4] || '', founding = /^(y|yes|true|1|founding)$/i.test(f[5] || '');
-        const subs = (f[2] || '').split(',').map(x => x.trim()).map(x => ({ eng: 'English', maths: 'Mathematics', math: 'Mathematics', mth: 'Mathematics', phy: 'Physics', chem: 'Chemistry', che: 'Chemistry', bio: 'Biology' }[x.toLowerCase()] || x));
+    $('stuType').onclick = e => { const b = e.target.closest('[data-ty]'); if (!b) return; ty = b.dataset.ty; $('stuType').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); $('stuSubBox').classList.toggle('hide', ty === 'APP'); $('stuCeBox').classList.toggle('hide', ty === 'APP'); $('stuRegBox').classList.toggle('hide', ty === 'APP'); if (ty === 'APP' && !$('stuAe').value) $('stuAe').value = inMonth; };
+    $('stuTpl').onclick = e => { e.preventDefault(); const rows = [['RegNumber', 'Name', 'Phone', 'Subjects', 'ClassEnds', 'AppEnds'], ['PSA/UTME/2027/0001', 'Ada Okafor', '08031234567', 'English, Physics, Chemistry, Biology', '2027-01-31', ''], ['', 'Bayo Ade', '08032223333', 'English, Mathematics, Physics, Chemistry', '2027-01-31', '2027-01-31']]; dlCsv('PSA-students-template.csv', rows); };
+    $('stuCsv').onchange = async () => {
+      const f = $('stuCsv').files[0]; if (!f) return;
+      const box = $('stuPrev'), t = parseCsv(await f.text()).filter(r => r.some(c => String(c).trim()));
+      if (t.length < 2) { box.innerHTML = '<p class="err">The file has no students.</p>'; return; }
+      const norm = h => String(h).toLowerCase().replace(/[^a-z]/g, ''), head = t[0].map(norm);
+      const col = (...names) => { for (const n of names) { const i = head.indexOf(n); if (i >= 0) return i; } return -1; };
+      const ix = { RegNumber: col('regnumber', 'regno', 'reg', 'registrationnumber'), Name: col('name', 'fullname'), Phone: col('phone', 'phonenumber', 'whatsapp'), Subjects: col('subjects', 'subject'), ClassEnds: col('classends', 'classexpiry', 'classend'), AppEnds: col('appends', 'appexpiry', 'append') };
+      if (ix.Name < 0 || ix.Phone < 0 || ix.Subjects < 0) { box.innerHTML = '<p class="err">The first row must have the column names: RegNumber, Name, Phone, Subjects, ClassEnds, AppEnds.</p>'; return; }
+      const rows = t.slice(1).map((r, i) => { const o = { _n: i + 2 }; Object.keys(ix).forEach(k => { o[k] = ix[k] >= 0 ? String(r[ix[k]] || '').trim() : ''; }); return o; });
+      const known = new Set(d.members.map(m => String(m.id).toUpperCase())), kp = new Set(d.members.map(m => String(m.phone).replace(/\D/g, '').slice(-10))), seenR = new Set(), seenP = new Set(), probs = [];
+      const SH = { eng: 'English', maths: 'Mathematics', math: 'Mathematics', mth: 'Mathematics', phy: 'Physics', chem: 'Chemistry', che: 'Chemistry', chm: 'Chemistry', bio: 'Biology' };
+      rows.forEach(r => {
+        const ph = r.Phone.replace(/\D/g, '').slice(-10), reg = r.RegNumber.toUpperCase().replace(/\s+/g, ''), subs = r.Subjects.split(/[,;\/|]+/).map(x => SH[x.trim().toLowerCase()] || x.trim()).filter(x => SUBJECTS.some(S => S.toLowerCase() === x.toLowerCase()));
+        const why = r.Name.length < 3 ? 'no full name' : ph.length !== 10 ? 'phone number is not right' : kp.has(ph) ? 'phone already in the app' : seenP.has(ph) ? 'phone used twice in the file' : reg && !/^PSA\/(UTME\/)?\d{2,4}\/\d{1,6}$/.test(reg) ? 'reg number not in PSA format' : reg && (known.has(reg) || seenR.has(reg)) ? reg + ' already used' : (new Set(subs.map(x => x.toLowerCase()))).size !== 4 || !subs.some(x => x.toLowerCase() === 'english') ? 'needs English + 3 subjects' : r.ClassEnds && !/^\d{4}-\d{2}-\d{2}$/.test(r.ClassEnds) ? 'class end date must look like 2027-01-31' : r.AppEnds && !/^\d{4}-\d{2}-\d{2}$/.test(r.AppEnds) ? 'app end date must look like 2027-01-31' : '';
+        if (why) probs.push({ n: r._n, name: r.Name, why }); else { seenP.add(ph); if (reg) seenR.add(reg); }
+      });
+      const ok = rows.filter(r => !probs.some(p => p.n === r._n)), noReg = ok.filter(r => !r.RegNumber).length;
+      box.innerHTML = `<div class="mqsum"><p><b>${ok.length} student${ok.length === 1 ? '' : 's'} ready</b>${noReg ? ` · ${noReg} will get the next reg numbers` : ''}${probs.length ? ` · <span class="err">${probs.length} with problems (skipped)</span>` : ''}</p>
+        ${probs.length ? `<ul class="err">${probs.slice(0, 15).map(p => `<li>Row ${p.n}${p.name ? ' (' + esc(p.name) + ')' : ''}: ${esc(p.why)}</li>`).join('')}${probs.length > 15 ? `<li>…and ${probs.length - 15} more</li>` : ''}</ul>` : ''}
+        <div class="mqlook">${ok.slice(0, 3).map(r => `<div class="qi"><div><b>${esc(r.RegNumber || 'next number')}</b> · ${esc(r.Name)}<small>${esc(r.Phone)} · ${esc(r.Subjects)}${r.ClassEnds ? ' · class till ' + esc(r.ClassEnds) : ''}${r.AppEnds ? ' · app till ' + esc(r.AppEnds) : ''}</small></div></div>`).join('')}${ok.length > 3 ? `<p class="note">…and ${ok.length - 3} more.</p>` : ''}</div>
+        ${ok.length ? `<button class="btn-or" type="button" id="stuGo" style="width:100%;margin-top:8px">Add ${ok.length} students</button>` : ''}<div id="stuRes"></div></div>`;
+      if (!$('stuGo')) return;
+      $('stuGo').onclick = async () => {
+        const go = $('stuGo'); go.disabled = true; const added = [], bad = [];
         try {
-          const r = await api('adminAddMember', { member: { type: 'PREMIUM', name: f[0], phone: f[1], subjects: subs.join(','), classExpiry: f[3] || '', appExpiry: appExp, founding } }, 'staff');
-          out.insertAdjacentHTML('beforeend', r.ok ? `<div class="sess"><div><b>✅ ${esc(r.name)}</b><small>${esc(r.id)} · PIN ${esc(r.pin)}</small></div></div>` : `<div class="sess"><div><b class="err">✗ ${esc(f[0] || line)}</b><small>${esc(r.msg)}</small></div></div>`);
-        } catch (err) { out.insertAdjacentHTML('beforeend', `<p class="err">${esc(f[0])}: ${esc(errMsg(err))}</p>`); }
-      }
-      $('bulkGo').disabled = false; $('bulkIn').value = '';
-      const m = await api('adminMembers', {}, 'staff'); if (m.ok) { d.members = m.members; paintList(); }
+          for (let i = 0; i < ok.length; i += 40) {
+            go.textContent = `Adding… ${Math.min(ok.length, i + 40)}/${ok.length}`;
+            const x = await api('adminImportStudents', { rows: ok.slice(i, i + 40) }, 'staff');
+            if (!x.ok) { $('stuRes').innerHTML = `<p class="err">${esc(x.msg)}</p>`; go.disabled = false; go.textContent = 'Try again'; return; }
+            added.push(...x.added); bad.push(...x.bad);
+          }
+        } catch (err) { $('stuRes').innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; go.disabled = false; go.textContent = 'Try again'; return; }
+        box.innerHTML = `<div class="okbox" style="margin-top:12px"><b>✅ ${added.length} students added.</b> Send each their login below (WhatsApp opens with the message ready).</div>${bad.length ? `<ul class="err">${bad.map(p => `<li>Row ${p.n}${p.name ? ' (' + esc(p.name) + ')' : ''}: ${esc(p.why)}</li>`).join('')}</ul>` : ''}
+          <div class="implist">${added.map(a => `<div class="sess"><div><b>${esc(a.name)}</b><small>${esc(a.id)} · PIN ${esc(a.pin)}</small></div><a class="btn btn-or sm" target="_blank" rel="noopener" href="${wa(a.phone, loginMsg(a.name, a.id, a.pin))}" data-sent>Send login</a></div>`).join('')}</div>`;
+        $('stuCsv').value = '';
+        const m = await api('adminMembers', {}, 'staff'); if (m.ok) { d.members = m.members; paintList(); }
+      };
     };
+
     $('stuForm').onsubmit = async ev => {
       ev.preventDefault();
       $('stuErr').textContent = 'Adding…';
       try {
-        const r = await api('adminAddMember', { member: { type: ty, name: $('stuName').value, phone: $('stuPhone').value, subjects: stuSubs.join(','), classExpiry: $('stuCe').value, appExpiry: $('stuAe').value, founding: $('stuFound').checked } }, 'staff');
+        const r = await api('adminAddMember', { member: { type: ty, id: ty === 'PREMIUM' ? $('stuReg').value.trim() : '', name: $('stuName').value, phone: $('stuPhone').value, subjects: stuSubs.join(','), classExpiry: $('stuCe').value, appExpiry: $('stuAe').value, founding: $('stuFound').checked } }, 'staff');
         if (!r.ok) { $('stuErr').textContent = r.msg; return; }
         $('stuErr').textContent = '';
-        $('stuOut').innerHTML = `<div class="okbox" style="margin-top:12px"><b>✅ ${esc(r.name)} added.</b><div class="cred"><span>Login</span><b>${esc(/^\d{10}$/.test(r.id) ? showPhone(r.id) : r.id)}</b><span>PIN</span><b>${esc(r.pin)}</b></div></div>`;
-        $('stuName').value = ''; $('stuPhone').value = '';
+        $('stuOut').innerHTML = `<div class="okbox" style="margin-top:12px"><b>✅ ${esc(r.name)} added.</b><div class="cred"><span>Login</span><b>${esc(/^\d{10}$/.test(r.id) ? showPhone(r.id) : r.id)}</b><span>PIN</span><b>${esc(r.pin)}</b></div><a class="btn btn-or sm" target="_blank" rel="noopener" href="${wa($('stuPhone').value, loginMsg(r.name, r.id, r.pin))}" style="margin-top:8px">Send login on WhatsApp</a></div>`;
+        $('stuName').value = ''; $('stuPhone').value = ''; $('stuReg').value = '';
         const m = await api('adminMembers', {}, 'staff'); if (m.ok) { d.members = m.members; paintList(); }
       } catch (err) { $('stuErr').textContent = errMsg(err); }
     };
@@ -1946,9 +1972,10 @@
         <div class="card"><h3 class="h3">Missed 3+ classes in a row</h3>${d.atRisk.map(a => `<div class="sess"><div><b>${esc(a.name)}</b> · ${esc(a.id)}<small>Missed ${a.missedRow} in a row · attendance ${a.pct == null ? '–' : a.pct + '%'}</small></div>${waL(a.phone, `Hello ${a.name.split(' ')[0]}, this is PSA. We noticed you've missed ${a.missedRow} classes in a row. Is everything okay?`)}</div>`).join('') || '<p class="note">Everyone is attending. 🔥</p>'}</div>
         <div class="card"><h3 class="h3">Expiring in 3 days</h3>${d.expiring.map(a => `<div class="sess"><div><b>${esc(a.name)}</b><small>${a.classExpiry ? 'Class ' + esc(fmtD(a.classExpiry)) : ''} ${a.appExpiry ? '· App ' + esc(fmtD(a.appExpiry)) : ''}</small></div>${waL(a.phone, `Hello ${a.name.split(' ')[0]}, your PSA plan ends soon. Renew in the app so nothing locks. 🔥`)}</div>`).join('') || '<p class="note">None.</p>'}</div>
         <div class="card"><h3 class="h3">JAMB date news to check</h3><p class="note">Automatic news that may mean a JAMB date changed. If it's true, update the date in Settings and every countdown changes.</p>${(d.dateNews || []).map(n => `<div class="sess"><div><b>${esc(n.title)}</b><small>${esc(n.source)} · ${esc(fmtD(n.time))}</small></div>${/^https:/.test(n.link) ? `<a class="btn btn-line sm" href="${esc(n.link)}" target="_blank" rel="noopener">Read</a>` : ''}</div>`).join('') || '<p class="note">Nothing new about dates.</p>'}</div>
-        <div class="card"><h3 class="h3">Question reports</h3>${d.reports.map(r => `<div class="sess"><div><b>${esc(r.qid)}</b><small>${esc(r.note)}</small></div><button class="btn-line sm" type="button" data-rep="${esc(r.qid)}">Done</button></div>`).join('') || '<p class="note">No reports.</p>'}</div>
+        <div class="card"><h3 class="h3">Question reports</h3>${d.reports.map(r => `<div class="sess"><div><b>${esc(r.qid)}</b><small>${esc(r.note)}</small></div><span class="row" style="gap:6px">${PN.role === 'OWNER' || (PN.perms || []).includes('bank') ? `<button class="btn-nv sm" type="button" data-qfix="${esc(r.qid)}">Fix</button>` : ''}<button class="btn-line sm" type="button" data-rep="${esc(r.qid)}">Done</button></span></div>`).join('') || '<p class="note">No reports.</p>'}</div>
       </div>`;
   }
+  document.addEventListener('click', e => { const b = e.target.closest('[data-qfix]'); if (!b) return; PN.tab = 'bank'; drawPanel(); setTimeout(() => pBank(b.dataset.qfix), 0); });
   document.addEventListener('click', async e => { const b = e.target.closest('[data-rep]'); if (!b) return; try { await api('adminReportDone', { qid: b.dataset.rep }, 'staff'); b.closest('.sess').remove(); } catch (err) { toast(errMsg(err)); } });
 
   async function pMocks() {
@@ -1994,7 +2021,7 @@
         ${days.slice(0, 6).concat(['Sunday']).map(d => `<div class="ttday"><b>${d}</b>${slots.map(sl => { const r = tt.rows.find(x => x.day === d && x.slot === sl) || {}; return `<div class="ttcell" data-d="${d}" data-s="${esc(sl)}"><span class="ttslot">${esc(sl)}</span><select data-k="subject"><option value="">— no class —</option>${SUBJECTS.map(x => `<option ${r.subject === x ? 'selected' : ''}>${x}</option>`).join('')}</select><input data-k="tutor" placeholder="Tutor (optional)" value="${esc(r.tutor || '')}"><input data-k="topic" placeholder="Topic (optional)" value="${esc(r.topic || '')}"></div>`; }).join('')}</div>`).join('')}
         <button class="btn-or" type="submit" style="margin-top:12px">Save whole timetable</button>
       </form>
-      <div class="card"><h3 class="h3">Detailed summary notes</h3><p>Pick the notes file (.csv) Claude sends. Notes go live in Learn → Detailed summary notes straight away. Uploading a corrected file replaces those notes.</p><input type="file" id="notesIn" accept=".csv,text/csv"><div id="notesOut" style="margin-top:12px"></div><p class="note">Columns: NID, Subject, Topic, Title, Body (Free is optional). To give a note away free, type YES in its Free column in the Notes tab of the Sheet.</p></div>
+      <div class="card"><h3 class="h3">Detailed summary notes</h3><p>Pick the notes file (.csv) Claude sends. Notes go live in Learn → Detailed summary notes straight away. Uploading a corrected file replaces those notes.</p><input type="file" id="notesIn" accept=".csv,text/csv"><div id="notesOut" style="margin-top:12px"></div><div id="noteFreeBox" style="margin-top:14px"></div><p class="note">Columns: NID, Subject, Topic, Title, Body (Free is optional). To give a note away free, type YES in its Free column in the Notes tab of the Sheet.</p></div>
       <div class="card"><h3 class="h3">Books (in-app reader)</h3><p class="note">Upload each book as a PDF straight from here. It is stored privately: there is no public link. Buyers read the full book page by page inside the app with the PSA watermark, and nothing can be downloaded. The free sample is a separate short PDF (e.g. chapter 1). PDFs up to 25 MB.</p>
         ${bk.books.map(b => `<form class="bkl" data-bkl="${esc(b.id)}"><b>${esc(b.title)}</b> <small class="note">${b.status === 'LIVE' ? 'On sale' : 'Coming soon'}</small>
           <label class="bkup">Full book (PDF)<input type="file" accept="application/pdf,.pdf" data-up="full"></label><div class="bkst note" data-st="full">${b.uploaded ? '✅ Full book uploaded. Pick a new file to replace it.' : b.hasFile ? 'Linked from Google Drive (old way). Upload the PDF here to protect it.' : 'No full book yet.'}</div>
@@ -2018,9 +2045,24 @@
         try { const r = await api('adminNotesUpload', { rows: list.slice(i, i + 15) }, 'staff'); if (!r.ok) { out.innerHTML = `<p class="err">${esc(r.msg)}</p>`; return; } a += r.added; u += r.updated; sk += r.skipped; }
         catch (err) { out.innerHTML = `<p class="err">${esc(errMsg(err))} Upload the same file again; it's safe.</p>`; $('notesIn').value = ''; return; }
       }
-      out.innerHTML = `<p><b>✅ Done.</b> ${a} added${u ? `, ${u} updated` : ''}${sk ? `, ${sk} skipped (incomplete rows)` : ''}.</p>`; $('notesIn').value = ''; NT.list = null;
+      out.innerHTML = `<p><b>✅ Done.</b> ${a} added${u ? `, ${u} updated` : ''}${sk ? `, ${sk} skipped (incomplete rows)` : ''}.</p>`; $('notesIn').value = ''; NT.list = null; drawNoteFree();
     };
+    drawNoteFree();
   }
+  async function drawNoteFree() {
+    const box = $('noteFreeBox'); if (!box) return;
+    let d; try { d = await api('adminNotesAdmin', {}, 'staff'); } catch (err) { return; }
+    if (!d.ok || !$('noteFreeBox')) return;
+    if (!d.notes.length) { box.innerHTML = '<p class="note">No notes uploaded yet.</p>'; return; }
+    const by = {}; d.notes.forEach(n => (by[n.s] = by[n.s] || []).push(n));
+    box.innerHTML = `<details class="nfree"><summary><b>Free notes</b> <span class="note">${d.notes.filter(n => n.free).length} of ${d.notes.length} free · tap to choose</span></summary><p class="note">Ticked notes are free for everyone, even without App Access. Saved as soon as you tick.</p>${Object.keys(by).map(sj => `<p class="nfs">${esc(sj)}</p>${by[sj].map(n => `<label class="chk"><input type="checkbox" data-nfree="${esc(n.id)}" ${n.free ? 'checked' : ''}> ${esc(n.title)}</label>`).join('')}`).join('')}</details>`;
+  }
+  document.addEventListener('change', async e => {
+    const c = e.target.closest('[data-nfree]'); if (!c) return;
+    c.disabled = true;
+    try { const r = await api('adminNoteFree', { id: c.dataset.nfree, free: c.checked }, 'staff'); if (!r.ok) { toast(r.msg); c.checked = !c.checked; } else { toast(c.checked ? 'Now free for everyone' : 'Now App Access only'); NT.list = null; } } catch (err) { toast(errMsg(err)); c.checked = !c.checked; }
+    c.disabled = false;
+  });
   document.addEventListener('click', async e => { const b = e.target.closest('[data-ttx]'); if (!b) return; try { const r = await api('adminTimetableRemove', { id: b.dataset.ttx }, 'staff'); if (r.ok) { toast('Removed'); loadPub(); pLearn(); } else toast(r.msg); } catch (err) { toast(errMsg(err)); } });
   document.addEventListener('submit', async e => {
     const f = e.target.closest('[data-bkl]'); if (!f) return; e.preventDefault();
@@ -2052,11 +2094,38 @@
     } catch (err) { st.innerHTML = `<span class="err">${esc(err.message || errMsg(err))} Pick the file again to retry.</span>`; }
     form.querySelectorAll('input,select,button').forEach(x => x.disabled = false); inp.value = '';
   });
-  function pBank() {
-    body().innerHTML = `<div class="grid2" style="align-items:start"><div class="card"><h3 class="h3">Upload questions</h3>
+  function pBank(findQ) {
+    body().innerHTML = `<div class="card"><h3 class="h3">Find and fix a question</h3><p class="note">Search by words in the question, or paste its ID from a student's report. Fix a typo or the answer, or hide a question students shouldn't see.</p>
+      <div class="accrow"><select id="qfSub" style="max-width:150px"><option value="">All subjects</option>${SUBJECTS.map(x => `<option>${esc(x)}</option>`).join('')}</select><input id="qfQ" placeholder="Words or question ID" value="${esc(findQ || '')}"><button type="button" class="btn-nv sm" id="qfGo">Find</button></div><div id="qfOut" style="margin-top:12px"></div></div>
+      <div class="grid2" style="align-items:start"><div class="card"><h3 class="h3">Upload questions</h3>
       <p>Pick the question file (.csv) Claude sends each week. The questions go live for students immediately.</p>
       <input type="file" id="csvIn" accept=".csv,text/csv"><div id="csvOut" style="margin-top:12px"></div></div>
       <div class="card"><h3 class="h3">File format</h3><p class="note">Columns: QID, Subject, Topic, Level, Question, A, B, C, D, Answer, Explanation, Image. Level is 1, 2 or 3. Answer is A, B, C or D. If a QID is already in the bank, that question is updated with the new version, so uploading a corrected file replaces the old questions. Uploading the same file twice is safe.</p><a class="btn btn-line" href="questions-template.csv" download>Download the template</a></div></div>`;
+    const qfFind = async () => {
+      const out = $('qfOut'); out.innerHTML = '<p class="note">Searching…</p>';
+      try {
+        const r = await api('adminQFind', { q: $('qfQ').value, subject: $('qfSub').value }, 'staff');
+        if (!r.ok) { out.innerHTML = `<p class="err">${esc(r.msg)}</p>`; return; }
+        if (!r.questions.length) { out.innerHTML = '<p class="note">No question matches.</p>'; return; }
+        out.innerHTML = (r.questions.length >= 30 ? '<p class="note">Showing the first 30. Type more words to narrow it down.</p>' : '') + r.questions.map(q => `<details class="qfi ${q.off ? 'off' : ''}"><summary><b>${esc(q.s)}</b> · ${esc(q.t)}${q.off ? ' · <span class="err">hidden</span>' : ''}<small>${esc(q.q).slice(0, 140)}</small></summary>
+          <form class="qfe" data-qid="${esc(q.id)}"><p class="note">ID ${esc(q.id)}${q.img ? ' · has a picture (change pictures by uploading the file again)' : ''}</p>
+          <label class="f">Question</label><textarea name="q" rows="3">${esc(q.q)}</textarea>
+          ${['A', 'B', 'C', 'D'].map((k, i) => `<div class="optin"><label class="rad"><input type="radio" name="a" value="${k}" ${q.a === k ? 'checked' : ''}><span>${k}</span></label><input name="o${i}" value="${esc(q.o[i])}"></div>`).join('')}
+          <label class="f">Explanation</label><textarea name="e" rows="2">${esc(q.e)}</textarea>
+          <div class="row" style="gap:8px;margin-top:10px"><button class="btn-or sm" type="submit">Save</button><button class="btn-line sm" type="button" data-qoff="${q.off ? 0 : 1}">${q.off ? 'Show to students again' : 'Hide from students'}</button></div></form></details>`).join('');
+      } catch (err) { out.innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; }
+    };
+    $('qfGo').onclick = qfFind; $('qfQ').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); qfFind(); } };
+    if (findQ) qfFind();
+    $('qfOut').onsubmit = async e => {
+      const f = e.target.closest('.qfe'); if (!f) return; e.preventDefault();
+      const v = n => f.querySelector(`[name="${n}"]`).value, a = (f.querySelector('input[name="a"]:checked') || {}).value;
+      try { const r = await api('adminQSave', { id: f.dataset.qid, q: v('q'), o: [v('o0'), v('o1'), v('o2'), v('o3')], a, e: v('e') }, 'staff'); toast(r.ok ? '✅ Question saved' : r.msg); } catch (err) { toast(errMsg(err)); }
+    };
+    $('qfOut').onclick = async e => {
+      const b = e.target.closest('[data-qoff]'); if (!b) return; const f = b.closest('.qfe'), off = b.dataset.qoff === '1';
+      try { const r = await api('adminQSave', { id: f.dataset.qid, off }, 'staff'); if (!r.ok) { toast(r.msg); return; } toast(off ? 'Hidden from students' : 'Visible to students again'); qfFind(); } catch (err) { toast(errMsg(err)); }
+    };
     $('csvIn').onchange = async () => {
       const f = $('csvIn').files[0]; if (!f) return;
       const out = $('csvOut');
@@ -2208,21 +2277,44 @@
     try { const r = await api('adminPost', data, 'staff'); btn.textContent = lab; if (!r.ok) { toast(r.msg); return; } toast('✅ Posted'); f.reset(); loadPub(); if (data.kind === 'banner') drawBannerList(); } catch (err) { btn.textContent = lab; toast(errMsg(err)); }
   });
 
+  const loginMsg = (name, id, pin) => `Hello ${String(name).split(' ')[0]}, welcome to the PSA app 🔥\n- Link: ${location.origin + location.pathname}#login\n- ${/^\d{10}$/.test(String(id)) ? 'Phone: ' + showPhone(id) : 'Reg number: ' + id}\n- PIN: ${pin}\nKeep your PIN private.`;
+  function dlCsv(name, rows) { const csv = rows.map(r => r.map(c => /[",\n]/.test(String(c)) ? '"' + String(c).replace(/"/g, '""') + '"' : c).join(',')).join('\r\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+  document.addEventListener('click', e => { const s = e.target.closest('[data-sent]'); if (s) setTimeout(() => { s.classList.remove('btn-or'); s.classList.add('btn-line'); s.textContent = '✓ Sent'; }, 300); });
   // ---------- a student's access (Owner, or roles given the 'access' permission) ----------
-  function openAccess(m, done) {
+  function openAccess(m, done, canAcc) {
     const paused = String(m.active).toUpperCase() === 'NO', prem = m.type === 'PREMIUM';
+    let subs = (m.subjects || []).slice(); if (!subs.includes('English')) subs.unshift('English');
     const st = (lab, ex, on) => ex ? `${lab}: <b>${on ? 'till ' + esc(fmtD(ex)) : 'ended ' + esc(fmtD(ex))}</b>` : `${lab}: <b>none</b>`;
-    $('modalH').textContent = 'Access: ' + m.name;
-    $('modalTxt').innerHTML = `<div class="accbox"><p>${paused ? '<b class="err">⏸ Paused: they cannot log in.</b>' : '✅ Active: they can log in.'}<br>${prem ? st('Premium Class', m.classExpiry, m.classActive) + '<br>' : ''}${st('App Access', m.appExpiry, m.appActive)}</p>
+    $('modalH').textContent = m.name;
+    const details = `<div class="accbox"><p class="note" style="margin:0 0 4px">${esc(prem ? m.id : showPhone(m.phone))}${prem ? '' : ' · App Access (logs in with phone)'}</p>
+      <h4 class="acch">Details</h4>
+      <label class="f" for="edName">Full name</label><input id="edName" value="${esc(m.name)}">
+      <label class="f" for="edPhone">Phone</label><input id="edPhone" type="tel" value="${esc(showPhone(m.phone))}" ${prem ? '' : 'disabled'}>
+      ${prem ? `<label class="f">Subjects (English + 3)</label><div class="subs" id="edSubs"></div>` : ''}
+      <button type="button" class="btn-nv sm" data-acc="edit" style="margin-top:10px">Save details</button></div>`;
+    const access = !canAcc ? '' : `<div class="accbox"><hr class="acchr"><h4 class="acch">Access</h4><p>${paused ? '<b class="err">⏸ Paused: they cannot log in.</b>' : '✅ Active: they can log in.'}<br>${prem ? st('Premium Class', m.classExpiry, m.classActive) + '<br>' : ''}${st('App Access', m.appExpiry, m.appActive)}</p>
       <button type="button" class="${paused ? 'btn-or' : 'btn-line'} sm" data-acc="${paused ? 'restore' : 'pause'}">${paused ? '▶ Restore access' : '⏸ Pause access'}</button><p class="note" style="margin:4px 0 12px">Pausing logs them out at once and keeps their dates and history.</p>
       ${prem ? `<label class="f">Premium Class ends on</label><div class="accrow"><input type="date" id="accClass" value="${esc(m.classExpiry || '')}"><button type="button" class="btn-nv sm" data-acc="set" data-w="class">Save</button></div><button type="button" class="btn-line sm danger" data-acc="end" data-w="class" ${m.classActive ? '' : 'disabled'}>End Premium Class today</button>` : ''}
       <label class="f">App Access ends on</label><div class="accrow"><input type="date" id="accApp" value="${esc(m.appExpiry || '')}"><button type="button" class="btn-nv sm" data-acc="set" data-w="app">Save</button></div><button type="button" class="btn-line sm danger" data-acc="end" data-w="app" ${m.appActive ? '' : 'disabled'}>End App Access today</button>
-      <p class="note" style="margin-top:12px">Every change is saved with your name in the AccessLog tab. Changing dates here is not a payment and does not count in Money.</p></div>`;
+      <p class="note" style="margin-top:12px">Changing dates here is not a payment and does not count in Money.</p></div>`;
+    $('modalTxt').innerHTML = details + access + '<p class="note" style="margin-top:10px">Every change is saved with your name in the AccessLog tab.</p>';
+    if (prem) drawSubs($('edSubs'), subs);
+    if (prem) subClick($('edSubs'), { set textContent(v) { if (v) toast(v); } }, () => subs, v => { subs = v; });
     $('modalRow').innerHTML = '<button class="btn-line" type="button" data-close>Close</button>';
     $('modal').classList.remove('hide');
     $('modalTxt').onclick = async e => {
       const b = e.target.closest('[data-acc]'); if (!b || b.disabled) return;
-      const op = b.dataset.acc, which = b.dataset.w || '', date = op === 'set' ? (which === 'class' ? $('accClass').value : $('accApp').value) : '';
+      const op = b.dataset.acc;
+      if (op === 'edit') {
+        b.disabled = true;
+        try {
+          const x = await api('adminMemberEdit', { id: m.id, name: $('edName').value, phone: $('edPhone').value, subjects: subs.join(',') }, 'staff');
+          if (!x.ok) { toast(x.msg); b.disabled = false; return; }
+          $('modalTxt').onclick = null; closeModal(); toast(x.changed.length ? '✅ Saved: ' + x.changed.join(', ') : 'Nothing changed'); done(x.member);
+        } catch (err) { toast(errMsg(err)); b.disabled = false; }
+        return;
+      }
+      const which = b.dataset.w || '', date = op === 'set' ? (which === 'class' ? $('accClass').value : $('accApp').value) : '';
       if (op === 'set' && !date) { toast('Pick a date first.'); return; }
       if (op === 'end' && !confirm(`End ${which === 'class' ? 'Premium Class' : 'App Access'} for ${m.name} today?`)) return;
       b.disabled = true;
@@ -2445,8 +2537,21 @@
     let d; try { d = await api('adminOverview', {}, 'staff'); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
     const s = d.settings || {};
     const rows = [['utme_start', 'UTME starts', 'date'], ['utme_end', 'UTME ends', 'date'], ['jamb_mock', "JAMB's optional mock", 'date'], ['price_app', 'App Access (₦/month)', 'number'], ['price_app_premium', 'App Access for Premium Class students (₦/month)', 'number'], ['price_class', 'Premium Class (₦/month)', 'number'], ['reg_start', 'UTME registration opens', 'date'], ['reg_end', 'UTME registration closes', 'date'], ['reg_year', 'Current set (year in new reg numbers)', 'number']];
-    body().innerHTML = `<div class="card"><h3 class="h3">Dates & prices</h3><p class="note">If JAMB changes a date, change it here and every student's countdown updates. <b>Current set:</b> new Premium students get reg numbers like PSA/UTME/<b>${esc(s.reg_year || '2027')}</b>/0001. When you start a new set, change it to the new year; numbering starts again at 0001 and old students keep their numbers.</p>${rows.map(([k, l, t]) => `<form class="setrow" data-set="${k}"><label for="set_${k}">${esc(l)}</label><input id="set_${k}" type="${t}" value="${esc(s[k] || '')}"><button class="btn-nv sm" type="submit">Save</button></form>`).join('')}</div><div class="card" id="upk"><p class="note">Loading backups…</p></div>`;
+    body().innerHTML = `<div class="card"><h3 class="h3">Dates & prices</h3><p class="note">If JAMB changes a date, change it here and every student's countdown updates. <b>Current set:</b> new Premium students get reg numbers like PSA/UTME/<b>${esc(s.reg_year || '2027')}</b>/0001. When you start a new set, change it to the new year; numbering starts again at 0001 and old students keep their numbers.</p>${rows.map(([k, l, t]) => `<form class="setrow" data-set="${k}"><label for="set_${k}">${esc(l)}</label><input id="set_${k}" type="${t}" value="${esc(s[k] || '')}"><button class="btn-nv sm" type="submit">Save</button></form>`).join('')}</div><div class="card" id="upk"><p class="note">Loading backups…</p></div>
+      <div class="card fresh"><h3 class="h3">Start fresh</h3><p class="note">Removes <b>every student and their records</b> (payments, mock attempts and results, attendance, class sessions, practice, purchases, PIN requests, access log, question reports) <b>and all mocks</b>. Keeps the question bank, notes, books, timetable, posts, staff, roles, prices and settings. A full backup copy is made first; if it can't be made, nothing is deleted.</p>
+        <label class="f" for="freshIn">Type DELETE to confirm</label><div class="accrow"><input id="freshIn" autocomplete="off" placeholder="DELETE"><button type="button" class="btn-line sm danger" id="freshGo">Start fresh</button></div><div id="freshOut"></div></div>`;
     drawUpkeep();
+    $('freshGo').onclick = async () => {
+      if ($('freshIn').value.trim() !== 'DELETE') { toast('Type DELETE in capital letters first.'); return; }
+      const go = $('freshGo'); go.disabled = true; go.textContent = 'Backing up, then clearing…';
+      try {
+        const x = await api('adminStartFresh', { confirm: 'DELETE' }, 'staff');
+        if (!x.ok) { $('freshOut').innerHTML = `<p class="err">${esc(x.msg)}</p>`; go.disabled = false; go.textContent = 'Start fresh'; return; }
+        const n = Object.values(x.wiped || {}).reduce((a, b) => a + b, 0);
+        $('freshOut').innerHTML = `<div class="okbox" style="margin-top:10px"><b>✅ Done.</b> ${n} test rows removed, including ${x.wiped.Members || 0} students and ${x.wiped.Mocks || 0} mocks. ${x.backupUrl ? `<a href="${esc(x.backupUrl)}" target="_blank" rel="noopener">Open the backup made just before</a>.` : ''} Now add your students in the Students tab.</div>`;
+        $('freshIn').value = ''; go.textContent = 'Start fresh'; go.disabled = false; drawUpkeep();
+      } catch (err) { $('freshOut').innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; go.disabled = false; go.textContent = 'Start fresh'; }
+    };
   }
   function upkeepCard(u) {
     const when = t => t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'not yet';
