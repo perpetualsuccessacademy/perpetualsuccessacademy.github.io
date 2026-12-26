@@ -728,3 +728,22 @@ html[data-theme="dark"] .bookpg{background:#fdfaf3;color:#262626}
 .rolehd{display:flex;align-items:center;gap:10px;margin-bottom:6px}
 .rolehd input{flex:1;font-weight:700}
 .chk.pchk{display:flex;gap:8px;align-items:flex-start;font-size:14px;margin:6px 0}
+
+/* v3.6 money tab, forgot PIN, terms */
+.mtiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:10px}
+@media(min-width:700px){.mtiles{grid-template-columns:repeat(4,1fr)}}
+.mtile{background:var(--bg2,rgba(127,127,127,.08));border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.mtile small{font-size:12px;opacity:.75}
+.mtile b{font-size:20px;line-height:1.2;word-break:break-word}
+.mtile span{font-size:12px;opacity:.75}
+.mbars{display:flex;align-items:flex-end;gap:8px;height:150px;margin-top:8px;padding-top:18px}
+.mbar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
+.mbar i{display:block;width:100%;max-width:44px;background:var(--or,#f7580e);border-radius:6px 6px 0 0;min-height:2px}
+.mbar small{font-size:12px;margin-top:4px;opacity:.8}
+.mbar .mv{font-size:10px;opacity:.8;margin-bottom:3px;white-space:nowrap}
+.mrow{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(127,127,127,.2)}
+#fpForm{margin-top:12px}
+.terms h3{margin-top:18px}
+.terms h3:first-child{margin-top:0}
+.terms ul{padding-left:20px;margin:6px 0}
+.terms li{margin:5px 0}

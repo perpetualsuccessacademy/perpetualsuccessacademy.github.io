@@ -24,6 +24,7 @@ PracticeLog: ['Time', 'MemberID', 'Name', 'Week', 'Answered', 'Correct'],
 PracticeTotals: ['MemberID', 'Name', 'Answered', 'Correct', 'Updated'],
 Messages: ['Date', 'Type', 'Text'],
 Reports: ['Time', 'QID', 'MemberID', 'Note', 'Status'],
+PinRequests: ['Time', 'MemberID', 'Name', 'Phone', 'Typed', 'Status'],
 Settings: ['Key', 'Value']
 };
 const DEFAULT_SETTINGS = [
@@ -327,7 +328,7 @@ let b = {};
 try { b = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, msg: 'Bad request' }); }
 return handle_(b);
 }
-const PUBLIC = { pub: 1, login: 1, staffLogin: 1, pay: 1, checkPay: 1, leaderboard: 1 };
+const PUBLIC = { pub: 1, login: 1, staffLogin: 1, pay: 1, checkPay: 1, leaderboard: 1, pinRequest: 1 };
 function handle_(b) {
 try {
 const a = String(b.action || '');
@@ -425,6 +426,21 @@ if (/^REJECTED/.test(String(last.Status))) return { ok: false, msg: 'Miss Dumsie
 const m = findMember_(tab_('Members'), phone);
 if (!m) return { ok: true, status: 'pending' };
 return { ok: true, status: 'done', id: String(m.ID), pin: String(m.PIN), name: String(m.Name), type: String(m.Type) };
+},
+pinRequest(b) {
+const id = String(b.id || '').trim().toUpperCase(), typed = clean_(b.name, 80).trim();
+if (!id) return { ok: false, msg: 'Type your reg number or phone number.' };
+if (typed.length < 3) return { ok: false, msg: 'Type your full name.' };
+const cache = CacheService.getScriptCache(), ck = 'pinreq_' + (phoneKey_(id).length === 10 ? phoneKey_(id) : id), n = Number(cache.get(ck) || 0), all = Number(cache.get('pinreq_all') || 0);
+if (n >= 3 || all >= 60) return { ok: false, msg: 'Too many requests. Please message Miss Dumsie on WhatsApp instead.' };
+cache.put(ck, String(n + 1), 21600); cache.put('pinreq_all', String(all + 1), 3600);
+const m = findMember_(tab_('Members'), id);
+if (!m) return { ok: false, msg: 'We could not find a student with that reg number or phone. Check it, or message Miss Dumsie.' };
+if (blocked_(m)) return { ok: false, msg: 'This account is paused. Please contact PSA.' };
+ensureTab_('PinRequests');
+if (tab_('PinRequests').rows.some(r => String(r.MemberID) === String(m.ID) && !String(r.Status))) return { ok: true, already: true };
+append_('PinRequests', { Time: new Date(), MemberID: String(m.ID), Name: String(m.Name), Phone: phoneKey_(m.Phone), Typed: typed, Status: '' });
+return { ok: true };
 },
 leaderboard(b) {
 const mocks = tab_('Mocks').rows.filter(r => asDate_(r.ResultsAt) && asDate_(r.ResultsAt).getTime() <= Date.now());
@@ -1119,6 +1135,24 @@ return { ok: true, status: String(after && after.Status || '') };
 setCell_(pt, r, 'Status', 'REJECTED by ' + staff.name + ' · ' + clean_(b.why, 100));
 return { ok: true, status: 'REJECTED' };
 },
+adminPinRequests() {
+const sh = SpreadsheetApp.getActive().getSheetByName('PinRequests');
+const rows = sh ? tab_('PinRequests').rows.filter(r => !String(r.Status)) : [];
+return { ok: true, requests: rows.map(r => ({ r: r._r, t: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0, id: String(r.MemberID), name: String(r.Name), typed: String(r.Typed), phone: String(r.Phone) })) };
+},
+adminPinDecide(b, staff) {
+ensureTab_('PinRequests');
+const t = tab_('PinRequests'), r = t.rows.find(x => x._r === Number(b.r));
+if (!r || (asDate_(r.Time) ? asDate_(r.Time).getTime() : -1) !== Number(b.t)) return { ok: false, msg: 'That request has changed. Refresh and try again.' };
+if (String(r.Status)) return { ok: false, msg: 'This request was already handled.' };
+if (!b.approve) { setCell_(t, r, 'Status', 'REJECTED by ' + staff.name); return { ok: true }; }
+const mt = tab_('Members'), m = mt.rows.find(x => String(x.ID) === String(r.MemberID));
+if (!m) { setCell_(t, r, 'Status', 'NO STUDENT'); return { ok: false, msg: 'That student is no longer in Members.' }; }
+const pin = randDigits_(4); setCell_(mt, m, 'PIN', pin);
+setCell_(t, r, 'Status', 'DONE by ' + staff.name + ' · ' + ymd_(new Date()));
+return { ok: true, id: String(m.ID), pin, name: String(m.Name), phone: phoneKey_(m.Phone) };
+},
+adminRevenue() { return { ok: true, rev: revenue_() }; },
 adminMemberPin(b) {
 const mt = tab_('Members'), m = mt.rows.find(r => String(r.ID) === String(b.id));
 if (!m) return { ok: false, msg: 'Student not found.' };
@@ -1340,13 +1374,13 @@ ADMIN: { name: 'Manager', perms: ['over', 'students', 'class', 'mocks', 'mockq',
 AFFAIRS: { name: "Students' Affairs", perms: ['over', 'pay', 'students', 'addstudent'] }
 };
 const ACTION_PERM_ = {
-adminOverview: 'over', adminPayments: 'pay', adminPayDecide: 'pay', adminMembers: 'students', adminMemberPin: 'students', adminAddMember: 'addstudent',
+adminOverview: 'over', adminPayments: 'pay', adminPayDecide: 'pay', adminMembers: 'students', adminMemberPin: 'students', adminPinRequests: 'students', adminPinDecide: 'students', adminAddMember: 'addstudent',
 startClass: 'class', sessionList: 'class', adminSaveMock: 'mocks', adminMockResults: 'mocks', mockQs: 'mockq', saveMockQ: 'mockq', deleteMockQ: 'mockq',
 adminUpload: 'bank', adminReportDone: 'bank', adminNotesUpload: 'learn', adminBookChunk: 'learn', adminBookLinks: 'learn', adminBookList: 'learn',
 adminTimetable: 'learn', adminTimetableAdd: 'learn', adminTimetableSave: 'learn', adminTimetableRemove: 'learn',
 adminPost: 'posts', adminBanners: 'posts', adminBannerEnd: 'posts', adminNewsList: 'posts', adminNewsHide: 'posts', adminNewsRefresh: 'posts'
 };
-const OWNER_ONLY_ = ['adminSetting', 'adminStaffList', 'adminStaffAdd', 'adminStaffPin', 'adminStaffRemove', 'adminStaffRole', 'adminRoles', 'adminRoleSave', 'adminRoleDelete', 'adminUpkeep', 'adminBackupNow'];
+const OWNER_ONLY_ = ['adminSetting', 'adminStaffList', 'adminStaffAdd', 'adminStaffPin', 'adminStaffRemove', 'adminStaffRole', 'adminRoles', 'adminRoleSave', 'adminRoleDelete', 'adminUpkeep', 'adminBackupNow', 'adminRevenue'];
 function rolesAll_() {
 const out = {};
 Object.keys(ROLE_DEFAULTS_).forEach(k => { out[k] = { key: k, name: ROLE_DEFAULTS_[k].name, perms: ROLE_DEFAULTS_[k].perms.slice(), builtIn: true }; });
@@ -1461,4 +1495,38 @@ function upkeepInfo_() {
 const p = PropertiesService.getScriptProperties();
 return { backupAt: Number(p.getProperty('backup_at') || 0), backupUrl: p.getProperty('backup_url') || '', folderUrl: p.getProperty('backup_folder_url') || '', backupError: p.getProperty('backup_error') || '',
 cleanAt: Number(p.getProperty('clean_at') || 0), cleanMoved: Number(p.getProperty('clean_moved') || 0), cleanError: p.getProperty('clean_error') || '', keepWeeks: KEEP_WEEKS_, keepBackups: KEEP_BACKUPS_ };
+}
+function revenue_() {
+const today = today_(), mStart = today.slice(0, 8) + '01';
+const d = new Date(today + 'T12:00:00Z'), wStart = ymd_(new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 86400000 - 3600000));
+const lastM = addMonths_(mStart, -1), months = [];
+for (let i = 5; i >= 0; i--) months.push(addMonths_(mStart, -i).slice(0, 7));
+const out = { week: 0, month: 0, lastMonth: 0, all: 0, weekN: 0, monthN: 0, byItem: {}, months: months.map(m => ({ m, total: 0 })), pending: 0, pendingSum: 0 };
+const kind = it => /^BOOK:/.test(it) ? 'Books' : /^NOTE:/.test(it) ? 'Notes' : ({ APP: 'App Access', APP_PREMIUM: 'App Access', CLASS: 'Premium Class', CLASS_APP: 'Premium + App' }[it] || 'Other');
+tab_('Payments').rows.forEach(r => {
+const amt = Number(r.Amount) || 0, st = String(r.Status || ''), dt = asDate_(r.Time);
+if (!st && r.Approved !== true) { out.pending++; out.pendingSum += amt; return; }
+if (!/^DONE/.test(st) || !dt) return;
+const y = ymd_(dt);
+out.all += amt;
+if (y >= wStart) { out.week += amt; out.weekN++; }
+if (y >= mStart) { out.month += amt; out.monthN++; const k = kind(String(r.Item)); out.byItem[k] = (out.byItem[k] || 0) + amt; }
+else if (y >= lastM) out.lastMonth += amt;
+const b = out.months.find(x => x.m === y.slice(0, 7)); if (b) b.total += amt;
+});
+const soon = ymd_(new Date(Date.now() + 7 * 86400000)), ago = ymd_(new Date(Date.now() - 14 * 86400000));
+let newM = 0, cls = 0, app = 0; const due = [], lapsed = [];
+tab_('Members').rows.forEach(r => {
+const v = memberView_(r);
+if (v.joined && v.joined >= mStart) newM++;
+if (v.classActive) cls++; if (v.appActive) app++;
+[['Premium Class', v.type === 'PREMIUM' ? v.classExpiry : ''], ['App Access', v.appExpiry]].forEach(([what, ex]) => {
+if (!ex) return;
+if (ex >= today && ex <= soon) due.push({ name: v.name, phone: v.phone, what, date: ex });
+else if (ex < today && ex >= ago) lapsed.push({ name: v.name, phone: v.phone, what, date: ex });
+});
+});
+due.sort((a, b) => a.date < b.date ? -1 : 1); lapsed.sort((a, b) => a.date > b.date ? -1 : 1);
+Object.assign(out, { newMembers: newM, activeClass: cls, activeApp: app, due: due.slice(0, 40), dueN: due.length, lapsed: lapsed.slice(0, 40), lapsedN: lapsed.length, weekStart: wStart, monthStart: mStart });
+return out;
 }

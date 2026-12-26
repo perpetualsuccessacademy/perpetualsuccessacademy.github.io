@@ -86,7 +86,7 @@
   $('menuBtn').onclick = () => { const o = $('nav').classList.toggle('open'); $('menuBtn').setAttribute('aria-expanded', String(o)); };
 
   // ---------- router ----------
-  const PAGES = ['home', 'login', 'join', 'dash', 'practice', 'full', 'free', 'exam', 'result', 'mock', 'tracker', 'books', 'videos', 'news', 'champions', 'staff', 'panel', 'me', 'library', 'notes', 'note', 'rapid', 'timetable'];
+  const PAGES = ['home', 'login', 'join', 'dash', 'practice', 'full', 'free', 'exam', 'result', 'mock', 'tracker', 'books', 'videos', 'news', 'champions', 'staff', 'panel', 'me', 'library', 'notes', 'note', 'rapid', 'timetable', 'terms'];
   const NEED_MEMBER = ['dash', 'practice', 'full', 'mock', 'me', 'library', 'notes', 'note', 'rapid'];
   function route() {
     let p = (location.hash || '#home').slice(1).split('?')[0];
@@ -103,7 +103,7 @@
     $('nav').classList.remove('open'); $('menuBtn').setAttribute('aria-expanded', 'false');
     $('timer').classList.toggle('hide', !(p === 'exam' && EX && EX.end));
     drawBanners(p);
-    const draw = { home: drawHome, login: drawLogin, join: drawJoin, dash: drawDash, practice: drawPractice, full: drawFull, free: drawFree, mock: drawMock, tracker: drawTracker, books: drawBooks, videos: drawVideos, news: drawNews, champions: drawChampions, panel: drawPanel, me: drawMe, library: drawLibrary, notes: drawNotes, note: drawNote, rapid: drawRapid, timetable: drawTimetable }[p];
+    const draw = { home: drawHome, login: drawLogin, join: drawJoin, dash: drawDash, practice: drawPractice, full: drawFull, free: drawFree, mock: drawMock, tracker: drawTracker, books: drawBooks, videos: drawVideos, news: drawNews, champions: drawChampions, panel: drawPanel, me: drawMe, library: drawLibrary, notes: drawNotes, note: drawNote, rapid: drawRapid, timetable: drawTimetable, terms: drawTerms }[p];
     if (draw) draw();
     window.scrollTo(0, 0);
   }
@@ -201,6 +201,20 @@
 
   // ---------- login ----------
   function drawLogin() { $('forgotPin').href = wa(C.contacts.dsa.phone, 'Hello Miss Dumsie, I need my PSA app PIN. My name is '); }
+  function drawTerms() { $('trContacts').innerHTML = Object.values(C.contacts).map(c => `${esc(c.name)} (${esc(c.role)}): <a href="${wa(c.phone)}" target="_blank" rel="noopener">${esc(showPhone(c.phone))}</a>`).join('<br>'); }
+  $('fpOpen').addEventListener('click', e => { e.preventDefault(); $('fpForm').classList.toggle('hide'); if (!$('fpForm').classList.contains('hide')) { if ($('lgId').value.trim()) $('fpId').value = $('lgId').value.trim(); $('fpId').focus(); } });
+  $('fpForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const id = $('fpId').value.trim(), name = $('fpName').value.trim();
+    if (!id || name.length < 3) { $('fpErr').textContent = 'Type your reg number (or phone) and your full name.'; return; }
+    $('fpErr').textContent = 'Sending…';
+    try {
+      const d = await api('pinRequest', { id, name });
+      if (!d.ok) { $('fpErr').textContent = d.msg; return; }
+      $('fpErr').textContent = '';
+      $('fpForm').innerHTML = `<h3 class="h3">✅ Request sent</h3><p>${d.already ? 'You already have a request waiting.' : 'Miss Dumsie will check it soon.'} Your new PIN will come to the <b>WhatsApp number you registered with</b>, usually within a day.</p><p class="note">Still waiting after a day? <a href="${wa(C.contacts.dsa.phone, 'Hello Miss Dumsie, I asked for a new PSA app PIN in the app. My name is ' + name + '.')}" target="_blank" rel="noopener">Message Miss Dumsie</a>.</p>`;
+    } catch (err) { $('fpErr').textContent = errMsg(err); }
+  });
   $('loginForm').addEventListener('submit', async e => {
     e.preventDefault();
     const id = $('lgId').value.trim(), pin = $('lgPin').value.trim();
@@ -422,7 +436,7 @@
   document.addEventListener('change', e => { if (e.target.id === 'themeSw') { store.set('theme', e.target.checked ? 'dark' : 'light'); applyTheme(e.target.checked ? 'dark' : 'light'); } });
   function markTabs(p) {
     p = p || (location.hash || '#home').slice(1).split('?')[0];
-    const show = !!S.tok && p !== 'exam' && !(p === 'rapid' && RP && RP.live) && NEED_MEMBER.concat(['tracker', 'books', 'videos', 'news', 'result', 'join', 'champions', 'timetable']).includes(p);
+    const show = !!S.tok && p !== 'exam' && !(p === 'rapid' && RP && RP.live) && NEED_MEMBER.concat(['tracker', 'books', 'videos', 'news', 'result', 'join', 'champions', 'timetable', 'terms']).includes(p);
     $('tabbar').classList.toggle('hide', !show);
     document.body.classList.toggle('has-tabs', show);
     const tab = { dash: 'dash', practice: 'practice', tracker: 'practice', full: 'full', mock: 'full', result: 'full', library: 'library', books: 'library', videos: 'library', news: 'library', notes: 'library', note: 'library', rapid: 'library', timetable: 'library', me: 'me' }[p];
@@ -1620,17 +1634,17 @@
     const perms = role === 'OWNER' ? ['over', 'pay', 'students', 'addstudent', 'class', 'mocks', 'mockq', 'bank', 'learn', 'posts', 'preview'] : (st.perms || ({ ADMIN: ['over', 'students', 'class', 'mocks', 'mockq', 'bank', 'learn', 'posts', 'preview'], AFFAIRS: ['over', 'pay', 'students', 'addstudent'] }[role]) || []);
     $('pnRole').textContent = role === 'TUTOR' ? st.subject + ' tutor' : (st.roleName || 'Staff');
     $('pnName').textContent = st.name;
-    const T = { over: 'Overview', pay: 'Payments', students: 'Students', class: 'Classes', mocks: 'Mocks', mockq: 'Mock questions', bank: 'Question bank', learn: 'Learn', posts: 'Posts', set: 'Settings', team: 'Staff' };
+    const T = { over: 'Overview', pay: 'Payments', students: 'Students', class: 'Classes', mocks: 'Mocks', mockq: 'Mock questions', bank: 'Question bank', learn: 'Learn', posts: 'Posts', money: 'Money', set: 'Settings', team: 'Staff' };
     const order = ['over', 'pay', 'students', 'class', 'mocks', 'mockq', 'bank', 'learn', 'posts'];
     let keys = order.filter(k => perms.includes(k) || (k === 'students' && perms.includes('addstudent')));
-    if (role === 'OWNER') keys = keys.concat(['set', 'team']);
+    if (role === 'OWNER') keys = ['money'].concat(keys, ['set', 'team']);
     const tabs = role === 'TUTOR' ? [['class', 'Start class'], ['mockq', 'Mock questions']] : keys.length ? keys.map(k => [k, T[k]]) : [];
     const admin = role !== 'TUTOR' && perms.includes('preview');
     PN.role = role; PN.perms = perms;
     if (!tabs.length) { $('pnTabs').innerHTML = ''; body().innerHTML = '<div class="card"><p>Your staff role has no screens yet. Ask the owner to give your role some permissions in Admin → Staff.</p></div>'; return; }
     if (!PN.tab || !tabs.some(t => t[0] === PN.tab)) PN.tab = tabs[0][0];
     $('pnTabs').innerHTML = tabs.map(([k, l]) => `<button type="button" class="tab ${PN.tab === k ? 'on' : ''}" data-pt="${k}">${esc(l)}</button>`).join('') + (admin ? '<button type="button" class="tab svbtn" data-sv>👀 Student view</button>' : '');
-    ({ over: pOver, students: pStudents, class: pClass, mocks: pMocks, mockq: pMockQ, bank: pBank, learn: pLearn, posts: pPosts, set: pSet, team: pTeam, pay: pPay })[PN.tab]();
+    ({ over: pOver, students: pStudents, class: pClass, mocks: pMocks, mockq: pMockQ, bank: pBank, learn: pLearn, posts: pPosts, set: pSet, team: pTeam, pay: pPay, money: pMoney })[PN.tab]();
   }
   $('pnTabs').addEventListener('click', e => { if (e.target.closest('[data-sv]')) { startPreview(); return; } const b = e.target.closest('[data-pt]'); if (b) { PN.tab = b.dataset.pt; PN.edit = null; drawPanel(); } });
   const body = () => $('pnBody');
@@ -1766,6 +1780,7 @@
       <div class="card ${canAdd ? '' : 'hide'}"><h3 class="h3">Add many at once</h3><p class="note">One student per line, in this order, separated by | :<br><b>Name | Phone | Subjects | Class expires | App expires | Founding</b><br>Example: Ada Okafor | 08031234567 | English, Physics, Chemistry, Biology | 2027-01-14 | | yes</p>
         <textarea id="bulkIn" rows="6" placeholder="Paste the list here"></textarea><button class="btn-or" type="button" id="bulkGo" style="width:100%;margin-top:10px">Add all</button><div id="bulkOut" style="margin-top:10px"></div></div>
       <div class="card"><h3 class="h3">All students (${d.members.length})</h3><input id="stuFind" placeholder="Search name, reg number or phone"><div id="stuList" style="margin-top:10px"></div></div></div>`;
+    addPinReqs();
     let ty = 'PREMIUM';
     const paintList = () => {
       const q = $('stuFind').value.trim().toLowerCase();
@@ -2015,6 +2030,59 @@
     body().innerHTML = `<div class="card"><h3 class="h3">Waiting for approval (${d.pending.length})</h3><p class="note">Check that the money is in the PSA account first. Approving gives the student their login straight away.</p>
       ${d.pending.map(p => `<div class="sess"><div><b>${esc(p.name)}</b> · ${naira(p.amount)}<small>${esc(what(p))} · ${esc(showPhone(p.phone))} · ${esc(fmtT(p.t))}</small></div><div class="row" style="gap:6px"><button class="btn-or sm" type="button" data-pok="${p.r}" data-pt2="${p.t}" data-pn="${esc(p.name)}" data-pa="${p.amount}">Approve</button><button class="btn-line sm" type="button" data-pno="${p.r}" data-pt2="${p.t}" data-pn="${esc(p.name)}">Reject</button></div></div>`).join('') || '<p class="note">Nothing waiting. 🎉</p>'}</div>
       <div class="card"><h3 class="h3">Recently handled</h3>${d.done.map(p => `<div class="sess"><div><b>${esc(p.name)}</b> · ${naira(p.amount)}<small>${esc(what(p))} · ${esc(p.status)}</small></div></div>`).join('') || '<p class="note">None yet.</p>'}</div>`;
+    addPinReqs();
+  }
+  // ---------- forgot-PIN requests (Payments and Students tabs) ----------
+  async function addPinReqs() {
+    if (!(PN.role === 'OWNER' || (PN.perms || []).includes('students'))) return;
+    const tab = PN.tab;
+    let d; try { d = await api('adminPinRequests', {}, 'staff'); } catch (err) { return; }
+    if (PN.tab !== tab) return;
+    const old = $('pinReqs'); if (old) old.remove();
+    if (!d.ok || !d.requests.length) return;
+    const box = document.createElement('div'); box.className = 'card'; box.id = 'pinReqs'; box.style.border = '2px solid var(--or)';
+    box.innerHTML = `<h3 class="h3">🔑 Forgot-PIN requests (${d.requests.length})</h3><p class="note">Check that the name they typed matches the student. Approving makes a new PIN; then send it to the student's <b>registered</b> WhatsApp number with the button that appears.</p>
+      ${d.requests.map(q => `<div class="sess"><div><b>${esc(q.name)}</b> · ${esc(q.id)}<small>They typed: "${esc(q.typed)}" · ${esc(showPhone(q.phone))} · ${esc(fmtT(q.t))}</small></div><div class="row" style="gap:6px"><button class="btn-or sm" type="button" data-fpok="${q.r}" data-fpt="${q.t}" data-fpn="${esc(q.name)}">New PIN</button><button class="btn-line sm" type="button" data-fpno="${q.r}" data-fpt="${q.t}" data-fpn="${esc(q.name)}">Ignore</button></div></div>`).join('')}<div id="pinReqOut"></div>`;
+    body().prepend(box);
+  }
+  document.addEventListener('click', e => {
+    const ok = e.target.closest('[data-fpok]'), no = e.target.closest('[data-fpno]'), cp = e.target.closest('[data-fpcopy]');
+    if (cp) { navigator.clipboard && navigator.clipboard.writeText(cp.dataset.fpcopy).then(() => toast('Copied'), () => toast('Could not copy')); return; }
+    if (!ok && !no) return;
+    const b = ok || no, r = +(ok ? ok.dataset.fpok : no.dataset.fpno), t = +b.dataset.fpt, nm = b.dataset.fpn;
+    if (no) { confirmBox('Ignore this request?', `${esc(nm)}'s PIN stays the same.`, 'Ignore', async () => { try { const x = await api('adminPinDecide', { r, t, approve: 0 }, 'staff'); toast(x.ok ? 'Ignored' : x.msg); addPinReqs(); } catch (err) { toast(errMsg(err)); } }); return; }
+    confirmBox('Make a new PIN?', `${esc(nm)}'s old PIN will stop working. Only do this if the name they typed matches.`, 'Make new PIN', async () => {
+      try {
+        const x = await api('adminPinDecide', { r, t, approve: 1 }, 'staff');
+        if (!x.ok) { toast(x.msg); return; }
+        const msg = `Hello ${x.name}, here is your new PSA app login.\nID: ${x.id}\nPIN: ${x.pin}\nPlease don't share your PIN with anyone.`;
+        await addPinReqs();
+        const out = document.createElement('div'); out.className = 'card'; out.style.border = '2px solid var(--or)';
+        out.innerHTML = `<h3 class="h3">🔑 New PIN for ${esc(x.name)}</h3><p>ID: <b>${esc(x.id)}</b><br>PIN: <b style="font-size:22px;letter-spacing:3px">${esc(x.pin)}</b></p><p class="note">Send it only to their registered number: ${esc(showPhone(x.phone))}.</p><a class="btn btn-or sm" href="${wa(x.phone, msg)}" target="_blank" rel="noopener">Send on WhatsApp</a> <button class="btn-line sm" type="button" data-fpcopy="${esc(msg)}">Copy message</button>`;
+        body().prepend(out);
+        window.scrollTo(0, 0);
+      } catch (err) { toast(errMsg(err)); }
+    });
+  });
+  // ---------- money (owner only) ----------
+  async function pMoney() {
+    waitBody();
+    let d; try { d = await api('adminRevenue', {}, 'staff'); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
+    if (!d.ok) { body().innerHTML = `<p class="err">${esc(d.msg)}</p>`; return; }
+    const v = d.rev, mx = Math.max(1, ...v.months.map(m => m.total));
+    const mName = m => new Date(m + '-15T12:00:00Z').toLocaleString('en-GB', { month: 'short' });
+    const tile = (l, n, s) => `<div class="mtile"><small>${esc(l)}</small><b>${n}</b>${s ? `<span>${s}</span>` : ''}</div>`;
+    const ch = v.lastMonth ? Math.round((v.month - v.lastMonth) / v.lastMonth * 100) : null;
+    const person = (x, ex) => `<div class="sess"><div><b>${esc(x.name)}</b> · ${esc(x.what)}<small>${ex ? 'Ended' : 'Ends'} ${esc(fmtD(x.date))} · ${esc(showPhone(x.phone))}</small></div><a class="btn btn-line sm" href="${wa(x.phone, ex ? `Hello ${x.name}, your PSA ${x.what} ended on ${fmtD(x.date)}. We miss you! Renew in the app to continue: ${location.origin + location.pathname}#join` : `Hello ${x.name}, your PSA ${x.what} ends on ${fmtD(x.date)}. Renew in the app so you don't lose access: ${location.origin + location.pathname}#join`)}" target="_blank" rel="noopener">Remind</a></div>`;
+    const items = Object.entries(v.byItem).sort((a, b) => b[1] - a[1]);
+    body().innerHTML = `<div class="card"><h3 class="h3">Money</h3><p class="note">Only you can see this. Counts approved payments.</p>
+      <div class="mtiles">${tile('This week', naira(v.week), v.weekN + ' payment' + (v.weekN === 1 ? '' : 's'))}${tile('This month', naira(v.month), ch === null ? v.monthN + ' payments' : (ch >= 0 ? '▲ ' : '▼ ') + Math.abs(ch) + '% vs last month')}${tile('Last month', naira(v.lastMonth), '')}${tile('Waiting approval', naira(v.pendingSum), v.pending + ' payment' + (v.pending === 1 ? '' : 's'))}</div>
+      <h3 class="h3" style="margin-top:18px">Last 6 months</h3>
+      <div class="mbars">${v.months.map(m => `<div class="mbar"><span class="mv">${m.total ? naira(m.total).replace('₦', '₦') : ''}</span><i style="height:${Math.round(m.total / mx * 100)}%"></i><small>${esc(mName(m.m))}</small></div>`).join('')}</div>
+      <h3 class="h3" style="margin-top:18px">This month by item</h3>${items.length ? items.map(([k, n]) => `<div class="mrow"><span>${esc(k)}</span><b>${naira(n)}</b></div>`).join('') : '<p class="note">No approved payments yet this month.</p>'}
+      <div class="mtiles" style="margin-top:14px">${tile('New students this month', v.newMembers, '')}${tile('Active Premium Class', v.activeClass, '')}${tile('Active App Access', v.activeApp, '')}${tile('All-time income', naira(v.all), '')}</div></div>
+      <div class="card"><h3 class="h3">Renewals due in the next 7 days (${v.dueN})</h3><p class="note">Tap Remind to send them a WhatsApp message.</p>${v.due.map(x => person(x, false)).join('') || '<p class="note">None this week.</p>'}</div>
+      <div class="card"><h3 class="h3">Ended in the last 14 days (${v.lapsedN})</h3><p class="note">Students who didn't renew. A friendly message often brings them back.</p>${v.lapsed.map(x => person(x, true)).join('') || '<p class="note">None. 🎉</p>'}</div>`;
   }
   document.addEventListener('click', e => {
     const g = e.target.closest('[data-goto]'); if (g) { PN.tab = g.dataset.goto; drawPanel(); return; }
@@ -2131,7 +2199,7 @@
   });
 
   // ---------- footer & start ----------
-  $('foot').innerHTML = `<b>Perpetual Success Academy</b><br>${Object.values(C.contacts).map(c => `${esc(c.name)} (${esc(c.role)}): <a href="${wa(c.phone)}" target="_blank" rel="noopener">${esc(showPhone(c.phone))}</a>`).join('<br>')}<br><a href="${esc(C.youtube)}" target="_blank" rel="noopener">YouTube</a> · <a href="#staff">Staff</a>`;
+  $('foot').innerHTML = `<b>Perpetual Success Academy</b><br>${Object.values(C.contacts).map(c => `${esc(c.name)} (${esc(c.role)}): <a href="${wa(c.phone)}" target="_blank" rel="noopener">${esc(showPhone(c.phone))}</a>`).join('<br>')}<br><a href="${esc(C.youtube)}" target="_blank" rel="noopener">YouTube</a> · <a href="#terms">Terms &amp; Privacy</a> · <a href="#staff">Staff</a>`;
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 
   // ---------- install the app (home-screen icon) ----------

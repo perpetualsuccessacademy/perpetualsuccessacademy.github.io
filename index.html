@@ -83,7 +83,18 @@
       <h1 class="h1">Log in</h1>
       <p><b>Premium Class students:</b> use your reg number, e.g. PSA/UTME/2027/0001.<br><b>App Access students:</b> use your phone number.</p>
       <p>Your PIN is the 4 digits PSA gave you after payment.</p>
-      <p class="note">Forgot your PIN? <a id="forgotPin" href="#" target="_blank" rel="noopener">Message Miss Dumsie on WhatsApp</a>.</p>
+      <p class="note">Forgot your PIN? <a href="#" id="fpOpen">Ask for a new one</a>.</p>
+      <form class="card hide" id="fpForm">
+        <h3 class="h3">Get a new PIN</h3>
+        <p class="note">Miss Dumsie will check your details and send a new PIN to the WhatsApp number you registered with.</p>
+        <label class="f" for="fpId">Reg number or phone</label>
+        <input id="fpId" type="text" placeholder="PSA/UTME/2027/0001 or 0803…" autocapitalize="characters">
+        <label class="f" for="fpName">Your full name</label>
+        <input id="fpName" type="text" autocomplete="name" placeholder="As you registered it">
+        <div class="err" id="fpErr"></div>
+        <button class="btn-nv" type="submit" style="width:100%;margin-top:6px">Send request</button>
+        <p class="note" style="margin:12px 0 0">In a hurry? <a id="forgotPin" href="#" target="_blank" rel="noopener">Message Miss Dumsie on WhatsApp</a>.</p>
+      </form>
       <p class="note">Tutor or admin? <a href="#staff">Staff login</a>.</p>
     </div>
     <form class="card" id="loginForm">
@@ -128,6 +139,7 @@
         <div class="total" id="payTotal"></div>
         <div class="err" id="payErr"></div>
         <button class="btn-or" type="submit" style="width:100%;font-size:18px">Continue to payment</button>
+        <p class="note" style="text-align:center;margin:12px 0 0">By paying, you agree to our <a href="#terms">Terms &amp; Privacy</a>.</p>
       </form>
     </div>
     <div id="joinStep2" class="hide">
@@ -308,6 +320,64 @@
 </section>
 
 <!-- NEWS -->
+<section class="page hide" id="p-terms">
+  <div class="wrap" style="max-width:760px">
+    <h1 class="h1">Terms &amp; Privacy</h1>
+    <p class="note">Last updated: <span id="trDate">December 2026</span></p>
+    <div class="card terms">
+      <h3 class="h3">1. Who we are</h3>
+      <p>Perpetual Success Academy (PSA) is a UTME tutorial in Nigeria. This app gives our students practice questions, mock exams, notes, books and class tools. If you have any question about these terms, contact us using the details at the bottom of this page.</p>
+
+      <h3 class="h3">2. Your account</h3>
+      <ul>
+        <li>After your payment is confirmed, you get a login: your reg number or phone number, and a PIN.</li>
+        <li><b>Your login is for you only.</b> Don't share your PIN. If we see one account used by many people, we may pause it.</li>
+        <li>If you forget your PIN, ask for a new one on the login page. We only send new PINs to the phone number you registered with.</li>
+      </ul>
+
+      <h3 class="h3">3. Payments</h3>
+      <ul>
+        <li>Prices are shown in the app before you pay. App Access and Premium Class are paid monthly; access ends on the date shown in your profile unless you renew.</li>
+        <li>Pay only into the PSA account shown in the app, then send your receipt. Your access starts when PSA confirms the money has arrived.</li>
+        <li><b>Refunds:</b> once your login has been given, payments are not refunded. If you paid twice by mistake, or paid for something we could not give you, contact us and we will refund you or give you the access you paid for.</li>
+      </ul>
+
+      <h3 class="h3">4. Our content</h3>
+      <ul>
+        <li>The questions, notes, books and videos in this app belong to PSA. You may use them for your own study.</li>
+        <li>Don't copy, screenshot, sell or share them with people who haven't paid. Books in the app are watermarked.</li>
+        <li>We work hard to keep questions and notes correct. If you find a mistake, tap <b>Report this question</b> and we will fix it.</li>
+        <li>PSA is not JAMB. We prepare you for the UTME, but we can't promise any particular score.</li>
+      </ul>
+
+      <h3 class="h3">5. What information we keep</h3>
+      <ul>
+        <li><b>From you:</b> your name, phone number, chosen subjects, and payment details you give us (amount and date, not your bank login).</li>
+        <li><b>From using the app:</b> your practice and mock scores, class attendance and the questions you report.</li>
+        <li><b>On your phone:</b> the app saves your login and some progress on your own device so it opens faster.</li>
+      </ul>
+
+      <h3 class="h3">6. How we use it</h3>
+      <ul>
+        <li>To give you your login and the things you paid for.</li>
+        <li>To show your progress, weak topics, streak and results.</li>
+        <li>To show leaderboards. Only your first name and the first letter of your surname appear. Your phone number and reg number are never shown to other students.</li>
+        <li>To contact you about your classes, payments and renewals.</li>
+      </ul>
+      <p>We don't sell your information. Only PSA staff who need it for their work can see it, and they each have their own login with limited access.</p>
+
+      <h3 class="h3">7. Where it's stored</h3>
+      <p>Your information is stored in PSA's Google account (Google Sheets and Google Drive), with a weekly backup copy. You can ask us to see, correct or delete your information at any time. If we delete it, you will lose your login and progress.</p>
+
+      <h3 class="h3">8. Changes</h3>
+      <p>We may update these terms. When we make a big change, we'll tell students in the app.</p>
+
+      <h3 class="h3">9. Contact</h3>
+      <p id="trContacts"></p>
+    </div>
+  </div>
+</section>
+
 <section class="page hide" id="p-news">
   <div class="wrap">
     <h1 class="h1">JAMB news</h1>
