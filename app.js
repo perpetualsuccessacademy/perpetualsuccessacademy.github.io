@@ -120,7 +120,13 @@
     if (d > 0) main = `<b>${d}</b><span>days to UTME 2027<br><small>Starts ${esc(fmtD(st.utmeStart))}</small></span>`;
     else if (lagosYmd() <= st.utmeEnd) main = `<span style="font-size:20px;font-weight:700">UTME 2027 is on. Best of luck!</span>`;
     else main = `<span style="font-weight:700">UTME 2027 is over. Well done, everyone.</span>`;
-    return main + (jm > 0 ? `<em>JAMB's optional mock: ${esc(fmtD(st.jambMock))} (${jm} days)</em>` : '') + `<em class="fine">If JAMB changes any date, PSA updates it here.</em>`;
+    let reg = '';
+    if (st.regStart && st.regEnd) {
+      const rs = daysTo(st.regStart), re = daysTo(st.regEnd);
+      if (rs > 0) reg = `<em>UTME registration opens ${esc(fmtD(st.regStart))} (${rs} day${rs > 1 ? 's' : ''})</em>`;
+      else if (re >= 0) reg = `<em>📍 UTME registration is OPEN: closes ${esc(fmtD(st.regEnd))}${re > 0 ? ' (' + re + ' day' + (re > 1 ? 's' : '') + ' left)' : ' (today)'}</em>`;
+    }
+    return main + reg + (jm > 0 ? `<em>JAMB's optional mock: ${esc(fmtD(st.jambMock))} (${jm} days)</em>` : '') + `<em class="fine">If JAMB changes any date, PSA updates it here.</em>`;
   }
   function ytId(url) { const m = String(url).match(/(?:youtu\.be\/|v=|shorts\/|embed\/|live\/)([\w-]{6,})/); return m ? m[1] : ''; }
   function drawBanners(p) {
@@ -384,6 +390,8 @@
     const tiles = [['practice', 'Topic practice', 'Every topic, every level', lock], ['full', 'Full CBT mock', '180 questions · 2 hours', lock], ['mock', 'PSA Mock', 'Every 2 weeks · Sunday'], ['tracker', 'My progress', 'Readiness & weak topics'], ['saved', 'Saved questions', (store.get('saved', []).length) + ' saved', lock], ['mistakes', 'Redo my mistakes', (store.get('wrongs', []).length) + ' to fix', lock], ['books', 'PSA Books', 'Buy & read'], ['videos', 'Videos', 'Lessons on YouTube'], ['news', 'JAMB news', 'Latest updates']];
     $('dTiles').innerHTML = tiles.map(([k, t, s, l]) => `<a class="tile ${l ? 'lock' : ''}" href="#${k === 'saved' || k === 'mistakes' ? 'practice' : k}" data-tile="${k}"><b>${esc(t)}</b><span>${esc(s)}</span>${l ? '<i>🔒 App Access</i>' : ''}</a>`).join('');
     $('dDaily').innerHTML = dailyBox();
+    $('dStreak').innerHTML = streakHtml();
+    drawWeek();
   }
   $('dAlerts').addEventListener('click', e => { const a = e.target.closest('[data-renew]'); if (a) { S.plan = a.dataset.renew; S.joinItem = null; } });
   $('dTiles').addEventListener('click', e => {
@@ -460,11 +468,11 @@
   $('dMock').addEventListener('click', e => { const a = e.target.closest('[data-view]'); S.viewMock = a ? a.dataset.view : null; });
   function dailyBox() {
     const ymd = lagosYmd(), day = Math.floor(new Date(ymd + 'T12:00:00Z') / 86400000);
-    const q = FREE[day % FREE.length], st = store.get('daily', { last: '', streak: 0, ans: {} });
+    const q = dailyQ(), st = store.get('daily', { last: '', streak: 0, ans: {} });
     const mine = st.ans && st.ans[ymd];
-    const streak = st.streak || 0;
+    const streak = practiceStreak().n;
     return `<div class="card daily"><div class="mh"><h3 class="h3">Question of the day</h3><span class="pill">${streak ? '🔥 ' + streak + '-day streak' : 'Start a streak'}</span></div>
-      <p class="note">${esc(q.s)} · ${esc(q.t)}</p><p class="dq">${esc(q.q)}</p>
+      <p class="note">${esc(q.s)} · ${esc(q.t)}</p><p class="dq">${esc(q.q).replace(/\n/g, '<br>')}</p>
       <div class="opts sm">${q.o.map((o, j) => `<button type="button" class="opt ${mine != null ? (j === q.a ? 'right' : j === mine ? 'wrong' : '') : ''}" data-dj="${j}" ${mine != null ? 'disabled' : ''}><span class="k">${OPT[j]}</span><span>${esc(o)}</span></button>`).join('')}</div>
       ${mine != null ? `<div class="feed ${mine === q.a ? 'ok' : 'no'}"><b>${mine === q.a ? '✅ Correct!' : '❌ The answer is ' + OPT[q.a]}</b><p>${esc(q.e)}</p><p class="note">Come back tomorrow for a new one.</p></div>` : ''}
     </div>`;
@@ -476,13 +484,86 @@
     const y = new Date(new Date(ymd + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
     st.streak = st.last === y ? (st.streak || 0) + 1 : 1; st.last = ymd;
     st.ans = { [ymd]: +b.dataset.dj };
-    store.set('daily', st); $('dDaily').innerHTML = dailyBox();
+    store.set('daily', st); markPracticeDay(); $('dDaily').innerHTML = dailyBox(); $('dStreak').innerHTML = streakHtml();
   });
+
+  // ---------- question of the day, practice streak, weekly leaderboard ----------
+  function dailyQ() {
+    const ymd = lagosYmd(), day = Math.floor(new Date(ymd + 'T12:00:00Z') / 86400000);
+    const p = S.pub && S.pub.qod;
+    if (p && S.pub.today === ymd && p.q && p.o && p.o.length === 4) return p;   // today's question from the PSA bank
+    return FREE[day % FREE.length];
+  }
+  const weekOf = ymd => { const d = new Date(ymd + 'T12:00:00Z'), dow = (d.getUTCDay() + 6) % 7; return 'W' + new Date(d - dow * 86400000).toISOString().slice(0, 10); };
+  function markPracticeDay() {
+    const ymd = lagosYmd(), days = store.get('pdays', []);
+    if (days[0] !== ymd) { days.unshift(ymd); store.set('pdays', days.slice(0, 120)); }
+  }
+  function practiceStreak() {
+    const days = store.get('pdays', []), today = lagosYmd();
+    const prev = ymd => new Date(new Date(ymd + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
+    if (!days.length) return { n: 0, last: null, today: false };
+    let n = 0, want = days[0] === today ? today : prev(today);
+    if (days[0] !== today && days[0] !== want) return { n: 0, last: days[0], today: false };
+    for (const d of days) { if (d === want) { n++; want = prev(want); } else if (d < want) break; }
+    return { n, last: days[0], today: days[0] === today };
+  }
+  function streakHtml() {
+    const s = practiceStreak(), me = meV();
+    const go = me && me.appActive ? `<a class="btn btn-or sm" href="#practice">Practise now</a>` : `<a class="btn btn-or sm" href="#free">Take the free test</a>`;
+    const mile = { 3: '3 days strong! 💪', 7: 'A full week! 🏆', 14: 'Two weeks non-stop! 🚀', 30: '30 days! You are unstoppable. 👑' };
+    let t, btn = '';
+    if (s.today) t = `<b>🔥 ${s.n}-day practice streak!</b> ${mile[s.n] || 'Come back tomorrow to keep it going.'}`;
+    else if (s.n > 0) { t = `<b>🔥 ${s.n}-day streak.</b> Practise today to keep it alive. Even the question of the day counts.`; btn = go; }
+    else if (s.last) {
+      const ago = Math.round((new Date(lagosYmd() + 'T12:00:00Z') - new Date(s.last + 'T12:00:00Z')) / 86400000);
+      const wd = new Date(s.last + 'T12:00:00Z').toLocaleDateString('en-NG', { weekday: 'long', timeZone: 'UTC' });
+      t = `<b>You haven't practised since ${ago < 7 ? wd : esc(fmtD(s.last))}.</b> 10 questions today gets you back on track. 📍`; btn = go;
+    } else { t = `<b>Start your practice streak today 🔥</b> Answer the question of the day or practise any topic.`; btn = go; }
+    return `<div class="card streak"><p>${t}</p>${btn}</div>`;
+  }
+  function logPractice(right) {
+    markPracticeDay();
+    const w = weekOf(lagosYmd()), p = store.get('plog', { w, n: 0, c: 0 });
+    if (p.w !== w && p.n) { flushPractice(); }
+    const q = store.get('plog', { w, n: 0, c: 0 });
+    if (q.w !== w) { q.w = w; q.n = 0; q.c = 0; }
+    q.n++; if (right) q.c++;
+    store.set('plog', q);
+    if (q.n >= 15) flushPractice();
+  }
+  async function flushPractice() {
+    const p = store.get('plog', null);
+    if (!p || !p.n || !S.tok || flushPractice.busy) return;
+    flushPractice.busy = true;
+    const sent = { w: p.w, n: p.n, c: p.c };
+    try {
+      const r = await api('practiceLog', { week: sent.w, n: sent.n, c: sent.c }, 'member');
+      if (r.ok) {
+        const now = store.get('plog', { w: sent.w, n: 0, c: 0 });
+        if (now.w === sent.w) { now.n = Math.max(0, now.n - sent.n); now.c = Math.max(0, now.c - sent.c); store.set('plog', now); }
+      }
+    } catch (err) { }
+    flushPractice.busy = false;
+  }
+  async function drawWeek() {
+    const box = $('dWeek'); if (!box || !S.tok) return;
+    await flushPractice();
+    let d; try { d = await api('weekBoard', {}, 'member'); } catch (err) { return; }
+    if (!d || !d.ok) return;
+    const left = Math.max(0, Math.ceil((d.endsAt - Date.now()) / 86400000));
+    const rows = d.top.map((r, i) => `<div class="wkrow ${r.me ? 'me' : ''}"><span class="pos">${['🥇', '🥈', '🥉'][i] || i + 1}</span><b>${esc(r.name)}${r.me ? ' (you)' : ''}</b><span>${r.c} correct</span></div>`).join('');
+    const mine = d.me && d.me.rank > d.top.length ? `<div class="wkrow me"><span class="pos">${d.me.rank}</span><b>You</b><span>${d.me.c} correct</span></div>` : '';
+    box.innerHTML = `<div class="card week"><div class="mh"><h3 class="h3">This week's top practisers</h3><span class="pill">Resets in ${left} day${left === 1 ? '' : 's'}</span></div>
+      ${rows ? rows + mine : '<p class="note">No one has practised yet this week. Answer some questions and take the top spot! 🔥</p>'}
+      ${d.me ? '' : '<p class="note">Practise any topic or take a CBT mock to join the board.</p>'}<p class="fine">Ranked by correct answers in practice and CBT mocks, Monday to Sunday.</p></div>`;
+  }
 
   // ---------- mistakes & weak topics ----------
   // Every wrong answer is kept (newest first, up to 200) until the student gets that question right.
   function noteAnswer(q, j) {
     if (!q || !q.id) return;
+    logPractice(j === q.a);
     let w = store.get('wrongs', []);
     const had = w.findIndex(x => x.id === q.id);
     if (j === q.a) { if (had >= 0) { w.splice(had, 1); store.set('wrongs', w); } return; }
@@ -757,6 +838,7 @@
     const hist = store.get('history', []);
     hist.unshift({ at: RES.at, mode: EX.mode, title: EX.title, per: Object.fromEntries(Object.entries(per).map(([k, v]) => [k, v.pct])), total });
     store.set('history', hist.slice(0, 60));
+    flushPractice();
     if (S.tok && EX.mode !== 'free') api('result', { mode: EX.mode, title: EX.title, subjects: EX.subjects.join(', '), scores: EX.subjects.map(s => s + ' ' + per[s].pct).join(', '), total: total == null ? per[EX.subjects[0]].pct + '%' : total }, 'member').catch(() => { });
     EX = null; location.hash = '#result'; drawResult();
   }
@@ -959,6 +1041,7 @@
 
   // ---------- progress ----------
   function drawTracker() {
+    flushPractice();
     const done = store.get('topics', {}), hist = store.get('history', []), ts = store.get('tstat', {});
     const weak = weakTopics(5), nw = store.get('wrongs', []).length;
     $('weak').innerHTML = (weak.length ? `<div class="card weak"><h3 class="h3">My weak topics</h3><p class="note">Topics where you score under 70% (at least 5 questions answered). Work on these next.</p>${weak.map(w => `<div class="wk"><span><b>${esc(w.t)}</b><small>${esc(w.s)} · ${w.p}% of ${w.n}</small></span><button class="btn-line sm" type="button" data-wk="${esc(w.k)}">Open</button></div>`).join('')}<button class="btn-or" type="button" id="weakGo" style="width:100%;margin-top:10px">🎯 Practise my weak topics (mixed)</button></div>` : `<div class="card weak"><h3 class="h3">My weak topics</h3><p class="note">Answer at least 5 questions in a topic. Any topic where you score under 70% will show here.</p></div>`) +
@@ -1015,7 +1098,11 @@
     $('vidList').innerHTML = (gen.length ? gen.map(vidCard).join('') : '<p class="note">Our latest YouTube lessons will show here.</p>') ;
     $('vidList').insertAdjacentHTML('afterend', '');
   }
-  function newsItem(n) { return `<article class="news"><small>${n.time ? esc(fmtD(n.time)) : ''}</small><h3>${esc(n.title)}</h3><p>${esc(n.body).replace(/\n/g, '<br>')}</p></article>`; }
+  function newsItem(n) {
+    const src = n.source && n.source !== 'PSA' ? n.source : 'PSA';
+    const link = /^https:\/\//.test(n.link || '') ? `<a class="nlink" href="${esc(n.link)}" target="_blank" rel="noopener">Read the full story on ${esc(src)} →</a>` : '';
+    return `<article class="news"><small>${n.time ? esc(fmtD(n.time)) : ''} · <b class="nsrc ${src === 'PSA' ? 'psa' : ''}">${esc(src)}</b></small><h3>${esc(n.title)}</h3>${n.body ? `<p>${esc(n.body).replace(/\n/g, '<br>')}</p>` : ''}${link}</article>`;
+  }
   async function drawNews() {
     const paint = () => { const n = (S.pub && S.pub.news) || []; $('newsList').innerHTML = n.length ? n.map(newsItem).join('') : '<div class="card"><p>No news yet. PSA posts JAMB updates here.</p></div>'; };
     paint(); await loadPub(); paint();
@@ -1251,6 +1338,7 @@
         <div class="card"><h3 class="h3">Payments waiting for Miss Dumsie</h3><p class="note">She ticks the box in the Payments tab of the sheet after checking her account.</p>${d.pending.map(p => `<div class="sess"><div><b>${esc(p.name)}</b> · ${naira(p.amount)}<small>${esc(p.item)} · ${esc(showPhone(p.phone))} · ${esc(fmtT(p.time))}</small></div></div>`).join('') || '<p class="note">Nothing waiting.</p>'}</div>
         <div class="card"><h3 class="h3">Missed 3+ classes in a row</h3>${d.atRisk.map(a => `<div class="sess"><div><b>${esc(a.name)}</b> · ${esc(a.id)}<small>Missed ${a.missedRow} in a row · attendance ${a.pct == null ? '–' : a.pct + '%'}</small></div>${waL(a.phone, `Hello ${a.name.split(' ')[0]}, this is PSA. We noticed you've missed ${a.missedRow} classes in a row. Is everything okay?`)}</div>`).join('') || '<p class="note">Everyone is attending. 🔥</p>'}</div>
         <div class="card"><h3 class="h3">Expiring in 3 days</h3>${d.expiring.map(a => `<div class="sess"><div><b>${esc(a.name)}</b><small>${a.classExpiry ? 'Class ' + esc(fmtD(a.classExpiry)) : ''} ${a.appExpiry ? '· App ' + esc(fmtD(a.appExpiry)) : ''}</small></div>${waL(a.phone, `Hello ${a.name.split(' ')[0]}, your PSA plan ends soon. Renew in the app so nothing locks. 🔥`)}</div>`).join('') || '<p class="note">None.</p>'}</div>
+        <div class="card"><h3 class="h3">JAMB date news to check</h3><p class="note">Automatic news that may mean a JAMB date changed. If it's true, update the date in Settings and every countdown changes.</p>${(d.dateNews || []).map(n => `<div class="sess"><div><b>${esc(n.title)}</b><small>${esc(n.source)} · ${esc(fmtD(n.time))}</small></div>${/^https:/.test(n.link) ? `<a class="btn btn-line sm" href="${esc(n.link)}" target="_blank" rel="noopener">Read</a>` : ''}</div>`).join('') || '<p class="note">Nothing new about dates.</p>'}</div>
         <div class="card"><h3 class="h3">Question reports</h3>${d.reports.map(r => `<div class="sess"><div><b>${esc(r.qid)}</b><small>${esc(r.note)}</small></div><button class="btn-line sm" type="button" data-rep="${esc(r.qid)}">Done</button></div>`).join('') || '<p class="note">No reports.</p>'}</div>
       </div>`;
   }
@@ -1326,10 +1414,29 @@
     return rows;
   }
 
+  async function drawAutoNews(msg) {
+    const box = $('autoNews'); if (!box) return;
+    let d; try { d = await api('adminNewsList', {}, 'staff'); } catch (err) { box.innerHTML = `<h3 class="h3">Automatic JAMB news</h3><p class="err">${esc(errMsg(err))}</p>`; return; }
+    if (!d.ok) { box.innerHTML = `<h3 class="h3">Automatic JAMB news</h3><p class="err">${esc(d.msg)}</p>`; return; }
+    box.innerHTML = `<h3 class="h3">Automatic JAMB news</h3><p class="note">Every 3 hours the app collects JAMB stories from trusted Nigerian news sites. Tap Hide on any story you don't want students to see.${d.checked ? ' Last checked ' + esc(fmtT(d.checked)) + '.' : ''}</p>${d.error ? `<p class="err">Last check failed: ${esc(d.error)}</p>` : ''}${msg ? `<p class="okmsg">${esc(msg)}</p>` : ''}
+      <button class="btn-nv sm" type="button" id="newsNow">Check for news now</button>
+      <div style="margin-top:10px">${d.news.map(n => `<div class="sess ${n.hidden ? 'hid' : ''}"><div><b>${esc(n.title)}</b><small>${esc(n.source)} · ${esc(fmtD(n.time))}${n.hidden ? ' · HIDDEN' : ''}</small></div><span>${/^https:/.test(n.link) ? `<a class="btn btn-line sm" href="${esc(n.link)}" target="_blank" rel="noopener">Read</a>` : ''}<button class="btn-line sm" type="button" data-nh="${esc(n.key)}" data-hide="${n.hidden ? '' : '1'}">${n.hidden ? 'Show' : 'Hide'}</button></span></div>`).join('') || '<p class="note">No automatic stories yet.</p>'}</div>`;
+  }
+  document.addEventListener('click', async e => {
+    if (e.target.closest('#newsNow')) {
+      const b = e.target.closest('#newsNow'); b.textContent = 'Checking…'; b.disabled = true;
+      try { const r = await api('adminNewsRefresh', {}, 'staff'); loadPub(); drawAutoNews(r.error ? '' : `✅ Checked. ${r.added || 0} new stor${r.added === 1 ? 'y' : 'ies'} added.`); } catch (err) { toast(errMsg(err)); b.textContent = 'Check for news now'; b.disabled = false; }
+      return;
+    }
+    const h = e.target.closest('[data-nh]'); if (!h) return;
+    try { const r = await api('adminNewsHide', { key: h.dataset.nh, hide: !!h.dataset.hide }, 'staff'); if (!r.ok) { toast(r.msg); return; } toast(h.dataset.hide ? 'Hidden from students' : 'Showing to students'); loadPub(); drawAutoNews(); } catch (err) { toast(errMsg(err)); }
+  });
   function pPosts() {
+    setTimeout(drawAutoNews, 0);
     const today = lagosYmd();
     body().innerHTML = `<div class="grid2" style="align-items:start">
       <form class="card" data-post="video"><h3 class="h3">Add a YouTube video</h3><label class="f">Title</label><input name="title" required><label class="f">YouTube link</label><input name="url" placeholder="https://youtu.be/…" required><label class="f">Who sees it</label><select name="audience"><option value="GENERAL">Everyone (new-video banner shows)</option><option value="PREMIUM">Premium Class students only</option></select><button class="btn-or" type="submit">Post video</button></form>
+      <div class="card" id="autoNews"><h3 class="h3">Automatic JAMB news</h3><p class="note">Loading…</p></div>
       <form class="card" data-post="news"><h3 class="h3">Post JAMB news</h3><label class="f">Headline</label><input name="title" required><label class="f">Details</label><textarea name="body" rows="4"></textarea><button class="btn-or" type="submit">Post news</button></form>
       <form class="card" data-post="message"><h3 class="h3">Morning message or greeting</h3><p class="note">Replaces the automatic message for that day.</p><label class="f">Date</label><input name="date" type="date" value="${today}"><label class="f">Type</label><select name="type"><option value="MORNING">Morning message</option><option value="GREETING">Special greeting (holiday, Sallah, a student's win)</option></select><label class="f">Message</label><textarea name="text" rows="3" required></textarea><button class="btn-or" type="submit">Save message</button></form>
       <form class="card" data-post="book"><h3 class="h3">Add a PSA book</h3><label class="f">Title</label><input name="title" required><label class="f">Price (₦)</label><input name="price" type="number" min="0"><label class="f">Short description</label><textarea name="desc" rows="2"></textarea><label class="f">Cover picture link (optional)</label><input name="cover"><label class="f">Book file link (Google Drive)</label><input name="file"><label class="f">Status</label><select name="status"><option value="SOON">Coming soon</option><option value="LIVE">On sale</option></select><button class="btn-or" type="submit">Add book</button><p class="note">To change or remove a book later, edit the Books tab in the sheet.</p></form>
@@ -1347,7 +1454,7 @@
     waitBody();
     let d; try { d = await api('adminOverview', {}, 'staff'); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
     const s = d.settings || {};
-    const rows = [['utme_start', 'UTME starts', 'date'], ['utme_end', 'UTME ends', 'date'], ['jamb_mock', "JAMB's optional mock", 'date'], ['price_app', 'App Access (₦/month)', 'number'], ['price_app_premium', 'App Access for Premium students (₦/month)', 'number'], ['price_class', 'Premium Class (₦/month)', 'number']];
+    const rows = [['utme_start', 'UTME starts', 'date'], ['utme_end', 'UTME ends', 'date'], ['jamb_mock', "JAMB's optional mock", 'date'], ['price_app', 'App Access (₦/month)', 'number'], ['price_app_premium', 'App Access for Premium students (₦/month)', 'number'], ['price_class', 'Premium Class (₦/month)', 'number'], ['reg_start', 'UTME registration opens', 'date'], ['reg_end', 'UTME registration closes', 'date']];
     body().innerHTML = `<div class="card"><h3 class="h3">Dates & prices</h3><p class="note">If JAMB changes a date, change it here and every student's countdown updates.</p>${rows.map(([k, l, t]) => `<form class="setrow" data-set="${k}"><label for="set_${k}">${esc(l)}</label><input id="set_${k}" type="${t}" value="${esc(s[k] || '')}"><button class="btn-nv sm" type="submit">Save</button></form>`).join('')}</div>`;
   }
   document.addEventListener('submit', async e => {

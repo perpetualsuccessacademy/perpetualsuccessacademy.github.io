@@ -26,6 +26,8 @@ const TABS = {
   Purchases: ['Time', 'MemberID', 'Phone', 'BookID'],
   Videos: ['Time', 'Title', 'URL', 'Audience'],
   News: ['Time', 'Title', 'Body'],
+  AutoNews: ['Key', 'Time', 'Title', 'Source', 'Link', 'Hidden'],
+  PracticeLog: ['Time', 'MemberID', 'Name', 'Week', 'Answered', 'Correct'],
   Messages: ['Date', 'Type', 'Text'],
   Reports: ['Time', 'QID', 'MemberID', 'Note', 'Status'],
   Settings: ['Key', 'Value']
@@ -38,7 +40,9 @@ const DEFAULT_SETTINGS = [
   ['jamb_mock', '2027-02-20'],
   ['price_app', '3000'],
   ['price_app_premium', '2000'],
-  ['price_class', '6000']
+  ['price_class', '6000'],
+  ['reg_start', ''],
+  ['reg_end', '']
 ];
 
 const DEFAULT_STAFF = [
@@ -168,6 +172,18 @@ function tab_(name) {
     rows.push(o);
   }
   return { sh, head, rows };
+}
+/** Makes a tab (with its header row) if it doesn't exist yet, so new features need no setup. */
+function ensureTab_(name) {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(name);
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    sh.appendRow(TABS[name]);
+    sh.getRange(1, 1, 1, TABS[name].length).setFontWeight('bold').setBackground('#f7580e').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+  }
+  return sh;
 }
 function setCell_(t, row, col, val) { t.sh.getRange(row._r, t.head.indexOf(col) + 1).setValue(val); row[col] = val; }
 /** Writes after the last row that has something in column A (tick boxes further down don't count). */
@@ -384,14 +400,15 @@ const API = {
   pub(b) {
     const s = settings_();
     const vids = tab_('Videos').rows.filter(r => String(r.Audience).toUpperCase() !== 'PREMIUM').map(videoView_).reverse().slice(0, 30);
-    const news = tab_('News').rows.map(r => ({ time: r.Time instanceof Date ? r.Time.getTime() : 0, title: String(r.Title), body: String(r.Body) })).reverse().slice(0, 30);
+    try { refreshNews_(false); } catch (err) { }
+    const news = allNews_();
     const today = today_();
     const msgs = tab_('Messages').rows.filter(r => asYmd_(r.Date) === today).map(r => ({ type: String(r.Type).toUpperCase(), text: String(r.Text) }));
     const books = tab_('Books').rows.map(r => ({ id: String(r.BookID), title: String(r.Title), price: Number(r.Price) || 0, desc: String(r.Description), cover: String(r.Cover), status: String(r.Status || 'SOON').toUpperCase() }));
     const topics = topicCounts_();
     return {
-      ok: true, settings: { utmeStart: s.utme_start, utmeEnd: s.utme_end, jambMock: s.jamb_mock, prices: { APP: priceOf_('APP', s), APP_PREMIUM: priceOf_('APP_PREMIUM', s), CLASS: priceOf_('CLASS', s), CLASS_APP: priceOf_('CLASS_APP', s) } },
-      videos: vids, news, messages: msgs, books, topics, nextMock: mockPublic_(nextMock_()), today, now: Date.now()
+      ok: true, settings: { utmeStart: s.utme_start, utmeEnd: s.utme_end, jambMock: s.jamb_mock, regStart: s.reg_start, regEnd: s.reg_end, prices: { APP: priceOf_('APP', s), APP_PREMIUM: priceOf_('APP_PREMIUM', s), CLASS: priceOf_('CLASS', s), CLASS_APP: priceOf_('CLASS_APP', s) } },
+      videos: vids, news, messages: msgs, books, topics, nextMock: mockPublic_(nextMock_()), qod: safeQod_(), today, now: Date.now()
     };
   },
 
@@ -535,6 +552,27 @@ const MEMBER_API = {
   report(b, m) {
     append_('Reports', { Time: new Date(), QID: clean_(b.qid, 60), MemberID: String(m.ID), Note: clean_(b.note, 400), Status: 'NEW' });
     return { ok: true };
+  },
+
+  practiceLog(b, m) {
+    const wk = String(b.week || ''), now = weekKey_(today_()), prev = weekKey_(ymd_(new Date(Date.now() - 7 * 86400000)));
+    if (wk !== now && wk !== prev) return { ok: true, skipped: true };
+    const n = Math.max(0, Math.min(300, Math.floor(Number(b.n) || 0))), c = Math.max(0, Math.min(n, Math.floor(Number(b.c) || 0)));
+    if (!n) return { ok: true };
+    const cache = CacheService.getScriptCache(), ck = 'plog_' + m.ID, used = Number(cache.get(ck) || 0);
+    if (used + n > 800) return { ok: true, skipped: true }; // more than 800 answers an hour is not real practice
+    cache.put(ck, String(used + n), 3600);
+    ensureTab_('PracticeLog');
+    append_('PracticeLog', { Time: new Date(), MemberID: String(m.ID), Name: shortName_(m.Name), Week: wk, Answered: n, Correct: c });
+    cache.remove('wb_' + wk);
+    return { ok: true };
+  },
+
+  weekBoard(b, m) {
+    const wk = weekKey_(today_()), rows = weeklyBoard_(wk);
+    const pos = rows.findIndex(r => r.id === String(m.ID));
+    const ends = new Date(wk.slice(1) + 'T00:00:00+01:00').getTime() + 7 * 86400000;
+    return { ok: true, week: wk, endsAt: ends, top: rows.slice(0, 10).map(r => ({ name: r.name, c: r.c, n: r.n, me: r.id === String(m.ID) })), me: pos < 0 ? null : { rank: pos + 1, c: rows[pos].c, n: rows[pos].n }, of: rows.length };
   },
 
   result(b, m) {
@@ -842,7 +880,7 @@ const STAFF_API = {
     }).map(v => ({ id: v.id, name: v.name, phone: v.phone, classExpiry: v.classExpiry, appExpiry: v.appExpiry }));
     return {
       ok: true, counts: { premium: members.filter(v => v.classActive).length, app: members.filter(v => v.appActive).length, all: members.length, questions: tab_('Questions').rows.length },
-      pending, atRisk, reports, expiring, settings: settings_()
+      pending, atRisk, reports, expiring, settings: settings_(), dateNews: dateNews_()
     };
   },
 
@@ -943,8 +981,24 @@ const STAFF_API = {
     return { ok: true };
   },
 
+  adminNewsList(b) {
+    ensureTab_('AutoNews');
+    const rows = tab_('AutoNews').rows.map(r => ({ key: String(r.Key), time: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0, title: String(r.Title), source: String(r.Source), link: String(r.Link), hidden: !!String(r.Hidden) }));
+    rows.sort((x, y) => y.time - x.time);
+    return { ok: true, news: rows.slice(0, 40), checked: Number(PropertiesService.getScriptProperties().getProperty('news_checked') || 0), error: PropertiesService.getScriptProperties().getProperty('news_error') || '' };
+  },
+
+  adminNewsHide(b) {
+    const t = tab_('AutoNews'), row = t.rows.find(r => String(r.Key) === String(b.key));
+    if (!row) return { ok: false, msg: 'Story not found.' };
+    setCell_(t, row, 'Hidden', b.hide ? 'YES' : '');
+    return { ok: true };
+  },
+
+  adminNewsRefresh(b) { return refreshNews_(true); },
+
   adminSetting(b) {
-    const allowed = ['utme_start', 'utme_end', 'jamb_mock', 'price_app', 'price_app_premium', 'price_class', 'reg_year'];
+    const allowed = ['utme_start', 'utme_end', 'jamb_mock', 'price_app', 'price_app_premium', 'price_class', 'reg_year', 'reg_start', 'reg_end'];
     const k = String(b.key);
     if (allowed.indexOf(k) < 0) return { ok: false, msg: 'Unknown setting.' };
     const t = tab_('Settings');
@@ -977,4 +1031,131 @@ function saveImage_(dataUrl, prefix) {
   const file = folder.createFile(blob);
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   return 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w1200';
+}
+
+
+/* ============================== AUTOMATIC NEWS ============================== */
+// Every 3 hours (when the app is opened) the sheet reads Google News for JAMB stories,
+// keeps only big, trusted Nigerian news sources, and saves new headlines in the AutoNews tab.
+// An admin can hide any story from Admin > Posts.
+
+const NEWS_QUERIES = ['JAMB UTME', 'JAMB admission'];
+const NEWS_SOURCES = ['punch', 'vanguard', 'premium times', 'guardian nigeria', 'channels', 'thecable', 'the cable', 'daily trust', 'tribune', 'thisday', 'leadership', 'businessday', 'the nation', 'arise', 'tvc', 'news agency of nigeria', 'sun nigeria', 'the sun'];
+const NEWS_RELEVANT = /\b(JAMB|UTME|post-UTME|direct entry|CAPS|admission)\b/i;
+
+function trustedSource_(src) { const s = String(src || '').toLowerCase(); return NEWS_SOURCES.some(k => s.indexOf(k) >= 0); }
+
+function xmlText_(block, tag) {
+  const m = block.match(new RegExp('<' + tag + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + tag + '>', 'i'));
+  if (!m) return '';
+  let t = m[1].replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/, '$1');
+  t = t.replace(/&#x([0-9a-f]+);/gi, (x, h) => String.fromCharCode(parseInt(h, 16))).replace(/&#(\d+);/g, (x, d) => String.fromCharCode(Number(d)))
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  return t.trim();
+}
+
+function parseNewsRss_(xml) {
+  const out = [], re = /<item>([\s\S]*?)<\/item>/gi; let m;
+  while ((m = re.exec(xml))) {
+    const it = m[1], source = xmlText_(it, 'source');
+    let title = xmlText_(it, 'title');
+    if (source && title.slice(-(source.length + 3)) === ' - ' + source) title = title.slice(0, -(source.length + 3));
+    const d = new Date(xmlText_(it, 'pubDate'));
+    out.push({ title: title.trim(), source, link: xmlText_(it, 'link'), time: isNaN(d.getTime()) ? new Date() : d });
+  }
+  return out;
+}
+
+function refreshNews_(force) {
+  const cache = CacheService.getScriptCache();
+  if (!force && cache.get('news_fresh')) return { ok: true, skipped: true };
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(force ? 15000 : 50)) return { ok: true, skipped: true };
+  const props = PropertiesService.getScriptProperties();
+  try {
+    cache.put('news_fresh', '1', 3 * 3600);
+    ensureTab_('AutoNews');
+    const have = {}; tab_('AutoNews').rows.forEach(r => { have[String(r.Key)] = 1; });
+    let added = 0, seen = 0; const errs = [];
+    NEWS_QUERIES.forEach(q => {
+      const url = 'https://news.google.com/rss/search?q=' + encodeURIComponent(q + ' when:14d') + '&hl=en-NG&gl=NG&ceid=NG:en';
+      let res;
+      try { res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true }); } catch (err) { errs.push(err.message); return; }
+      if (res.getResponseCode() !== 200) { errs.push('news site answered ' + res.getResponseCode()); return; }
+      parseNewsRss_(res.getContentText()).forEach(it => {
+        seen++;
+        if (!it.title || !trustedSource_(it.source) || !NEWS_RELEVANT.test(it.title)) return;
+        if (Date.now() - it.time.getTime() > 21 * 86400000) return;
+        const key = hash_(it.title.toLowerCase().replace(/\s+/g, ' ')).slice(0, 16);
+        if (have[key]) return;
+        have[key] = 1; added++;
+        append_('AutoNews', { Key: key, Time: it.time, Title: clean_(it.title, 220), Source: clean_(it.source, 60), Link: clean_(it.link, 800), Hidden: '' });
+      });
+    });
+    if (errs.length && !seen) cache.put('news_fresh', '1', 1800); // try again in 30 minutes
+    props.setProperty('news_checked', String(Date.now()));
+    props.setProperty('news_error', errs.length && !seen ? errs.join('; ').slice(0, 300) : '');
+    return { ok: true, added, seen, error: errs.length && !seen ? errs.join('; ') : '' };
+  } finally { lock.releaseLock(); }
+}
+
+function allNews_() {
+  const psa = tab_('News').rows.map(r => ({ time: r.Time instanceof Date ? r.Time.getTime() : 0, title: String(r.Title), body: String(r.Body), source: 'PSA', link: '' }));
+  const sh = SpreadsheetApp.getActive().getSheetByName('AutoNews');
+  const auto = sh ? tab_('AutoNews').rows.filter(r => !String(r.Hidden)).map(r => ({ time: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0, title: String(r.Title), body: '', source: String(r.Source), link: String(r.Link) }))
+    .filter(n => Date.now() - n.time < 30 * 86400000) : [];
+  return psa.concat(auto).sort((x, y) => y.time - x.time).slice(0, 30);
+}
+
+/** Recent automatic stories that may mean JAMB changed a date (shown to admins to check). */
+function dateNews_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName('AutoNews');
+  if (!sh) return [];
+  const re = /\b(date|dates|timetable|schedule|registration|reschedul\w*|postpon\w*|extend\w*|extension|mock|deadline|commence\w*|begins?|starts?)\b/i;
+  return tab_('AutoNews').rows.filter(r => !String(r.Hidden) && re.test(String(r.Title)) && asDate_(r.Time) && Date.now() - asDate_(r.Time).getTime() < 10 * 86400000)
+    .map(r => ({ time: asDate_(r.Time).getTime(), title: String(r.Title), source: String(r.Source), link: String(r.Link) }))
+    .sort((x, y) => y.time - x.time).slice(0, 8);
+}
+
+/* ============================== QUESTION OF THE DAY ============================== */
+// One question a day from the bank, for everyone. Subjects take turns; short questions without pictures only.
+
+function qod_() {
+  const today = today_(), cache = CacheService.getScriptCache(), hit = cache.get('qod_' + today);
+  if (hit) return JSON.parse(hit);
+  const rows = tab_('Questions').rows.filter(r => String(r.Status).toUpperCase() !== 'OFF' && !String(r.Image) && (Number(r.Level) || 2) <= 2 && String(r.Question).length <= 300);
+  if (!rows.length) return null;
+  const day = Math.floor(new Date(today + 'T12:00:00Z').getTime() / 86400000);
+  let pool = rows.filter(r => String(r.Subject) === SUBJECTS[day % SUBJECTS.length]);
+  if (!pool.length) pool = rows;
+  const v = qView_(pool[(day * 7919 + 104729) % pool.length]);
+  cache.put('qod_' + today, JSON.stringify(v), 6 * 3600);
+  return v;
+}
+function safeQod_() { try { return qod_(); } catch (err) { return null; } }
+
+/* ============================== WEEKLY PRACTICE LEADERBOARD ============================== */
+// Weeks run Monday to Sunday (Lagos time). Students are ranked by correct answers in practice and CBT mocks.
+
+function weekKey_(ymd) {
+  const d = new Date(ymd + 'T12:00:00Z'), dow = (d.getUTCDay() + 6) % 7;
+  return 'W' + ymd_(new Date(d.getTime() - dow * 86400000 - 3600000));
+}
+function shortName_(name) {
+  const p = String(name || '').trim().split(/\s+/);
+  return p.length > 1 ? p[0] + ' ' + p[p.length - 1].charAt(0).toUpperCase() + '.' : (p[0] || 'Student');
+}
+function weeklyBoard_(wk) {
+  const cache = CacheService.getScriptCache(), hit = cache.get('wb_' + wk);
+  if (hit) return JSON.parse(hit);
+  const sh = SpreadsheetApp.getActive().getSheetByName('PracticeLog');
+  const by = {};
+  if (sh) tab_('PracticeLog').rows.forEach(r => {
+    if (String(r.Week) !== wk) return;
+    const id = String(r.MemberID), x = by[id] || (by[id] = { id, name: String(r.Name), c: 0, n: 0 });
+    x.c += Number(r.Correct) || 0; x.n += Number(r.Answered) || 0;
+  });
+  const rows = Object.values(by).filter(x => x.n > 0).sort((a, b) => b.c - a.c || (b.c / b.n) - (a.c / a.n) || a.n - b.n);
+  cache.put('wb_' + wk, JSON.stringify(rows), 300);
+  return rows;
 }

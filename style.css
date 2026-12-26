@@ -431,3 +431,13 @@ footer a{color:#fff}
 .install span b{display:block;font-size:16px;color:var(--nv)}
 .install .ix{background:none;border:0;font-size:18px;color:#888;padding:4px 6px;cursor:pointer}
 ol.steps{margin:8px 0 0 18px;padding:0;line-height:1.6}
+
+.news .nsrc{color:var(--nv)}.news .nsrc.psa{color:var(--or)}
+.news .nlink{display:inline-block;margin-top:6px;font-weight:600;color:var(--or)}
+.card.streak{display:flex;align-items:center;gap:12px;justify-content:space-between;border-left:5px solid var(--or)}
+.card.streak p{margin:0;flex:1}
+.card.week .wkrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #f0e6da}
+.card.week .wkrow b{flex:1}.card.week .wkrow .pos{width:28px;text-align:center;font-weight:700}
+.card.week .wkrow.me{background:#fff3ec;border-radius:8px;padding:8px 6px}
+.sess.hid{opacity:.5}
+.okmsg{color:var(--ok,#1f8a4c);font-weight:600}
