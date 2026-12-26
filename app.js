@@ -493,7 +493,7 @@
     const best = store.get('rapidBest', 0), me = meV(), prem = me && me.type === 'PREMIUM';
     const nTT = ((S.pub && S.pub.timetable) || []).length;
     $('libList').innerHTML = `<h4 class="mhd">Study</h4><div class="mgroup">
-      ${mrow('note', 'c-or', 'Topic notes', 'Full UTME notes, one topic at a time', 'href="#notes"')}
+      ${mrow('note', 'c-or', 'Detailed summary notes', 'Full UTME notes, one topic at a time', 'href="#notes"')}
       ${mrow('bolt', 'c-pu', '60-second rapid fire', best ? 'Your best: ' + best + ' correct. Beat it!' : 'How many can you get right in a minute?', 'href="#rapid"')}
       ${mrow('cal', 'c-gr', 'Class timetable', nTT ? (prem ? 'Your live classes this week' : 'Premium Class schedule') : 'Premium Class: Monday to Saturday', 'href="#timetable"')}
       ${mrow('check', 'c-bl', 'UTME syllabus checklist', 'Tick off topics as you cover them', 'href="#tracker"')}
@@ -1698,7 +1698,7 @@
         <button class="btn-or" type="submit" style="margin-top:12px">Save class</button>
         <div style="margin-top:12px">${tt.rows.map(r => `<div class="sess"><div><b>${esc(r.day)} · ${esc(r.slot)}</b><small>${esc(r.subject)}${r.tutor ? ' · ' + esc(r.tutor) : ''}${r.topic ? ' · ' + esc(r.topic) : ''}</small></div><button class="btn-line sm" type="button" data-ttx="${esc(r.id)}">Remove</button></div>`).join('') || '<p class="note">No classes yet.</p>'}</div>
       </form>
-      <div class="card"><h3 class="h3">Topic notes</h3><p>Pick the notes file (.csv) Claude sends. Notes go live in Learn → Topic notes straight away. Uploading a corrected file replaces those notes.</p><input type="file" id="notesIn" accept=".csv,text/csv"><div id="notesOut" style="margin-top:12px"></div><p class="note">Columns: NID, Subject, Topic, Title, Body.</p></div>
+      <div class="card"><h3 class="h3">Detailed summary notes</h3><p>Pick the notes file (.csv) Claude sends. Notes go live in Learn → Detailed summary notes straight away. Uploading a corrected file replaces those notes.</p><input type="file" id="notesIn" accept=".csv,text/csv"><div id="notesOut" style="margin-top:12px"></div><p class="note">Columns: NID, Subject, Topic, Title, Body (Free is optional). To give a note away free, type YES in its Free column in the Notes tab of the Sheet.</p></div>
       <div class="card"><h3 class="h3">Book reading links</h3><p class="note">Upload each book as a PDF to Google Drive, set sharing to "Anyone with the link", and paste the links. The free sample is a separate short PDF (e.g. chapter 1). Students read both inside the app; only buyers get the full book.</p>
         ${bk.books.map(b => `<form class="bkl" data-bkl="${esc(b.id)}"><b>${esc(b.title)}</b> <small class="note">${b.status === 'LIVE' ? 'On sale' : 'Coming soon'}${b.hasFile ? ' · full book linked' : ' · no full book yet'}</small><label class="f">Free sample link</label><input name="sample" value="${esc(b.sample)}" placeholder="https://drive.google.com/…"><label class="f">Full book link (leave empty to keep)</label><input name="file" placeholder="https://drive.google.com/…"><label class="f">Status</label><select name="status"><option value="SOON" ${b.status !== 'LIVE' ? 'selected' : ''}>Coming soon</option><option value="LIVE" ${b.status === 'LIVE' ? 'selected' : ''}>On sale</option></select><button class="btn-nv sm" type="submit" style="margin-top:8px">Save links</button></form>`).join('') || '<p class="note">No books yet. Add one in Posts.</p>'}
       </div></div>`;

@@ -28,7 +28,7 @@ const TABS = {
   News: ['Time', 'Title', 'Body'],
   AutoNews: ['Key', 'Time', 'Title', 'Source', 'Link', 'Hidden'],
   Banners: ['ID', 'Time', 'Title', 'Text', 'Link', 'Until', 'Color'],
-  Notes: ['NID', 'Subject', 'Topic', 'Title', 'Body', 'Updated'],
+  Notes: ['NID', 'Subject', 'Topic', 'Title', 'Body', 'Updated', 'Free'],
   Timetable: ['ID', 'Day', 'Slot', 'Subject', 'Tutor', 'Topic'],
   PracticeLog: ['Time', 'MemberID', 'Name', 'Week', 'Answered', 'Correct'],
   Messages: ['Date', 'Type', 'Text'],
@@ -504,7 +504,7 @@ const MEMBER_API = {
   notesList(b, m) {
     const sh = SpreadsheetApp.getActive().getSheetByName('Notes');
     if (!sh) return { ok: true, notes: [], full: false, owned: [] };
-    const list = tab_('Notes').rows.map(r => ({ id: String(r.NID), s: String(r.Subject), t: String(r.Topic), title: String(r.Title), words: String(r.Body).split(/\s+/).length }));
+    const list = tab_('Notes').rows.map(r => ({ id: String(r.NID), s: String(r.Subject), t: String(r.Topic), title: String(r.Title), words: String(r.Body).split(/\s+/).length, f: isFree_(r) }));
     return { ok: true, notes: list, full: false, free: freeNoteIds_(list), owned: ownedNotes_(m), price: Number(settings_().price_note || 2000) };
   },
 
@@ -513,8 +513,8 @@ const MEMBER_API = {
     if (!sh) return { ok: false, msg: 'No notes yet.' };
     const rows = tab_('Notes').rows, r = rows.find(x => String(x.NID) === String(b.id));
     if (!r) return { ok: false, msg: 'Note not found.' };
-    const list = rows.map(x => ({ id: String(x.NID), s: String(x.Subject) }));
-    if (freeNoteIds_(list).indexOf(String(r.NID)) < 0 && ownedNotes_(m).indexOf(String(r.NID)) < 0) return { ok: false, locked: true, buy: String(r.NID), price: Number(settings_().price_note || 2000), msg: 'This note costs ₦' + Number(settings_().price_note || 2000).toLocaleString() + ' and stays yours until your UTME. The first note in each subject is free.' };
+    const list = rows.map(x => ({ id: String(x.NID), s: String(x.Subject), f: isFree_(x) }));
+    if (freeNoteIds_(list).indexOf(String(r.NID)) < 0 && ownedNotes_(m).indexOf(String(r.NID)) < 0) return { ok: false, locked: true, buy: String(r.NID), price: Number(settings_().price_note || 2000), msg: 'This note costs ₦' + Number(settings_().price_note || 2000).toLocaleString() + ' and stays yours until your UTME.' };
     return { ok: true, note: { id: String(r.NID), s: String(r.Subject), t: String(r.Topic), title: String(r.Title), body: String(r.Body) } };
   },
 
@@ -1041,15 +1041,16 @@ const STAFF_API = {
 
   adminNotesUpload(b) {
     const rows = Array.isArray(b.rows) ? b.rows : [];
-    ensureTab_('Notes');
+    ensureCols_('Notes');
     const t = tab_('Notes'), byId = {}; t.rows.forEach(r => { byId[String(r.NID)] = r; });
     let added = 0, updated = 0, skipped = 0;
     rows.forEach(r => {
       const id = clean_(r.NID, 40).trim(), subj = String(r.Subject || '').trim(), body = String(r.Body || '');
       if (!id || SUBJECTS.indexOf(subj) < 0 || !String(r.Topic || '').trim() || !body.trim()) { skipped++; return; }
       const vals = { NID: id, Subject: subj, Topic: clean_(r.Topic, 120), Title: clean_(r.Title || r.Topic, 150), Body: body.slice(0, 45000), Updated: new Date() };
+      if (r.Free !== undefined) vals.Free = /^(yes|true|1|free)$/i.test(String(r.Free).trim()) ? 'YES' : '';
       const ex = byId[id];
-      if (ex) { TABS.Notes.forEach(h => setCell_(t, ex, h, vals[h])); updated++; }
+      if (ex) { TABS.Notes.forEach(h => { if (vals[h] !== undefined) setCell_(t, ex, h, vals[h]); }); updated++; }
       else { append_('Notes', vals); byId[id] = vals; added++; }
     });
     return { ok: true, added, updated, skipped };
@@ -1281,8 +1282,9 @@ function ensureCols_(name) {
   TABS[name].forEach(h => { if (have.indexOf(h) < 0) { have.push(h); sh.getRange(1, have.length).setValue(h).setFontWeight('bold').setBackground('#f7580e').setFontColor('#ffffff'); } });
 }
 function canStudy_(m) { const v = memberView_(m); return !!(v.appActive || v.classActive); }
-/** The first note in each subject is free for everyone with an account. */
-function freeNoteIds_(list) { const seen = {}, out = []; list.forEach(n => { if (!seen[n.s]) { seen[n.s] = 1; out.push(n.id); } }); return out; }
+/** A note is free only when its Free column says YES (set it in the Notes tab or the CSV). */
+function isFree_(r) { return /^(yes|true|1|free)$/i.test(String(r.Free || '').trim()); }
+function freeNoteIds_(list) { return list.filter(n => n.f).map(n => n.id); }
 function timetable_() {
   const sh = SpreadsheetApp.getActive().getSheetByName('Timetable');
   if (!sh) return [];
