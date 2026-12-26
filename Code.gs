@@ -216,8 +216,8 @@ return t.rows.find(r => String(r.ID).toUpperCase() === q) ||
 function nextRegNo_(t) {
 let year = String(settings_().reg_year || '2027');
 if (year.length === 2) year = '20' + year;
-let max = 0;
-t.rows.forEach(r => { const m = String(r.ID).match(/^PSA\/(?:UTME\/)?\d+\/(\d+)$/); if (m) max = Math.max(max, Number(m[1])); });
+let max = 0; // numbering starts again at 0001 for each new set (year)
+t.rows.forEach(r => { const m = String(r.ID).match(/^PSA\/(?:UTME\/)?(\d+)\/(\d+)$/); if (m && (m[1] === year || '20' + m[1] === year)) max = Math.max(max, Number(m[2])); });
 return 'PSA/UTME/' + year + '/' + String(max + 1).padStart(4, '0');
 }
 function memberView_(m) {
@@ -1200,6 +1200,40 @@ const rows = tab_('Payments').rows;
 const v = r => ({ r: r._r, t: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0, name: String(r.Name), phone: String(r.Phone), item: String(r.Item), months: Number(r.Months) || 1, amount: Number(r.Amount), status: String(r.Status || '') });
 return { ok: true, pending: rows.filter(r => r.Approved !== true && !String(r.Status)).map(v), done: rows.filter(r => String(r.Status)).slice(-25).reverse().map(v) };
 },
+adminCashPay(b, staff) {
+const s = settings_(), item = String(b.item || '');
+if (!ITEMS[item]) return { ok: false, msg: 'Pick what they paid for.' };
+const name = clean_(b.name, 80).trim(), phone = phoneKey_(b.phone);
+if (name.length < 3) return { ok: false, msg: "Type the student's full name." };
+if (phone.length !== 10) return { ok: false, msg: 'Type a correct phone number, e.g. 0803 123 4567.' };
+const months = Math.min(12, Math.max(1, Math.floor(Number(b.months) || 1)));
+let subjects = '';
+if (ITEMS[item].cls) {
+const subs = String(b.subjects || '').split(',').map(x => x.trim()).filter(x => SUBJECTS.indexOf(x) >= 0);
+const ex = findMember_(tab_('Members'), phone);
+if (subs.length !== 4 || subs.indexOf('English') < 0) { if (!(ex && String(ex.Subjects) && !subs.length)) return { ok: false, msg: 'Pick English and 3 other subjects.' }; }
+else subjects = subs.join(', ');
+}
+if (item === 'APP_PREMIUM') {
+const pm = findMember_(tab_('Members'), phone);
+if (!pm || String(pm.Type).toUpperCase() !== 'PREMIUM') return { ok: false, msg: 'The Premium-student App rate is only for Premium Class students. Use App Access instead.' };
+}
+const amount = Math.round(Number(b.amount));
+if (!(amount > 0) || amount > 1000000) return { ok: false, msg: 'Type the amount they paid.' };
+const lock = LockService.getScriptLock(); lock.waitLock(20000);
+try {
+append_('Payments', { Time: new Date(), Name: name, Phone: phone, Item: item, Months: months, Amount: amount, Subjects: subjects, Approved: false, Status: '', Claim: 'CASH by ' + clean_(staff.name, 40) + (b.note ? ' · ' + clean_(b.note, 80) : '') });
+const pt = tab_('Payments'), row = pt.rows.filter(r => phoneKey_(r.Phone) === phone && /^CASH/.test(String(r.Claim)) && !String(r.Status)).pop();
+if (!row) return { ok: false, msg: 'Could not save. Try again.' };
+setCell_(pt, row, 'Approved', true);
+let st;
+try { st = applyPayment_(row, tab_('Members')); } catch (err) { st = 'ERROR: ' + err.message; }
+setCell_(pt, row, 'Status', st);
+if (/^ERROR/.test(st)) return { ok: false, msg: st };
+const m = findMember_(tab_('Members'), phone);
+return { ok: true, status: st, id: String(m.ID), pin: String(m.PIN), name: String(m.Name), phone, type: String(m.Type) };
+} finally { lock.releaseLock(); }
+},
 adminPayDecide(b, staff) {
 const pt = tab_('Payments'), r = pt.rows.find(x => x._r === Number(b.r));
 const t = r && asDate_(r.Time) ? asDate_(r.Time).getTime() : -1;
@@ -1257,6 +1291,8 @@ adminSetting(b) {
 const allowed = ['utme_start', 'utme_end', 'jamb_mock', 'price_app', 'price_app_premium', 'price_class', 'price_note', 'reg_year', 'reg_start', 'reg_end'];
 const k = String(b.key);
 if (allowed.indexOf(k) < 0) return { ok: false, msg: 'Unknown setting.' };
+if (k === 'reg_year' && !/^20[2-9]\d$/.test(String(b.value).trim())) return { ok: false, msg: 'Type a 4-digit year, e.g. 2028.' };
+if (/^price_/.test(k) && !(Number(b.value) > 0)) return { ok: false, msg: 'Type a price in naira, e.g. 3000.' };
 const t = tab_('Settings');
 const row = t.rows.find(r => String(r.Key) === k);
 if (row) setCell_(t, row, 'Value', clean_(b.value, 40)); else append_('Settings', { Key: k, Value: clean_(b.value, 40) });
@@ -1453,7 +1489,7 @@ ADMIN: { name: 'Manager', perms: ['over', 'students', 'class', 'mocks', 'mockq',
 AFFAIRS: { name: "Students' Affairs", perms: ['over', 'pay', 'students', 'addstudent'] }
 };
 const ACTION_PERM_ = {
-adminOverview: 'over', adminPayments: 'pay', adminPayDecide: 'pay', adminMembers: 'students', adminMemberPin: 'students', adminPinRequests: 'students', adminPinDecide: 'students', adminAddMember: 'addstudent',
+adminOverview: 'over', adminPayments: 'pay', adminPayDecide: 'pay', adminCashPay: 'pay', adminMembers: 'students', adminMemberPin: 'students', adminPinRequests: 'students', adminPinDecide: 'students', adminAddMember: 'addstudent',
 startClass: 'class', sessionList: 'class', adminSaveMock: 'mocks', adminMockResults: 'mocks', mockQs: 'mockq', saveMockQ: 'mockq', deleteMockQ: 'mockq',
 adminUpload: 'bank', adminReportDone: 'bank', adminNotesUpload: 'learn', adminBookChunk: 'learn', adminBookLinks: 'learn', adminBookList: 'learn',
 adminTimetable: 'learn', adminTimetableAdd: 'learn', adminTimetableSave: 'learn', adminTimetableRemove: 'learn',

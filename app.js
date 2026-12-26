@@ -2076,9 +2076,63 @@
     const what = p => p.item.startsWith('BOOK:') ? 'Book' : p.item.startsWith('NOTE:') ? 'Topic note' : ({ APP: 'App Access', APP_PREMIUM: 'App Access', CLASS: 'Premium Class', CLASS_APP: 'Premium + App' }[p.item] || p.item) + (p.months > 1 ? ' × ' + p.months + ' months' : '');
     body().innerHTML = `<div class="card"><h3 class="h3">Waiting for approval (${d.pending.length})</h3><p class="note">Check that the money is in the PSA account first. Approving gives the student their login straight away.</p>
       ${d.pending.map(p => `<div class="sess"><div><b>${esc(p.name)}</b> · ${naira(p.amount)}<small>${esc(what(p))} · ${esc(showPhone(p.phone))} · ${esc(fmtT(p.t))}</small></div><div class="row" style="gap:6px"><button class="btn-or sm" type="button" data-pok="${p.r}" data-pt2="${p.t}" data-pn="${esc(p.name)}" data-pa="${p.amount}">Approve</button><button class="btn-line sm" type="button" data-pno="${p.r}" data-pt2="${p.t}" data-pn="${esc(p.name)}">Reject</button></div></div>`).join('') || '<p class="note">Nothing waiting. 🎉</p>'}</div>
+      ${cashCard()}
       <div class="card"><h3 class="h3">Recently handled</h3>${d.done.map(p => `<div class="sess"><div><b>${esc(p.name)}</b> · ${naira(p.amount)}<small>${esc(what(p))} · ${esc(p.status)}</small></div></div>`).join('') || '<p class="note">None yet.</p>'}</div>`;
+    paintCash();
     addPinReqs();
   }
+  // ---------- record a cash payment ----------
+  const CASH = { item: 'APP', months: 1, subs: ['English'] };
+  function cashPrice() { const p = settings().prices || {}; return (Number(p[CASH.item]) || 0) * CASH.months; }
+  function cashCard() {
+    return `<form class="card" id="cashForm"><h3 class="h3">💵 Record a cash payment</h3><p class="note">For money paid in cash or straight to you. It gives access straight away, makes a login for new students, and counts in the Money summary.</p>
+      <label class="f" for="cashName">Student's full name</label><input id="cashName" maxlength="80" placeholder="e.g. Ada Okafor">
+      <label class="f" for="cashPhone">Phone number (WhatsApp)</label><input id="cashPhone" type="tel" placeholder="0803 123 4567"><p class="note" style="margin:4px 0 0">For an existing student, use the phone number they registered with.</p>
+      <label class="f">Paid for</label><div class="seg" id="cashItem">${[['APP', 'App Access'], ['CLASS', 'Premium Class'], ['CLASS_APP', 'Premium + App'], ['APP_PREMIUM', 'App (Premium student rate)']].map(([k, l]) => `<button type="button" data-ci="${k}" class="${CASH.item === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <label class="f">Months</label><div class="seg" id="cashMonths">${[1, 2, 3, 6].map(n => `<button type="button" data-cm="${n}" class="${CASH.months === n ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <div id="cashSubBox"><label class="f">Subjects (English + 3)</label><div class="subs" id="cashSubs"></div><p class="note" style="margin:4px 0 0">Leave as only English if an existing Premium student is just renewing; their subjects stay the same.</p></div>
+      <label class="f" for="cashAmt">Amount received (₦)</label><input id="cashAmt" type="number" inputmode="numeric" min="1">
+      <label class="f" for="cashNote">Note (optional)</label><input id="cashNote" maxlength="80" placeholder="e.g. paid at the centre">
+      <div class="err" id="cashErr"></div>
+      <button class="btn-or" type="submit" style="width:100%;margin-top:8px">Record payment and give access</button></form>`;
+  }
+  function paintCash() {
+    const f = $('cashForm'); if (!f) return;
+    f.querySelectorAll('[data-ci]').forEach(b => b.classList.toggle('on', b.dataset.ci === CASH.item));
+    f.querySelectorAll('[data-cm]').forEach(b => b.classList.toggle('on', +b.dataset.cm === CASH.months));
+    const cls = CASH.item === 'CLASS' || CASH.item === 'CLASS_APP';
+    $('cashSubBox').classList.toggle('hide', !cls);
+    $('cashSubs').innerHTML = SUBJECTS.map(x => `<button type="button" class="sub ${CASH.subs.includes(x) ? 'on' : ''}" data-cs="${esc(x)}"><span class="tk">${CASH.subs.includes(x) ? '✓' : ''}</span>${esc(x)}${x === 'English' ? ' (compulsory)' : ''}</button>`).join('');
+    $('cashAmt').value = cashPrice() || '';
+  }
+  document.addEventListener('click', e => {
+    const f = e.target.closest('#cashForm'); if (!f) return;
+    const ci = e.target.closest('[data-ci]'), cm = e.target.closest('[data-cm]'), cs = e.target.closest('[data-cs]');
+    if (ci) { CASH.item = ci.dataset.ci; paintCash(); }
+    else if (cm) { CASH.months = +cm.dataset.cm; paintCash(); }
+    else if (cs && cs.dataset.cs !== 'English') { const x = cs.dataset.cs; if (CASH.subs.includes(x)) CASH.subs = CASH.subs.filter(y => y !== x); else if (CASH.subs.length < 4) CASH.subs.push(x); else toast('Pick only 3 subjects besides English.'); const a = $('cashAmt').value; paintCash(); $('cashAmt').value = a; }
+  });
+  document.addEventListener('submit', e => {
+    const f = e.target.closest('#cashForm'); if (!f) return;
+    e.preventDefault();
+    const name = $('cashName').value.trim(), phone = $('cashPhone').value.trim(), amount = Number($('cashAmt').value), cls = CASH.item === 'CLASS' || CASH.item === 'CLASS_APP';
+    if (name.length < 3 || phone.replace(/\D/g, '').length < 10) { $('cashErr').textContent = 'Type the name and phone number.'; return; }
+    if (!(amount > 0)) { $('cashErr').textContent = 'Type the amount received.'; return; }
+    const label = { APP: 'App Access', CLASS: 'Premium Class', CLASS_APP: 'Premium + App', APP_PREMIUM: 'App Access (Premium rate)' }[CASH.item];
+    confirmBox('Record this cash payment?', `${esc(name)} · ${esc(label)} × ${CASH.months} month${CASH.months > 1 ? 's' : ''} · ${naira(amount)}. Only record money you have actually received.`, 'Record payment', async () => {
+      $('cashErr').textContent = 'Saving…';
+      try {
+        const x = await api('adminCashPay', { name, phone, item: CASH.item, months: CASH.months, amount, subjects: cls && CASH.subs.length === 4 ? CASH.subs.join(',') : '', note: $('cashNote').value.trim() }, 'staff');
+        if (!x.ok) { $('cashErr').textContent = x.msg; return; }
+        const msg = `Hello ${x.name}, your PSA payment is confirmed. 🎉\nLog in at ${location.origin + location.pathname}#login\nID: ${x.id}\nPIN: ${x.pin}\nPlease don't share your PIN with anyone.`;
+        CASH.subs = ['English'];
+        await pPay();
+        const out = document.createElement('div'); out.className = 'card'; out.style.border = '2px solid var(--or)';
+        out.innerHTML = `<h3 class="h3">✅ Payment recorded for ${esc(x.name)}</h3><p>ID: <b>${esc(x.id)}</b><br>PIN: <b style="font-size:22px;letter-spacing:3px">${esc(x.pin)}</b></p><p class="note">Send the login only to their own number: ${esc(showPhone(x.phone))}.</p><a class="btn btn-or sm" href="${wa(x.phone, msg)}" target="_blank" rel="noopener">Send on WhatsApp</a> <button class="btn-line sm" type="button" data-fpcopy="${esc(msg)}">Copy message</button>`;
+        body().prepend(out); window.scrollTo(0, 0);
+      } catch (err) { $('cashErr').textContent = errMsg(err); }
+    });
+  });
   // ---------- forgot-PIN requests (Payments and Students tabs) ----------
   async function addPinReqs() {
     if (!(PN.role === 'OWNER' || (PN.perms || []).includes('students'))) return;
@@ -2217,8 +2271,8 @@
     waitBody();
     let d; try { d = await api('adminOverview', {}, 'staff'); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
     const s = d.settings || {};
-    const rows = [['utme_start', 'UTME starts', 'date'], ['utme_end', 'UTME ends', 'date'], ['jamb_mock', "JAMB's optional mock", 'date'], ['price_app', 'App Access (₦/month)', 'number'], ['price_app_premium', 'App Access for Premium Class students (₦/month)', 'number'], ['price_class', 'Premium Class (₦/month)', 'number'], ['reg_start', 'UTME registration opens', 'date'], ['reg_end', 'UTME registration closes', 'date']];
-    body().innerHTML = `<div class="card"><h3 class="h3">Dates & prices</h3><p class="note">If JAMB changes a date, change it here and every student's countdown updates.</p>${rows.map(([k, l, t]) => `<form class="setrow" data-set="${k}"><label for="set_${k}">${esc(l)}</label><input id="set_${k}" type="${t}" value="${esc(s[k] || '')}"><button class="btn-nv sm" type="submit">Save</button></form>`).join('')}</div><div class="card" id="upk"><p class="note">Loading backups…</p></div>`;
+    const rows = [['utme_start', 'UTME starts', 'date'], ['utme_end', 'UTME ends', 'date'], ['jamb_mock', "JAMB's optional mock", 'date'], ['price_app', 'App Access (₦/month)', 'number'], ['price_app_premium', 'App Access for Premium Class students (₦/month)', 'number'], ['price_class', 'Premium Class (₦/month)', 'number'], ['reg_start', 'UTME registration opens', 'date'], ['reg_end', 'UTME registration closes', 'date'], ['reg_year', 'Current set (year in new reg numbers)', 'number']];
+    body().innerHTML = `<div class="card"><h3 class="h3">Dates & prices</h3><p class="note">If JAMB changes a date, change it here and every student's countdown updates. <b>Current set:</b> new Premium students get reg numbers like PSA/UTME/<b>${esc(s.reg_year || '2027')}</b>/0001. When you start a new set, change it to the new year; numbering starts again at 0001 and old students keep their numbers.</p>${rows.map(([k, l, t]) => `<form class="setrow" data-set="${k}"><label for="set_${k}">${esc(l)}</label><input id="set_${k}" type="${t}" value="${esc(s[k] || '')}"><button class="btn-nv sm" type="submit">Save</button></form>`).join('')}</div><div class="card" id="upk"><p class="note">Loading backups…</p></div>`;
     drawUpkeep();
   }
   function upkeepCard(u) {
