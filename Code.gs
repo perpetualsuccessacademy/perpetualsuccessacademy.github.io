@@ -1,137 +1,109 @@
-/**
- * PERPETUAL SUCCESS ACADEMY: app backend (Google Apps Script)
- * ------------------------------------------------------------
- * 1. Open your PSA Google Sheet > Extensions > Apps Script.
- * 2. Delete what is there, paste this whole file, save.
- * 3. Choose the function "setup" at the top and press Run (allow the permissions).
- * 4. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone. Copy the link.
- * The SETUP GUIDE explains every step with pictures in words.
- */
-
 const TZ = 'Africa/Lagos';
 const VERSION = '2.0';
-
 const TABS = {
-  Members: ['ID', 'Type', 'Name', 'Phone', 'PIN', 'Subjects', 'ClassExpiry', 'AppExpiry', 'Avatar', 'Badge', 'Active', 'Joined'],
-  Payments: ['Time', 'Name', 'Phone', 'Item', 'Months', 'Amount', 'Subjects', 'Approved', 'Status', 'Claim'],
-  Staff: ['StaffID', 'Name', 'Role', 'Subject', 'PIN'],
-  Sessions: ['SessionID', 'Date', 'Subject', 'Slot', 'Code', 'StaffID', 'StartedAt', 'ClosesAt'],
-  Attendance: ['Time', 'MemberID', 'Name', 'Subject', 'SessionID', 'Date', 'Slot'],
-  Questions: ['QID', 'Subject', 'Topic', 'Level', 'Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image', 'Status'],
-  Mocks: ['MockID', 'Title', 'Opens', 'Closes', 'ResultsAt', 'PerSubject', 'Minutes', 'Audience', 'Deadline'],
-  MockQuestions: ['MockID', 'QID', 'Subject', 'Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image', 'StaffID', 'Updated'],
-  Attempts: ['MockID', 'MemberID', 'Name', 'Subjects', 'StartedAt', 'EndsAt', 'SubmittedAt', 'Paper', 'Answers', 'Scores', 'Total'],
-  Results: ['Time', 'MemberID', 'Name', 'Mode', 'Title', 'Subjects', 'Scores', 'Total'],
-  Books: ['BookID', 'Title', 'Price', 'Description', 'Cover', 'FileURL', 'Status', 'Sample', 'FileID', 'SampleID'],
-  Purchases: ['Time', 'MemberID', 'Phone', 'BookID'],
-  Videos: ['Time', 'Title', 'URL', 'Audience'],
-  News: ['Time', 'Title', 'Body'],
-  AutoNews: ['Key', 'Time', 'Title', 'Source', 'Link', 'Hidden'],
-  Banners: ['ID', 'Time', 'Title', 'Text', 'Link', 'Until', 'Color'],
-  Notes: ['NID', 'Subject', 'Topic', 'Title', 'Body', 'Updated', 'Free'],
-  Timetable: ['ID', 'Day', 'Slot', 'Subject', 'Tutor', 'Topic'],
-  PracticeLog: ['Time', 'MemberID', 'Name', 'Week', 'Answered', 'Correct'],
-  Messages: ['Date', 'Type', 'Text'],
-  Reports: ['Time', 'QID', 'MemberID', 'Note', 'Status'],
-  Settings: ['Key', 'Value']
+Members: ['ID', 'Type', 'Name', 'Phone', 'PIN', 'Subjects', 'ClassExpiry', 'AppExpiry', 'Avatar', 'Badge', 'Active', 'Joined'],
+Payments: ['Time', 'Name', 'Phone', 'Item', 'Months', 'Amount', 'Subjects', 'Approved', 'Status', 'Claim'],
+Staff: ['StaffID', 'Name', 'Role', 'Subject', 'PIN'],
+Roles: ['Role', 'Name', 'Perms'],
+Sessions: ['SessionID', 'Date', 'Subject', 'Slot', 'Code', 'StaffID', 'StartedAt', 'ClosesAt'],
+Attendance: ['Time', 'MemberID', 'Name', 'Subject', 'SessionID', 'Date', 'Slot'],
+Questions: ['QID', 'Subject', 'Topic', 'Level', 'Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image', 'Status'],
+Mocks: ['MockID', 'Title', 'Opens', 'Closes', 'ResultsAt', 'PerSubject', 'Minutes', 'Audience', 'Deadline'],
+MockQuestions: ['MockID', 'QID', 'Subject', 'Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image', 'StaffID', 'Updated'],
+Attempts: ['MockID', 'MemberID', 'Name', 'Subjects', 'StartedAt', 'EndsAt', 'SubmittedAt', 'Paper', 'Answers', 'Scores', 'Total'],
+Results: ['Time', 'MemberID', 'Name', 'Mode', 'Title', 'Subjects', 'Scores', 'Total'],
+Books: ['BookID', 'Title', 'Price', 'Description', 'Cover', 'FileURL', 'Status', 'Sample', 'FileID', 'SampleID'],
+Purchases: ['Time', 'MemberID', 'Phone', 'BookID'],
+Videos: ['Time', 'Title', 'URL', 'Audience'],
+News: ['Time', 'Title', 'Body'],
+AutoNews: ['Key', 'Time', 'Title', 'Source', 'Link', 'Hidden'],
+Banners: ['ID', 'Time', 'Title', 'Text', 'Link', 'Until', 'Color'],
+Notes: ['NID', 'Subject', 'Topic', 'Title', 'Body', 'Updated', 'Free'],
+Timetable: ['ID', 'Day', 'Slot', 'Subject', 'Tutor', 'Topic'],
+PracticeLog: ['Time', 'MemberID', 'Name', 'Week', 'Answered', 'Correct'],
+Messages: ['Date', 'Type', 'Text'],
+Reports: ['Time', 'QID', 'MemberID', 'Note', 'Status'],
+Settings: ['Key', 'Value']
 };
-
 const DEFAULT_SETTINGS = [
-  ['reg_year', '2027'],
-  ['utme_start', '2027-03-15'],
-  ['utme_end', '2027-03-25'],
-  ['jamb_mock', '2027-02-20'],
-  ['price_app', '3000'],
-  ['price_note', '2000'],
-  ['price_app_premium', '2000'],
-  ['price_class', '6000'],
-  ['reg_start', ''],
-  ['reg_end', '']
+['reg_year', '2027'],
+['utme_start', '2027-03-15'],
+['utme_end', '2027-03-25'],
+['jamb_mock', '2027-02-20'],
+['price_app', '3000'],
+['price_note', '2000'],
+['price_app_premium', '2000'],
+['price_class', '6000'],
+['reg_start', ''],
+['reg_end', '']
 ];
-
 const DEFAULT_STAFF = [
-  ['FELIX', 'Mr. Felix', 'TUTOR', 'Chemistry'],
-  ['SAMUEL', 'Mr. Samuel', 'TUTOR', 'Mathematics'],
-  ['AYODELE', 'Mr. Ayodele', 'TUTOR', 'Physics'],
-  ['PRINCE', 'Mr. Prince', 'TUTOR', 'Biology'],
-  ['AISHAT', 'Miss Aishat', 'TUTOR', 'English'],
-  ['CEO', 'Perpetual Success', 'OWNER', ''],
-  ['FAVOUR', 'Mr. Favour', 'ADMIN', '']
+['FELIX', 'Mr. Felix', 'TUTOR', 'Chemistry'],
+['SAMUEL', 'Mr. Samuel', 'TUTOR', 'Mathematics'],
+['AYODELE', 'Mr. Ayodele', 'TUTOR', 'Physics'],
+['PRINCE', 'Mr. Prince', 'TUTOR', 'Biology'],
+['AISHAT', 'Miss Aishat', 'TUTOR', 'English'],
+['CEO', 'Perpetual Success', 'OWNER', ''],
+['FAVOUR', 'Mr. Favour', 'ADMIN', '']
 ];
-
 const SUBJECTS = ['English', 'Mathematics', 'Physics', 'Chemistry', 'Biology'];
 const SLOTS = ['7pm – 9pm', '9pm – 11pm'];
 const CHECKIN_MINUTES = 15;
-
-/* ============================== SETUP ============================== */
-
 function setup() {
-  const ss = SpreadsheetApp.getActive();
-  ss.setSpreadsheetTimeZone(TZ);
-  Object.keys(TABS).forEach(name => {
-    let sh = ss.getSheetByName(name);
-    if (!sh) sh = ss.insertSheet(name);
-    if (sh.getLastRow() === 0) {
-      sh.appendRow(TABS[name]);
-      sh.getRange(1, 1, 1, TABS[name].length).setFontWeight('bold').setBackground('#f7580e').setFontColor('#ffffff');
-      sh.setFrozenRows(1);
-    }
-  });
-  // text columns, so Sheets never turns PINs, phones or reg numbers into numbers
-  textCols_('Members', ['ID', 'Phone', 'PIN', 'Subjects']);
-  textCols_('Payments', ['Phone', 'Subjects', 'Claim']);
-  textCols_('Staff', ['PIN']);
-  textCols_('Sessions', ['Code']);
-  // the tick box Miss Dumsie uses to approve payments
-  const pay = ss.getSheetByName('Payments');
-  const col = TABS.Payments.indexOf('Approved') + 1;
-  pay.getRange(2, col, 2000, 1).insertCheckboxes();
-  // settings
-  const st = ss.getSheetByName('Settings');
-  const have = st.getDataRange().getValues().map(r => String(r[0]));
-  DEFAULT_SETTINGS.forEach(r => { if (have.indexOf(r[0]) < 0) st.appendRow(r); });
-  // staff with fresh PINs
-  const sf = ss.getSheetByName('Staff');
-  const ids = sf.getDataRange().getValues().map(r => String(r[0]));
-  DEFAULT_STAFF.forEach(r => { if (ids.indexOf(r[0]) < 0) sf.appendRow([r[0], r[1], r[2], r[3], randDigits_(6)]); });
-  // the secret that signs logins
-  const props = PropertiesService.getScriptProperties();
-  if (!props.getProperty('SECRET')) props.setProperty('SECRET', Utilities.getUuid() + Utilities.getUuid());
-  // a first biweekly mock, the coming Sunday (or the one after if today is Sunday)
-  const mk = ss.getSheetByName('Mocks');
-  if (mk.getLastRow() < 2) {
-    const d = lagosNow_();
-    let add = (7 - d.getUTCDay()) % 7; if (add === 0) add = 7;
-    const day = new Date(d.getTime() + add * 86400000);
-    const ymd = Utilities.formatDate(day, 'UTC', 'yyyy-MM-dd');
-    newMockRow_(mk, ymd, 'PSA Mock 1');
-  }
-  return 'Setup done';
+const ss = SpreadsheetApp.getActive();
+ss.setSpreadsheetTimeZone(TZ);
+Object.keys(TABS).forEach(name => {
+let sh = ss.getSheetByName(name);
+if (!sh) sh = ss.insertSheet(name);
+if (sh.getLastRow() === 0) {
+sh.appendRow(TABS[name]);
+sh.getRange(1, 1, 1, TABS[name].length).setFontWeight('bold').setBackground('#f7580e').setFontColor('#ffffff');
+sh.setFrozenRows(1);
 }
-
+});
+textCols_('Members', ['ID', 'Phone', 'PIN', 'Subjects']);
+textCols_('Payments', ['Phone', 'Subjects', 'Claim']);
+textCols_('Staff', ['PIN']);
+textCols_('Sessions', ['Code']);
+const pay = ss.getSheetByName('Payments');
+const col = TABS.Payments.indexOf('Approved') + 1;
+pay.getRange(2, col, 2000, 1).insertCheckboxes();
+const st = ss.getSheetByName('Settings');
+const have = st.getDataRange().getValues().map(r => String(r[0]));
+DEFAULT_SETTINGS.forEach(r => { if (have.indexOf(r[0]) < 0) st.appendRow(r); });
+const sf = ss.getSheetByName('Staff');
+const ids = sf.getDataRange().getValues().map(r => String(r[0]));
+DEFAULT_STAFF.forEach(r => { if (ids.indexOf(r[0]) < 0) sf.appendRow([r[0], r[1], r[2], r[3], randDigits_(6)]); });
+const props = PropertiesService.getScriptProperties();
+if (!props.getProperty('SECRET')) props.setProperty('SECRET', Utilities.getUuid() + Utilities.getUuid());
+const mk = ss.getSheetByName('Mocks');
+if (mk.getLastRow() < 2) {
+const d = lagosNow_();
+let add = (7 - d.getUTCDay()) % 7; if (add === 0) add = 7;
+const day = new Date(d.getTime() + add * 86400000);
+const ymd = Utilities.formatDate(day, 'UTC', 'yyyy-MM-dd');
+newMockRow_(mk, ymd, 'PSA Mock 1');
+}
+return 'Setup done';
+}
 function textCols_(tab, names) {
-  const sh = SpreadsheetApp.getActive().getSheetByName(tab);
-  room_(sh, Math.max(3000, sh.getLastRow() + 1000));
-  const n = sh.getMaxRows();
-  names.forEach(h => {
-    const c = TABS[tab].indexOf(h) + 1;
-    if (c > 0) sh.getRange(1, c, n, 1).setNumberFormat('@');
-  });
+const sh = SpreadsheetApp.getActive().getSheetByName(tab);
+room_(sh, Math.max(3000, sh.getLastRow() + 1000));
+const n = sh.getMaxRows();
+names.forEach(h => {
+const c = TABS[tab].indexOf(h) + 1;
+if (c > 0) sh.getRange(1, c, n, 1).setNumberFormat('@');
+});
 }
-/** Makes sure the tab has at least `last` rows, so writes below row 1000 never fail. */
 function room_(sh, last) {
-  const have = sh.getMaxRows();
-  if (have < last) sh.insertRowsAfter(have, last - have);
+const have = sh.getMaxRows();
+if (have < last) sh.insertRowsAfter(have, last - have);
 }
-
 function newMockRow_(sh, ymd, title) {
-  const opens = lagosDate_(ymd, '15:00');
-  const deadline = new Date(lagosDate_(ymd, '23:00').getTime() - 2 * 86400000); // Friday 11pm
-  sh.appendRow([newId_('M'), title, opens, lagosDate_(ymd, '21:00'), lagosDate_(ymd, '23:00'), 15, 30, 'PREMIUM', deadline]);
+const opens = lagosDate_(ymd, '15:00');
+const deadline = new Date(lagosDate_(ymd, '23:00').getTime() - 2 * 86400000); // Friday 11pm
+sh.appendRow([newId_('M'), title, opens, lagosDate_(ymd, '21:00'), lagosDate_(ymd, '23:00'), 15, 30, 'PREMIUM', deadline]);
 }
-
-/* ============================== HELPERS ============================== */
-
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function randDigits_(n) { let s = ''; for (let i = 0; i < n; i++) s += Math.floor(Math.random() * 10); return s; }
 function newId_(p) { return p + Utilities.formatDate(new Date(), TZ, 'yyMMdd') + '-' + Utilities.getUuid().replace(/-/g, '').slice(0, 10).toUpperCase(); }
@@ -141,1342 +113,1264 @@ function lagosDate_(ymd, hm) { return new Date(ymd + 'T' + (hm || '00:00') + ':0
 function ymd_(d) { return Utilities.formatDate(d, TZ, 'yyyy-MM-dd'); }
 function today_() { return ymd_(new Date()); }
 function asDate_(v) {
-  if (v instanceof Date) return v;
-  if (v === '' || v == null) return null;
-  const s = String(v).trim();
-  const m = s.match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?/);
-  if (m) return lagosDate_(m[1], m[2] ? (m[2].length === 4 ? '0' + m[2] : m[2]) : '00:00');
-  const d = new Date(s); return isNaN(d) ? null : d;
+if (v instanceof Date) return v;
+if (v === '' || v == null) return null;
+const s = String(v).trim();
+const m = s.match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?/);
+if (m) return lagosDate_(m[1], m[2] ? (m[2].length === 4 ? '0' + m[2] : m[2]) : '00:00');
+const d = new Date(s); return isNaN(d) ? null : d;
 }
 function asYmd_(v) { const d = asDate_(v); return d ? ymd_(d) : ''; }
 function endOfDay_(v) { const y = asYmd_(v); return y ? lagosDate_(y, '23:59') : null; }
 function addMonths_(fromYmd, n) {
-  const p = fromYmd.split('-').map(Number);
-  const d = new Date(Date.UTC(p[0], p[1] - 1 + n, p[2]));
-  if (d.getUTCDate() !== p[2]) d.setUTCDate(0); // 31 Jan + 1 month = 28/29 Feb
-  return Utilities.formatDate(d, 'UTC', 'yyyy-MM-dd');
+const p = fromYmd.split('-').map(Number);
+const d = new Date(Date.UTC(p[0], p[1] - 1 + n, p[2]));
+if (d.getUTCDate() !== p[2]) d.setUTCDate(0); // 31 Jan + 1 month = 28/29 Feb
+return Utilities.formatDate(d, 'UTC', 'yyyy-MM-dd');
 }
 function active_(expiry) { const e = endOfDay_(expiry); return !!e && e.getTime() >= Date.now(); }
 function hash_(s) { return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s))); }
 function shuffle_(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 function clean_(s, n) { return String(s == null ? '' : s).slice(0, n || 500); }
-/** A question picture: a link, or a small built-in diagram (data:image/...;base64,...). */
 function img_(s) { s = String(s == null ? '' : s).trim(); return /^data:image\/(svg\+xml|png|jpeg|webp);base64,[A-Za-z0-9+\/=]+$/.test(s) ? s.slice(0, 45000) : s.slice(0, 400); }
-
-/** A tab as rows of objects. rows[i]._r is the sheet row number. */
 function tab_(name) {
-  const sh = SpreadsheetApp.getActive().getSheetByName(name);
-  const vals = sh.getDataRange().getValues();
-  const head = vals[0].map(String);
-  const rows = [];
-  for (let i = 1; i < vals.length; i++) {
-    if (vals[i].every(v => v === '' || v === false)) continue;
-    const o = { _r: i + 1 };
-    head.forEach((h, j) => o[h] = vals[i][j]);
-    rows.push(o);
-  }
-  return { sh, head, rows };
+const sh = SpreadsheetApp.getActive().getSheetByName(name);
+const vals = sh.getDataRange().getValues();
+const head = vals[0].map(String);
+const rows = [];
+for (let i = 1; i < vals.length; i++) {
+if (vals[i].every(v => v === '' || v === false)) continue;
+const o = { _r: i + 1 };
+head.forEach((h, j) => o[h] = vals[i][j]);
+rows.push(o);
 }
-/** Makes a tab (with its header row) if it doesn't exist yet, so new features need no setup. */
+return { sh, head, rows };
+}
 function ensureTab_(name) {
-  const ss = SpreadsheetApp.getActive();
-  let sh = ss.getSheetByName(name);
-  if (!sh) {
-    sh = ss.insertSheet(name);
-    sh.appendRow(TABS[name]);
-    sh.getRange(1, 1, 1, TABS[name].length).setFontWeight('bold').setBackground('#f7580e').setFontColor('#ffffff');
-    sh.setFrozenRows(1);
-  }
-  return sh;
+const ss = SpreadsheetApp.getActive();
+let sh = ss.getSheetByName(name);
+if (!sh) {
+sh = ss.insertSheet(name);
+sh.appendRow(TABS[name]);
+sh.getRange(1, 1, 1, TABS[name].length).setFontWeight('bold').setBackground('#f7580e').setFontColor('#ffffff');
+sh.setFrozenRows(1);
+}
+return sh;
 }
 function setCell_(t, row, col, val) { t.sh.getRange(row._r, t.head.indexOf(col) + 1).setValue(val); row[col] = val; }
-/** Writes after the last row that has something in column A (tick boxes further down don't count). */
 function nextRow_(sh) {
-  const n = sh.getLastRow();
-  if (n < 2) return 2;
-  const col = sh.getRange(1, 1, n, 1).getValues();
-  let last = 1;
-  for (let i = col.length - 1; i >= 0; i--) { if (col[i][0] !== '' && col[i][0] !== null) { last = i + 1; break; } }
-  return last + 1;
+const n = sh.getLastRow();
+if (n < 2) return 2;
+const col = sh.getRange(1, 1, n, 1).getValues();
+let last = 1;
+for (let i = col.length - 1; i >= 0; i--) { if (col[i][0] !== '' && col[i][0] !== null) { last = i + 1; break; } }
+return last + 1;
 }
 function append_(name, obj) {
-  const sh = SpreadsheetApp.getActive().getSheetByName(name);
-  const row = TABS[name].map(h => obj[h] === undefined ? '' : obj[h]);
-  const r = nextRow_(sh); room_(sh, r + 50);
-  sh.getRange(r, 1, 1, row.length).setValues([row]);
+const sh = SpreadsheetApp.getActive().getSheetByName(name);
+const row = TABS[name].map(h => obj[h] === undefined ? '' : obj[h]);
+const r = nextRow_(sh); room_(sh, r + 50);
+sh.getRange(r, 1, 1, row.length).setValues([row]);
 }
-
 function settings_() {
-  const out = {};
-  tab_('Settings').rows.forEach(r => { out[String(r.Key)] = r.Value instanceof Date ? ymd_(r.Value) : String(r.Value); });
-  DEFAULT_SETTINGS.forEach(d => { if (out[d[0]] == null || out[d[0]] === '') out[d[0]] = d[1]; });
-  return out;
+const out = {};
+tab_('Settings').rows.forEach(r => { out[String(r.Key)] = r.Value instanceof Date ? ymd_(r.Value) : String(r.Value); });
+DEFAULT_SETTINGS.forEach(d => { if (out[d[0]] == null || out[d[0]] === '') out[d[0]] = d[1]; });
+return out;
 }
-
-/* ============================== LOGIN TOKENS ============================== */
-
 function secret_() { return PropertiesService.getScriptProperties().getProperty('SECRET') || 'psa'; }
 function sign_(payload) {
-  const body = Utilities.base64EncodeWebSafe(JSON.stringify(payload));
-  const sig = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(body, secret_()));
-  return body + '.' + sig;
+const body = Utilities.base64EncodeWebSafe(JSON.stringify(payload));
+const sig = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(body, secret_()));
+return body + '.' + sig;
 }
 function verify_(token) {
-  if (!token) return null;
-  const parts = String(token).split('.');
-  if (parts.length !== 2) return null;
-  const sig = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(parts[0], secret_()));
-  if (sig !== parts[1]) return null;
-  try {
-    const p = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0])).getDataAsString());
-    if (!p.x || p.x < Date.now()) return null;
-    return p;
-  } catch (e) { return null; }
+if (!token) return null;
+const parts = String(token).split('.');
+if (parts.length !== 2) return null;
+const sig = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(parts[0], secret_()));
+if (sig !== parts[1]) return null;
+try {
+const p = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0])).getDataAsString());
+if (!p.x || p.x < Date.now()) return null;
+return p;
+} catch (e) { return null; }
 }
 function tooManyTries_(id) {
-  const c = CacheService.getScriptCache(), k = 'fail_' + id, n = Number(c.get(k) || 0);
-  return n >= 8;
+const c = CacheService.getScriptCache(), k = 'fail_' + id, n = Number(c.get(k) || 0);
+return n >= 8;
 }
 function failTry_(id) {
-  const c = CacheService.getScriptCache(), k = 'fail_' + id;
-  c.put(k, String(Number(c.get(k) || 0) + 1), 900);
+const c = CacheService.getScriptCache(), k = 'fail_' + id;
+c.put(k, String(Number(c.get(k) || 0) + 1), 900);
 }
-
-/* ============================== MEMBERS ============================== */
-
 function findMember_(t, idOrPhone) {
-  const q = String(idOrPhone || '').trim().toUpperCase();
-  const pk = phoneKey_(q);
-  return t.rows.find(r => String(r.ID).toUpperCase() === q) ||
-    (pk.length === 10 ? t.rows.find(r => phoneKey_(r.Phone) === pk) : null) || null;
+const q = String(idOrPhone || '').trim().toUpperCase();
+const pk = phoneKey_(q);
+return t.rows.find(r => String(r.ID).toUpperCase() === q) ||
+(pk.length === 10 ? t.rows.find(r => phoneKey_(r.Phone) === pk) : null) || null;
 }
 function nextRegNo_(t) {
-  let year = String(settings_().reg_year || '2027');
-  if (year.length === 2) year = '20' + year;
-  let max = 0;
-  t.rows.forEach(r => { const m = String(r.ID).match(/^PSA\/(?:UTME\/)?\d+\/(\d+)$/); if (m) max = Math.max(max, Number(m[1])); });
-  return 'PSA/UTME/' + year + '/' + String(max + 1).padStart(4, '0');
+let year = String(settings_().reg_year || '2027');
+if (year.length === 2) year = '20' + year;
+let max = 0;
+t.rows.forEach(r => { const m = String(r.ID).match(/^PSA\/(?:UTME\/)?\d+\/(\d+)$/); if (m) max = Math.max(max, Number(m[1])); });
+return 'PSA/UTME/' + year + '/' + String(max + 1).padStart(4, '0');
 }
 function memberView_(m) {
-  const isPrem = String(m.Type).toUpperCase() === 'PREMIUM';
-  return {
-    id: String(m.ID), type: String(m.Type).toUpperCase(), name: String(m.Name), phone: String(m.Phone),
-    subjects: String(m.Subjects || '').split(',').map(s => s.trim()).filter(String),
-    classExpiry: asYmd_(m.ClassExpiry), appExpiry: asYmd_(m.AppExpiry),
-    classActive: isPrem && active_(m.ClassExpiry), appActive: active_(m.AppExpiry),
-    avatar: String(m.Avatar || ''), badge: String(m.Badge || ''), joined: asYmd_(m.Joined)
-  };
+const isPrem = String(m.Type).toUpperCase() === 'PREMIUM';
+return {
+id: String(m.ID), type: String(m.Type).toUpperCase(), name: String(m.Name), phone: String(m.Phone),
+subjects: String(m.Subjects || '').split(',').map(s => s.trim()).filter(String),
+classExpiry: asYmd_(m.ClassExpiry), appExpiry: asYmd_(m.AppExpiry),
+classActive: isPrem && active_(m.ClassExpiry), appActive: active_(m.AppExpiry),
+avatar: String(m.Avatar || ''), badge: String(m.Badge || ''), joined: asYmd_(m.Joined)
+};
 }
 function blocked_(m) { return String(m.Active).toUpperCase() === 'NO'; }
-
-/** When someone types a new student's name in Members, give them a reg number and PIN. */
 function onEdit(e) {
-  try {
-    const sh = e.range.getSheet(), name = sh.getName();
-    if (name === 'Payments') { processPayments_(); return; }
-    if (name === 'Staff' && e.range.getRow() >= 2) {
-      const st = tab_('Staff'), r = st.rows.find(x => x._r === e.range.getRow());
-      if (r && String(r.Name || '').trim()) {
-        if (!String(r.StaffID || '').trim()) setCell_(st, r, 'StaffID', String(r.Name).replace(/^(mr|mrs|miss|ms|dr)\.?\s+/i, '').split(/\s+/)[0].toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20));
-        if (!String(r.Role || '').trim()) setCell_(st, r, 'Role', 'TUTOR');
-        if (!String(r.PIN || '').trim()) setCell_(st, r, 'PIN', randDigits_(6));
-      }
-      return;
-    }
-    if (name !== 'Members' || e.range.getRow() < 2) return;
-    const t = tab_('Members');
-    const row = t.rows.find(r => r._r === e.range.getRow());
-    if (!row || !row.Name || row.ID) return;
-    const type = String(row.Type || 'PREMIUM').toUpperCase();
-    setCell_(t, row, 'Type', type);
-    setCell_(t, row, 'ID', type === 'PREMIUM' ? nextRegNo_(t) : phoneKey_(row.Phone));
-    if (!row.PIN) setCell_(t, row, 'PIN', randDigits_(4));
-    if (!row.Active) setCell_(t, row, 'Active', 'YES');
-    if (!row.Joined) setCell_(t, row, 'Joined', today_());
-  } catch (err) { }
+try {
+const sh = e.range.getSheet(), name = sh.getName();
+if (name === 'Payments') { processPayments_(); return; }
+if (name === 'Staff' && e.range.getRow() >= 2) {
+const st = tab_('Staff'), r = st.rows.find(x => x._r === e.range.getRow());
+if (r && String(r.Name || '').trim()) {
+if (!String(r.StaffID || '').trim()) setCell_(st, r, 'StaffID', String(r.Name).replace(/^(mr|mrs|miss|ms|dr)\.?\s+/i, '').split(/\s+/)[0].toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20));
+if (!String(r.Role || '').trim()) setCell_(st, r, 'Role', 'TUTOR');
+if (!String(r.PIN || '').trim()) setCell_(st, r, 'PIN', randDigits_(6));
 }
-
-/* ============================== PAYMENTS ============================== */
-
+return;
+}
+if (name !== 'Members' || e.range.getRow() < 2) return;
+const t = tab_('Members');
+const row = t.rows.find(r => r._r === e.range.getRow());
+if (!row || !row.Name || row.ID) return;
+const type = String(row.Type || 'PREMIUM').toUpperCase();
+setCell_(t, row, 'Type', type);
+setCell_(t, row, 'ID', type === 'PREMIUM' ? nextRegNo_(t) : phoneKey_(row.Phone));
+if (!row.PIN) setCell_(t, row, 'PIN', randDigits_(4));
+if (!row.Active) setCell_(t, row, 'Active', 'YES');
+if (!row.Joined) setCell_(t, row, 'Joined', today_());
+} catch (err) { }
+}
 const ITEMS = {
-  APP: { label: 'App Access', key: 'price_app', app: true },
-  APP_PREMIUM: { label: 'App Access (premium student rate)', key: 'price_app_premium', app: true },
-  CLASS: { label: 'Premium Class', key: 'price_class', cls: true },
-  CLASS_APP: { label: 'Premium Class + App', key: null, cls: true, app: true }
+APP: { label: 'App Access', key: 'price_app', app: true },
+APP_PREMIUM: { label: 'App Access (premium student rate)', key: 'price_app_premium', app: true },
+CLASS: { label: 'Premium Class', key: 'price_class', cls: true },
+CLASS_APP: { label: 'Premium Class + App', key: null, cls: true, app: true }
 };
 function priceOf_(item, s) {
-  if (item === 'CLASS_APP') return Number(s.price_class) + Number(s.price_app_premium);
-  const nm = String(item).match(/^NOTE:(.+)$/);
-  if (nm) return noteRow_(nm[1]) ? Number(s.price_note || 2000) : 0;
-  if (ITEMS[item]) return Number(s[ITEMS[item].key]);
-  const m = String(item).match(/^BOOK:(.+)$/);
-  if (m) { const b = tab_('Books').rows.find(r => String(r.BookID) === m[1]); return b ? Number(b.Price) : 0; }
-  return 0;
+if (item === 'CLASS_APP') return Number(s.price_class) + Number(s.price_app_premium);
+const nm = String(item).match(/^NOTE:(.+)$/);
+if (nm) return noteRow_(nm[1]) ? Number(s.price_note || 2000) : 0;
+if (ITEMS[item]) return Number(s[ITEMS[item].key]);
+const m = String(item).match(/^BOOK:(.+)$/);
+if (m) { const b = tab_('Books').rows.find(r => String(r.BookID) === m[1]); return b ? Number(b.Price) : 0; }
+return 0;
 }
-
-/** Applies every ticked payment that has not been applied yet. Safe to run any time. */
 function processPayments_() {
-  const lock = LockService.getScriptLock();
-  if (!lock.tryLock(20000)) return;
-  try {
-    const pt = tab_('Payments');
-    const todo = pt.rows.filter(r => r.Approved === true && !String(r.Status));
-    if (!todo.length) return;
-    const mt = tab_('Members');
-    todo.forEach(p => {
-      try { setCell_(pt, p, 'Status', applyPayment_(p, mt)); }
-      catch (err) { setCell_(pt, p, 'Status', 'ERROR: ' + err.message); }
-    });
-  } finally { lock.releaseLock(); }
+const lock = LockService.getScriptLock();
+if (!lock.tryLock(20000)) return;
+try {
+const pt = tab_('Payments');
+const todo = pt.rows.filter(r => r.Approved === true && !String(r.Status));
+if (!todo.length) return;
+const mt = tab_('Members');
+todo.forEach(p => {
+try { setCell_(pt, p, 'Status', applyPayment_(p, mt)); }
+catch (err) { setCell_(pt, p, 'Status', 'ERROR: ' + err.message); }
+});
+} finally { lock.releaseLock(); }
 }
-
 function applyPayment_(p, mt) {
-  const item = String(p.Item), months = Math.max(1, Number(p.Months) || 1);
-  const phone = phoneKey_(p.Phone);
-  let m = findMember_(mt, phone);
-  const today = today_();
-  const ext = cur => addMonths_(active_(cur) ? asYmd_(cur) : today, months);
-  const info = ITEMS[item];
-
-  if (/^(BOOK|NOTE):/.test(item)) {
-    if (!m) m = createMember_(mt, 'FREE', p);
-    append_('Purchases', { Time: new Date(), MemberID: String(m.ID), Phone: phone, BookID: /^NOTE:/.test(item) ? item : item.slice(5) });
-    return 'DONE · ' + m.ID + ' · PIN ' + m.PIN;
-  }
-  if (!info) throw new Error('unknown item');
-
-  if (info.cls) {
-    if (!m) m = createMember_(mt, 'PREMIUM', p);
-    else if (String(m.Type).toUpperCase() !== 'PREMIUM') {
-      setCell_(mt, m, 'Type', 'PREMIUM');
-      setCell_(mt, m, 'ID', nextRegNo_(mt));
-    }
-    if (p.Subjects) setCell_(mt, m, 'Subjects', String(p.Subjects));
-    setCell_(mt, m, 'ClassExpiry', ext(m.ClassExpiry));
-  }
-  if (info.app) {
-    if (!m) m = createMember_(mt, 'APP', p);
-    else if (String(m.Type).toUpperCase() === 'FREE') setCell_(mt, m, 'Type', 'APP');
-    setCell_(mt, m, 'AppExpiry', ext(m.AppExpiry));
-  }
-  setCell_(mt, m, 'Active', 'YES');
-  return 'DONE · ' + m.ID + ' · PIN ' + m.PIN;
+const item = String(p.Item), months = Math.max(1, Number(p.Months) || 1);
+const phone = phoneKey_(p.Phone);
+let m = findMember_(mt, phone);
+const today = today_();
+const ext = cur => addMonths_(active_(cur) ? asYmd_(cur) : today, months);
+const info = ITEMS[item];
+if (/^(BOOK|NOTE):/.test(item)) {
+if (!m) m = createMember_(mt, 'FREE', p);
+append_('Purchases', { Time: new Date(), MemberID: String(m.ID), Phone: phone, BookID: /^NOTE:/.test(item) ? item : item.slice(5) });
+return 'DONE · ' + m.ID + ' · PIN ' + m.PIN;
 }
-
+if (!info) throw new Error('unknown item');
+if (info.cls) {
+if (!m) m = createMember_(mt, 'PREMIUM', p);
+else if (String(m.Type).toUpperCase() !== 'PREMIUM') {
+setCell_(mt, m, 'Type', 'PREMIUM');
+setCell_(mt, m, 'ID', nextRegNo_(mt));
+}
+if (p.Subjects) setCell_(mt, m, 'Subjects', String(p.Subjects));
+setCell_(mt, m, 'ClassExpiry', ext(m.ClassExpiry));
+}
+if (info.app) {
+if (!m) m = createMember_(mt, 'APP', p);
+else if (String(m.Type).toUpperCase() === 'FREE') setCell_(mt, m, 'Type', 'APP');
+setCell_(mt, m, 'AppExpiry', ext(m.AppExpiry));
+}
+setCell_(mt, m, 'Active', 'YES');
+return 'DONE · ' + m.ID + ' · PIN ' + m.PIN;
+}
 function createMember_(mt, type, p) {
-  const id = type === 'PREMIUM' ? nextRegNo_(mt) : phoneKey_(p.Phone);
-  const o = { ID: id, Type: type, Name: clean_(p.Name, 80), Phone: phoneKey_(p.Phone), PIN: randDigits_(4), Subjects: String(p.Subjects || ''), Active: 'YES', Joined: today_() };
-  append_('Members', o);
-  const fresh = tab_('Members');
-  mt.rows = fresh.rows;
-  return fresh.rows.find(r => String(r.ID) === id);
+const id = type === 'PREMIUM' ? nextRegNo_(mt) : phoneKey_(p.Phone);
+const o = { ID: id, Type: type, Name: clean_(p.Name, 80), Phone: phoneKey_(p.Phone), PIN: randDigits_(4), Subjects: String(p.Subjects || ''), Active: 'YES', Joined: today_() };
+append_('Members', o);
+const fresh = tab_('Members');
+mt.rows = fresh.rows;
+return fresh.rows.find(r => String(r.ID) === id);
 }
-
-/* ============================== ROUTER ============================== */
-
 function doGet(e) { return handle_((e && e.parameter) || {}); }
 function doPost(e) {
-  let b = {};
-  try { b = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, msg: 'Bad request' }); }
-  return handle_(b);
+let b = {};
+try { b = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, msg: 'Bad request' }); }
+return handle_(b);
 }
-
 const PUBLIC = { pub: 1, login: 1, staffLogin: 1, pay: 1, checkPay: 1, leaderboard: 1 };
-
 function handle_(b) {
-  try {
-    const a = String(b.action || '');
-    if (a === 'ping') return json_({ ok: true, version: VERSION });
-    if (PUBLIC[a]) return json_(API[a](b));
-    const tok = verify_(b.token);
-    if (!tok) return json_({ ok: false, auth: false, msg: 'Please log in again.' });
-    if (tok.r === 'staff') {
-      ownerFix_();
-      const st = tab_('Staff').rows.find(r => String(r.StaffID).toUpperCase() === tok.k);
-      if (!st) return json_({ ok: false, auth: false, msg: 'Staff login not found.' });
-      const staff = staffView_(st);
-      if (b.asStudent && MEMBER_API[a]) return json_(previewApi_(a, b, staff));
-      if (!STAFF_API[a]) return json_({ ok: false, msg: 'Unknown request' });
-      if (!canDo_(staff.role, a)) return json_({ ok: false, msg: "Your staff role can't do this. Ask the owner." });
-      return json_(STAFF_API[a](b, staff));
-    }
-    processPayments_();
-    const mt = tab_('Members');
-    const m = mt.rows.find(r => String(r.ID) === tok.k);
-    if (!m || blocked_(m)) return json_({ ok: false, auth: false, msg: 'Your account is not active. Please contact PSA.' });
-    if (!MEMBER_API[a]) return json_({ ok: false, msg: 'Unknown request' });
-    return json_(MEMBER_API[a](b, m, mt));
-  } catch (err) {
-    return json_({ ok: false, msg: 'Server error: ' + err.message });
-  }
+try {
+const a = String(b.action || '');
+if (a === 'ping') return json_({ ok: true, version: VERSION });
+if (PUBLIC[a]) return json_(API[a](b));
+const tok = verify_(b.token);
+if (!tok) return json_({ ok: false, auth: false, msg: 'Please log in again.' });
+if (tok.r === 'staff') {
+ownerFix_();
+const st = tab_('Staff').rows.find(r => String(r.StaffID).toUpperCase() === tok.k);
+if (!st) return json_({ ok: false, auth: false, msg: 'Staff login not found.' });
+const staff = staffView_(st);
+if (b.asStudent && MEMBER_API[a]) return json_(previewApi_(a, b, staff));
+if (!STAFF_API[a]) return json_({ ok: false, msg: 'Unknown request' });
+if (!canDo_(staff, a)) return json_({ ok: false, msg: "Your staff role can't do this. Ask the owner." });
+return json_(STAFF_API[a](b, staff));
 }
-
-/* ============================== PUBLIC API ============================== */
-
+processPayments_();
+const mt = tab_('Members');
+const m = mt.rows.find(r => String(r.ID) === tok.k);
+if (!m || blocked_(m)) return json_({ ok: false, auth: false, msg: 'Your account is not active. Please contact PSA.' });
+if (!MEMBER_API[a]) return json_({ ok: false, msg: 'Unknown request' });
+return json_(MEMBER_API[a](b, m, mt));
+} catch (err) {
+return json_({ ok: false, msg: 'Server error: ' + err.message });
+}
+}
 const API = {
-  pub(b) {
-    const s = settings_();
-    const vids = tab_('Videos').rows.filter(r => String(r.Audience).toUpperCase() !== 'PREMIUM').map(videoView_).reverse().slice(0, 30);
-    try { refreshNews_(false); } catch (err) { }
-    const news = allNews_();
-    const today = today_();
-    const msgs = tab_('Messages').rows.filter(r => asYmd_(r.Date) === today).map(r => ({ type: String(r.Type).toUpperCase(), text: String(r.Text) }));
-    const books = tab_('Books').rows.map(r => ({ id: String(r.BookID), title: String(r.Title), price: Number(r.Price) || 0, desc: String(r.Description), cover: String(r.Cover), status: String(r.Status || 'SOON').toUpperCase(), sample: !!(String(r.Sample || '') || String(r.SampleID || '')) }));
-    const topics = topicCounts_();
-    return {
-      ok: true, settings: { utmeStart: s.utme_start, utmeEnd: s.utme_end, jambMock: s.jamb_mock, regStart: s.reg_start, regEnd: s.reg_end, prices: { APP: priceOf_('APP', s), APP_PREMIUM: priceOf_('APP_PREMIUM', s), CLASS: priceOf_('CLASS', s), CLASS_APP: priceOf_('CLASS_APP', s), NOTE: Number(s.price_note || 2000) } },
-      videos: vids, news, messages: msgs, books, topics, nextMock: mockPublic_(nextMock_()), qod: safeQod_(), banners: banners_(), timetable: timetable_(), today, now: Date.now()
-    };
-  },
-
-  login(b) {
-    const id = String(b.id || '').trim().toUpperCase(), pin = String(b.pin || '').trim();
-    if (!id || !pin) return { ok: false, msg: 'Enter your reg number (or phone) and PIN.' };
-    if (tooManyTries_(id)) return { ok: false, msg: 'Too many wrong tries. Wait 15 minutes, or ask Miss Dumsie for your PIN.' };
-    processPayments_();
-    const mt = tab_('Members');
-    const m = findMember_(mt, id);
-    if (!m || String(m.PIN) !== pin) { failTry_(id); return { ok: false, msg: 'Reg number/phone or PIN is wrong. Check and try again.' }; }
-    if (blocked_(m)) return { ok: false, msg: 'This account is paused. Please contact PSA.' };
-    return { ok: true, token: sign_({ k: String(m.ID), r: 'member', x: Date.now() + 60 * 86400000 }), me: memberView_(m) };
-  },
-
-  staffLogin(b) {
-    const id = String(b.id || '').trim().toUpperCase(), pin = String(b.pin || '').trim();
-    if (tooManyTries_('S_' + id)) return { ok: false, msg: 'Too many wrong tries. Wait 15 minutes.' };
-    ownerFix_();
-    const st = tab_('Staff').rows.find(r => String(r.StaffID).toUpperCase() === id);
-    if (!st || String(st.PIN) !== pin) { failTry_('S_' + id); return { ok: false, msg: 'Staff ID or PIN is wrong.' }; }
-    return { ok: true, token: sign_({ k: id, r: 'staff', x: Date.now() + 30 * 86400000 }), staff: staffView_(st) };
-  },
-
-  pay(b) {
-    const s = settings_();
-    const item = String(b.item || '');
-    if (!ITEMS[item] && !/^(BOOK|NOTE):/.test(item)) return { ok: false, msg: 'Pick a plan.' };
-    const name = clean_(b.name, 80).trim(), phone = phoneKey_(b.phone);
-    if (name.length < 3) return { ok: false, msg: 'Type your full name.' };
-    if (phone.length !== 10) return { ok: false, msg: 'Type a correct phone number, e.g. 0803 123 4567.' };
-    const months = /^(BOOK|NOTE):/.test(item) ? 1 : Math.min(6, Math.max(1, Number(b.months) || 1));
-    let subjects = '';
-    if (ITEMS[item] && ITEMS[item].cls) {
-      const subs = String(b.subjects || '').split(',').map(x => x.trim()).filter(x => SUBJECTS.indexOf(x) >= 0);
-      if (subs.length !== 4 || subs.indexOf('English') < 0) return { ok: false, msg: 'Pick English and 3 other subjects.' };
-      subjects = subs.join(', ');
-    }
-    if (item === 'APP_PREMIUM') {
-      const pm = findMember_(tab_('Members'), phone);
-      if (!pm || String(pm.Type).toUpperCase() !== 'PREMIUM') return { ok: false, msg: 'The ₦2,000 rate is for Premium Class students. Log in with your reg number first, or use the phone number you registered with.' };
-    }
-    if (!b.claim || String(b.claim).length < 8) return { ok: false, msg: 'Please refresh the page and try again.' };
-    const amount = priceOf_(item, s) * months;
-    if (!amount) return { ok: false, msg: 'That item is not on sale yet.' };
-    append_('Payments', { Time: new Date(), Name: name, Phone: phone, Item: item, Months: months, Amount: amount, Subjects: subjects, Approved: false, Status: '', Claim: hash_(b.claim) });
-    return { ok: true, amount, label: ITEMS[item] ? ITEMS[item].label : /^NOTE:/.test(item) ? 'Topic note' : 'Book' };
-  },
-
-  checkPay(b) {
-    processPayments_();
-    const phone = phoneKey_(b.phone), claim = hash_(b.claim || '');
-    const mine = tab_('Payments').rows.filter(r => phoneKey_(r.Phone) === phone && String(r.Claim) === claim);
-    if (!mine.length) return { ok: false, msg: 'No payment from this phone on this device. If you paid on another phone, message Miss Dumsie.' };
-    const last = mine[mine.length - 1];
-    if (!String(last.Status)) return { ok: true, status: 'pending' };
-    if (/^REJECTED/.test(String(last.Status))) return { ok: false, msg: 'Miss Dumsie could not confirm this payment. Please message her with your receipt.' };
-    const m = findMember_(tab_('Members'), phone);
-    if (!m) return { ok: true, status: 'pending' };
-    return { ok: true, status: 'done', id: String(m.ID), pin: String(m.PIN), name: String(m.Name), type: String(m.Type) };
-  },
-
-  leaderboard(b) {
-    const mocks = tab_('Mocks').rows.filter(r => asDate_(r.ResultsAt) && asDate_(r.ResultsAt).getTime() <= Date.now());
-    if (!mocks.length) return { ok: true, mock: null, rows: [] };
-    mocks.sort((x, y) => asDate_(y.ResultsAt) - asDate_(x.ResultsAt));
-    const mk = mocks[0];
-    return { ok: true, mock: { id: String(mk.MockID), title: String(mk.Title) }, rows: ranking_(String(mk.MockID)).slice(0, 10).map(r => ({ name: r.name, total: r.total })) };
-  }
+pub(b) {
+const s = settings_();
+const vids = tab_('Videos').rows.filter(r => String(r.Audience).toUpperCase() !== 'PREMIUM').map(videoView_).reverse().slice(0, 30);
+try { refreshNews_(false); } catch (err) { }
+const news = allNews_();
+const today = today_();
+const msgs = tab_('Messages').rows.filter(r => asYmd_(r.Date) === today).map(r => ({ type: String(r.Type).toUpperCase(), text: String(r.Text) }));
+const books = tab_('Books').rows.map(r => ({ id: String(r.BookID), title: String(r.Title), price: Number(r.Price) || 0, desc: String(r.Description), cover: String(r.Cover), status: String(r.Status || 'SOON').toUpperCase(), sample: !!(String(r.Sample || '') || String(r.SampleID || '')) }));
+const topics = topicCounts_();
+return {
+ok: true, settings: { utmeStart: s.utme_start, utmeEnd: s.utme_end, jambMock: s.jamb_mock, regStart: s.reg_start, regEnd: s.reg_end, prices: { APP: priceOf_('APP', s), APP_PREMIUM: priceOf_('APP_PREMIUM', s), CLASS: priceOf_('CLASS', s), CLASS_APP: priceOf_('CLASS_APP', s), NOTE: Number(s.price_note || 2000) } },
+videos: vids, news, messages: msgs, books, topics, nextMock: mockPublic_(nextMock_()), qod: safeQod_(), banners: banners_(), timetable: timetable_(), today, now: Date.now()
 };
-
+},
+login(b) {
+const id = String(b.id || '').trim().toUpperCase(), pin = String(b.pin || '').trim();
+if (!id || !pin) return { ok: false, msg: 'Enter your reg number (or phone) and PIN.' };
+if (tooManyTries_(id)) return { ok: false, msg: 'Too many wrong tries. Wait 15 minutes, or ask Miss Dumsie for your PIN.' };
+processPayments_();
+const mt = tab_('Members');
+const m = findMember_(mt, id);
+if (!m || String(m.PIN) !== pin) { failTry_(id); return { ok: false, msg: 'Reg number/phone or PIN is wrong. Check and try again.' }; }
+if (blocked_(m)) return { ok: false, msg: 'This account is paused. Please contact PSA.' };
+return { ok: true, token: sign_({ k: String(m.ID), r: 'member', x: Date.now() + 60 * 86400000 }), me: memberView_(m) };
+},
+staffLogin(b) {
+const id = String(b.id || '').trim().toUpperCase(), pin = String(b.pin || '').trim();
+if (tooManyTries_('S_' + id)) return { ok: false, msg: 'Too many wrong tries. Wait 15 minutes.' };
+ownerFix_();
+const st = tab_('Staff').rows.find(r => String(r.StaffID).toUpperCase() === id);
+if (!st || String(st.PIN) !== pin) { failTry_('S_' + id); return { ok: false, msg: 'Staff ID or PIN is wrong.' }; }
+return { ok: true, token: sign_({ k: id, r: 'staff', x: Date.now() + 30 * 86400000 }), staff: staffView_(st) };
+},
+pay(b) {
+const s = settings_();
+const item = String(b.item || '');
+if (!ITEMS[item] && !/^(BOOK|NOTE):/.test(item)) return { ok: false, msg: 'Pick a plan.' };
+const name = clean_(b.name, 80).trim(), phone = phoneKey_(b.phone);
+if (name.length < 3) return { ok: false, msg: 'Type your full name.' };
+if (phone.length !== 10) return { ok: false, msg: 'Type a correct phone number, e.g. 0803 123 4567.' };
+const months = /^(BOOK|NOTE):/.test(item) ? 1 : Math.min(6, Math.max(1, Number(b.months) || 1));
+let subjects = '';
+if (ITEMS[item] && ITEMS[item].cls) {
+const subs = String(b.subjects || '').split(',').map(x => x.trim()).filter(x => SUBJECTS.indexOf(x) >= 0);
+if (subs.length !== 4 || subs.indexOf('English') < 0) return { ok: false, msg: 'Pick English and 3 other subjects.' };
+subjects = subs.join(', ');
+}
+if (item === 'APP_PREMIUM') {
+const pm = findMember_(tab_('Members'), phone);
+if (!pm || String(pm.Type).toUpperCase() !== 'PREMIUM') return { ok: false, msg: 'The ₦2,000 rate is for Premium Class students. Log in with your reg number first, or use the phone number you registered with.' };
+}
+if (!b.claim || String(b.claim).length < 8) return { ok: false, msg: 'Please refresh the page and try again.' };
+const amount = priceOf_(item, s) * months;
+if (!amount) return { ok: false, msg: 'That item is not on sale yet.' };
+append_('Payments', { Time: new Date(), Name: name, Phone: phone, Item: item, Months: months, Amount: amount, Subjects: subjects, Approved: false, Status: '', Claim: hash_(b.claim) });
+return { ok: true, amount, label: ITEMS[item] ? ITEMS[item].label : /^NOTE:/.test(item) ? 'Topic note' : 'Book' };
+},
+checkPay(b) {
+processPayments_();
+const phone = phoneKey_(b.phone), claim = hash_(b.claim || '');
+const mine = tab_('Payments').rows.filter(r => phoneKey_(r.Phone) === phone && String(r.Claim) === claim);
+if (!mine.length) return { ok: false, msg: 'No payment from this phone on this device. If you paid on another phone, message Miss Dumsie.' };
+const last = mine[mine.length - 1];
+if (!String(last.Status)) return { ok: true, status: 'pending' };
+if (/^REJECTED/.test(String(last.Status))) return { ok: false, msg: 'Miss Dumsie could not confirm this payment. Please message her with your receipt.' };
+const m = findMember_(tab_('Members'), phone);
+if (!m) return { ok: true, status: 'pending' };
+return { ok: true, status: 'done', id: String(m.ID), pin: String(m.PIN), name: String(m.Name), type: String(m.Type) };
+},
+leaderboard(b) {
+const mocks = tab_('Mocks').rows.filter(r => asDate_(r.ResultsAt) && asDate_(r.ResultsAt).getTime() <= Date.now());
+if (!mocks.length) return { ok: true, mock: null, rows: [] };
+mocks.sort((x, y) => asDate_(y.ResultsAt) - asDate_(x.ResultsAt));
+const mk = mocks[0];
+return { ok: true, mock: { id: String(mk.MockID), title: String(mk.Title) }, rows: ranking_(String(mk.MockID)).slice(0, 10).map(r => ({ name: r.name, total: r.total })) };
+}
+};
 function videoView_(r) { return { time: r.Time instanceof Date ? r.Time.getTime() : 0, title: String(r.Title), url: String(r.URL), audience: String(r.Audience || 'GENERAL').toUpperCase() }; }
-
-/* ============================== MEMBER API ============================== */
-
 const MEMBER_API = {
-  me(b, m) {
-    const me = memberView_(m);
-    const out = { ok: true, me };
-    if (me.classActive || me.type === 'PREMIUM') out.attendance = attendanceSummary_(m);
-    out.books = m._admin ? tab_('Books').rows.map(r => String(r.BookID)) : tab_('Purchases').rows.filter(r => String(r.MemberID) === String(m.ID) || phoneKey_(r.Phone) === phoneKey_(m.Phone)).map(r => String(r.BookID));
-    out.premiumVideos = me.classActive ? tab_('Videos').rows.filter(r => String(r.Audience).toUpperCase() === 'PREMIUM').map(videoView_).reverse() : [];
-    const mk = nextMock_();
-    out.mock = mk ? mockForMember_(mk, m) : null;
-    out.lastMock = lastResultMock_(m);
-    return out;
-  },
-
-  notesList(b, m) {
-    const sh = SpreadsheetApp.getActive().getSheetByName('Notes');
-    if (!sh) return { ok: true, notes: [], full: false, owned: [] };
-    const list = tab_('Notes').rows.map(r => ({ id: String(r.NID), s: String(r.Subject), t: String(r.Topic), title: String(r.Title), words: String(r.Body).split(/\s+/).length, f: isFree_(r) }));
-    return { ok: true, notes: list, full: !!m._admin || memberView_(m).appActive, free: freeNoteIds_(list), owned: m._admin ? list.map(n => n.id) : ownedNotes_(m), price: Number(settings_().price_note || 2000) };
-  },
-
-  note(b, m) {
-    const sh = SpreadsheetApp.getActive().getSheetByName('Notes');
-    if (!sh) return { ok: false, msg: 'No notes yet.' };
-    const rows = tab_('Notes').rows, r = rows.find(x => String(x.NID) === String(b.id));
-    if (!r) return { ok: false, msg: 'Note not found.' };
-    const list = rows.map(x => ({ id: String(x.NID), s: String(x.Subject), f: isFree_(x) }));
-    if (!m._admin && !memberView_(m).appActive && freeNoteIds_(list).indexOf(String(r.NID)) < 0 && ownedNotes_(m).indexOf(String(r.NID)) < 0) return { ok: false, locked: true, msg: 'Detailed summary notes come with App Access. Subscribe to read every note, practise every topic and take full CBT mocks.' };
-    return { ok: true, note: { id: String(r.NID), s: String(r.Subject), t: String(r.Topic), title: String(r.Title), body: String(r.Body) } };
-  },
-
-  rapid(b, m) {
-    if (!canStudy_(m)) return { ok: false, locked: true, msg: 'The rapid-fire quiz is part of App Access.' };
-    const subj = String(b.subject || 'Mixed'), subs = SUBJECTS.indexOf(subj) >= 0 ? [subj] : String(m.Subjects || '').split(',').map(x => x.trim()).filter(x => SUBJECTS.indexOf(x) >= 0);
-    const pool = tab_('Questions').rows.filter(r => String(r.Status).toUpperCase() !== 'OFF' && !String(r.Image) && String(r.Question).length <= 220 && [r.A, r.B, r.C, r.D].every(o => String(o).length <= 60) && (subs.length ? subs.indexOf(String(r.Subject)) >= 0 : true) && String(r.Topic) !== 'Comprehension' && String(r.Topic) !== 'Cloze test');
-    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
-    return { ok: true, questions: pool.slice(0, 60).map(qView_) };
-  },
-
-  book(b, m) {
-    const id = String(b.bookId);
-    const owned = !!m._admin || tab_('Purchases').rows.some(r => String(r.BookID) === id && (String(r.MemberID) === String(m.ID) || phoneKey_(r.Phone) === phoneKey_(m.Phone)));
-    const bk = tab_('Books').rows.find(r => String(r.BookID) === id);
-    const useSample = !owned && b.sample && bk;
-    if (useSample && String(bk.SampleID || '')) return bookPdf_(bk, String(bk.SampleID), true, b.part);
-    if (owned && bk && String(bk.FileID || '')) return bookPdf_(bk, String(bk.FileID), false, b.part);
-    if (useSample && String(bk.Sample || '')) return { ok: true, url: String(bk.Sample), title: String(bk.Title), sample: true };
-    if (!owned) return { ok: false, msg: 'Buy this book to open it.' };
-    if (!bk || !String(bk.FileURL)) return { ok: false, msg: 'This book is not uploaded yet.' };
-    return { ok: true, url: String(bk.FileURL), title: String(bk.Title) };
-  },
-
-  avatar(b, m, mt) { setCell_(mt, m, 'Avatar', clean_(b.avatar, 20)); return { ok: true }; },
-
-  checkin(b, m) {
-    const me = memberView_(m);
-    if (!me.classActive) return { ok: false, msg: 'Attendance is for active Premium Class students. Renew your class to check in.' };
-    const code = String(b.code || '').trim();
-    if (!/^\d{4}$/.test(code)) return { ok: false, msg: 'The class code has 4 digits.' };
-    const now = Date.now(), today = today_();
-    const s = tab_('Sessions').rows.find(r => asYmd_(r.Date) === today && String(r.Code) === code && asDate_(r.StartedAt).getTime() <= now && now <= asDate_(r.ClosesAt).getTime() + 30000);
-    if (!s) return { ok: false, msg: 'That code is wrong or has expired. Codes only work for 15 minutes after class starts.' };
-    if (me.subjects.indexOf(String(s.Subject)) < 0) return { ok: false, msg: 'That code is for ' + s.Subject + ', which is not one of your subjects.' };
-    const at = tab_('Attendance');
-    if (at.rows.some(r => String(r.SessionID) === String(s.SessionID) && String(r.MemberID) === String(m.ID))) return { ok: true, already: true, subject: String(s.Subject) };
-    append_('Attendance', { Time: new Date(), MemberID: String(m.ID), Name: String(m.Name), Subject: String(s.Subject), SessionID: String(s.SessionID), Date: today, Slot: String(s.Slot) });
-    return { ok: true, subject: String(s.Subject), slot: String(s.Slot), attendance: attendanceSummary_(m) };
-  },
-
-  topics(b, m) { return { ok: true, topics: topicCounts_() }; },
-
-  questions(b, m) {
-    if (!memberView_(m).appActive) return { ok: false, locked: true, msg: 'Topic practice is part of App Access. Subscribe to unlock every topic.' };
-    const subj = String(b.subject), topic = String(b.topic);
-    const qs = tab_('Questions').rows.filter(r => String(r.Subject) === subj && String(r.Topic) === topic && String(r.Status).toUpperCase() !== 'OFF');
-    qs.sort((x, y) => (Number(x.Level) || 2) - (Number(y.Level) || 2));
-    return { ok: true, questions: qs.map(qView_) };
-  },
-
-  fullMock(b, m) {
-    if (!memberView_(m).appActive) return { ok: false, locked: true, msg: 'The full CBT mock is part of App Access.' };
-    const subs = String(b.subjects || '').split(',').filter(x => SUBJECTS.indexOf(x) >= 0);
-    if (subs.length !== 4 || subs.indexOf('English') < 0) return { ok: false, msg: 'Pick English and 3 other subjects.' };
-    const seen = {}; (b.seen || []).forEach(id => seen[id] = 1);
-    const all = tab_('Questions').rows.filter(r => String(r.Status).toUpperCase() !== 'OFF');
-    let out = [];
-    subs.forEach(sj => {
-      const half = String(b.size) === 'half';
-      const need = sj === 'English' ? (half ? 30 : 60) : (half ? 20 : 40);
-      const pool = all.filter(r => String(r.Subject) === sj);
-      const fresh = shuffle_(pool.filter(r => !seen[String(r.QID)]));
-      const old = shuffle_(pool.filter(r => seen[String(r.QID)]));
-      out = out.concat(fresh.concat(old).slice(0, need).map(qView_));
-    });
-    return { ok: true, questions: out };
-  },
-
-  report(b, m) {
-    append_('Reports', { Time: new Date(), QID: clean_(b.qid, 60), MemberID: String(m.ID), Note: clean_(b.note, 400), Status: 'NEW' });
-    return { ok: true };
-  },
-
-  practiceLog(b, m) {
-    const wk = String(b.week || ''), now = weekKey_(today_()), prev = weekKey_(ymd_(new Date(Date.now() - 7 * 86400000)));
-    if (wk !== now && wk !== prev) return { ok: true, skipped: true };
-    const n = Math.max(0, Math.min(300, Math.floor(Number(b.n) || 0))), c = Math.max(0, Math.min(n, Math.floor(Number(b.c) || 0)));
-    if (!n) return { ok: true };
-    const cache = CacheService.getScriptCache(), ck = 'plog_' + m.ID, used = Number(cache.get(ck) || 0);
-    if (used + n > 800) return { ok: true, skipped: true }; // more than 800 answers an hour is not real practice
-    cache.put(ck, String(used + n), 3600);
-    ensureTab_('PracticeLog');
-    append_('PracticeLog', { Time: new Date(), MemberID: String(m.ID), Name: shortName_(m.Name), Week: wk, Answered: n, Correct: c });
-    cache.remove('wb_' + wk);
-    return { ok: true };
-  },
-
-  weekBoard(b, m) {
-    const wk = weekKey_(today_()), rows = weeklyBoard_(wk);
-    const pos = rows.findIndex(r => r.id === String(m.ID));
-    const ends = new Date(wk.slice(1) + 'T00:00:00+01:00').getTime() + 7 * 86400000;
-    return { ok: true, week: wk, endsAt: ends, top: rows.slice(0, 10).map(r => ({ name: r.name, c: r.c, n: r.n, me: r.id === String(m.ID) })), me: pos < 0 ? null : { rank: pos + 1, c: rows[pos].c, n: rows[pos].n }, of: rows.length };
-  },
-
-  result(b, m) {
-    append_('Results', { Time: new Date(), MemberID: String(m.ID), Name: String(m.Name), Mode: clean_(b.mode, 40), Title: clean_(b.title, 120), Subjects: clean_(b.subjects, 200), Scores: clean_(b.scores, 300), Total: clean_(b.total, 20) });
-    return { ok: true };
-  },
-
-  mockStart(b, m) {
-    const lock = LockService.getScriptLock(); lock.waitLock(20000);
-    try {
-      const mk = tab_('Mocks').rows.find(r => String(r.MockID) === String(b.mockId));
-      if (!mk) return { ok: false, msg: 'Mock not found.' };
-      const st = mockForMember_(mk, m);
-      if (!st.canSit) return { ok: false, msg: st.why || 'You cannot sit this mock.' };
-      const at = tab_('Attempts');
-      let att = at.rows.find(r => String(r.MockID) === String(mk.MockID) && String(r.MemberID) === String(m.ID));
-      const me = memberView_(m);
-      if (att && att.SubmittedAt) return { ok: false, msg: 'You have already submitted this mock. Results drop at ' + fmtTime_(asDate_(mk.ResultsAt)) + '.' };
-      const now = Date.now(), closes = asDate_(mk.Closes).getTime();
-      if (!att) {
-        if (now >= closes) return { ok: false, msg: 'This mock has closed.' };
-        let subs = me.subjects;
-        if (!me.classActive) subs = String(b.subjects || '').split(',').filter(x => SUBJECTS.indexOf(x) >= 0);
-        if (subs.length !== 4 || subs.indexOf('English') < 0) return { ok: false, msg: 'Pick English and 3 other subjects.' };
-        const per = Number(mk.PerSubject) || 15;
-        const qs = tab_('MockQuestions').rows.filter(r => String(r.MockID) === String(mk.MockID));
-        const paper = [];
-        subs.forEach(sj => {
-          qs.filter(r => String(r.Subject) === sj).slice(0, per).forEach(r => paper.push([String(r.QID), shuffle_([0, 1, 2, 3])]));
-        });
-        if (!paper.length) return { ok: false, msg: 'The questions for this mock are not ready yet.' };
-        shuffle_(paper);
-        const ends = Math.min(now + (Number(mk.Minutes) || 30) * 60000, closes);
-        append_('Attempts', { MockID: String(mk.MockID), MemberID: String(m.ID), Name: String(m.Name), Subjects: subs.join(', '), StartedAt: new Date(now), EndsAt: new Date(ends), SubmittedAt: '', Paper: JSON.stringify(paper), Answers: '', Scores: '', Total: '' });
-        att = tab_('Attempts').rows.find(r => String(r.MockID) === String(mk.MockID) && String(r.MemberID) === String(m.ID));
-      }
-      const paper = JSON.parse(att.Paper);
-      const byId = {}; tab_('MockQuestions').rows.forEach(r => { if (String(r.MockID) === String(mk.MockID)) byId[String(r.QID)] = r; });
-      const questions = paper.map(p => {
-        const r = byId[p[0]] || {};
-        const opts = [r.A, r.B, r.C, r.D].map(String);
-        return { id: p[0], s: String(r.Subject), q: String(r.Question || ''), img: String(r.Image || ''), o: p[1].map(i => opts[i]) };
-      });
-      return { ok: true, endsAt: asDate_(att.EndsAt).getTime(), now, title: String(mk.Title), subjects: String(att.Subjects).split(',').map(x => x.trim()), questions, answers: att.Answers ? JSON.parse(att.Answers) : {} };
-    } finally { lock.releaseLock(); }
-  },
-
-  mockSave(b, m) { // autosave answers while sitting
-    const at = tab_('Attempts');
-    const att = at.rows.find(r => String(r.MockID) === String(b.mockId) && String(r.MemberID) === String(m.ID));
-    if (!att || att.SubmittedAt) return { ok: false };
-    if (Date.now() > asDate_(att.EndsAt).getTime() + 60000) return { ok: false };
-    setCell_(at, att, 'Answers', JSON.stringify(b.answers || {}));
-    return { ok: true };
-  },
-
-  mockSubmit(b, m) {
-    const lock = LockService.getScriptLock(); lock.waitLock(20000);
-    try {
-      const at = tab_('Attempts');
-      const att = at.rows.find(r => String(r.MockID) === String(b.mockId) && String(r.MemberID) === String(m.ID));
-      if (!att) return { ok: false, msg: 'No attempt found.' };
-      if (att.SubmittedAt) return { ok: true, already: true };
-      // answers sent after time is up (plus a short grace) are not accepted: use the last autosave
-      let answers = b.answers || {};
-      if (Date.now() > asDate_(att.EndsAt).getTime() + 90000) answers = att.Answers ? JSON.parse(att.Answers) : {};
-      const graded = gradeAttempt_(att, answers);
-      setCell_(at, att, 'Answers', JSON.stringify(answers));
-      setCell_(at, att, 'Scores', JSON.stringify(graded.scores));
-      setCell_(at, att, 'Total', graded.total);
-      setCell_(at, att, 'SubmittedAt', new Date());
-      const mk = tab_('Mocks').rows.find(r => String(r.MockID) === String(b.mockId));
-      return { ok: true, resultsAt: asDate_(mk.ResultsAt).getTime() };
-    } finally { lock.releaseLock(); }
-  },
-
-  mockResult(b, m) {
-    const mk = tab_('Mocks').rows.find(r => String(r.MockID) === String(b.mockId));
-    if (!mk) return { ok: false, msg: 'Mock not found.' };
-    if (asDate_(mk.ResultsAt).getTime() > Date.now()) return { ok: false, wait: true, msg: 'Results drop at ' + fmtTime_(asDate_(mk.ResultsAt)) + '.' };
-    closeOpenAttempts_(String(mk.MockID));
-    const att = tab_('Attempts').rows.find(r => String(r.MockID) === String(mk.MockID) && String(r.MemberID) === String(m.ID));
-    if (!att) return { ok: false, msg: 'You did not sit this mock.' };
-    const rank = ranking_(String(mk.MockID));
-    const pos = rank.findIndex(r => r.id === String(m.ID));
-    const byId = {}; tab_('MockQuestions').rows.forEach(r => { if (String(r.MockID) === String(mk.MockID)) byId[String(r.QID)] = r; });
-    const answers = att.Answers ? JSON.parse(att.Answers) : {};
-    const review = JSON.parse(att.Paper).map(p => {
-      const r = byId[p[0]] || {};
-      const opts = [r.A, r.B, r.C, r.D].map(String);
-      const correct = 'ABCD'.indexOf(String(r.Answer).trim().toUpperCase());
-      return { s: String(r.Subject), q: String(r.Question || ''), img: String(r.Image || ''), o: p[1].map(i => opts[i]), a: p[1].indexOf(correct), mine: answers[p[0]] === undefined ? null : Number(answers[p[0]]), e: String(r.Explanation || '') };
-    });
-    return { ok: true, title: String(mk.Title), date: asYmd_(mk.Opens), scores: JSON.parse(att.Scores || '{}'), total: Number(att.Total) || 0, position: pos + 1, of: rank.length, top: rank.slice(0, 10).map(r => ({ name: r.name, total: r.total })), review };
-  }
+me(b, m) {
+const me = memberView_(m);
+const out = { ok: true, me };
+if (me.classActive || me.type === 'PREMIUM') out.attendance = attendanceSummary_(m);
+out.books = m._admin ? tab_('Books').rows.map(r => String(r.BookID)) : tab_('Purchases').rows.filter(r => String(r.MemberID) === String(m.ID) || phoneKey_(r.Phone) === phoneKey_(m.Phone)).map(r => String(r.BookID));
+out.premiumVideos = me.classActive ? tab_('Videos').rows.filter(r => String(r.Audience).toUpperCase() === 'PREMIUM').map(videoView_).reverse() : [];
+const mk = nextMock_();
+out.mock = mk ? mockForMember_(mk, m) : null;
+out.lastMock = lastResultMock_(m);
+return out;
+},
+notesList(b, m) {
+const sh = SpreadsheetApp.getActive().getSheetByName('Notes');
+if (!sh) return { ok: true, notes: [], full: false, owned: [] };
+const list = tab_('Notes').rows.map(r => ({ id: String(r.NID), s: String(r.Subject), t: String(r.Topic), title: String(r.Title), words: String(r.Body).split(/\s+/).length, f: isFree_(r) }));
+return { ok: true, notes: list, full: !!m._admin || memberView_(m).appActive, free: freeNoteIds_(list), owned: m._admin ? list.map(n => n.id) : ownedNotes_(m), price: Number(settings_().price_note || 2000) };
+},
+note(b, m) {
+const sh = SpreadsheetApp.getActive().getSheetByName('Notes');
+if (!sh) return { ok: false, msg: 'No notes yet.' };
+const rows = tab_('Notes').rows, r = rows.find(x => String(x.NID) === String(b.id));
+if (!r) return { ok: false, msg: 'Note not found.' };
+const list = rows.map(x => ({ id: String(x.NID), s: String(x.Subject), f: isFree_(x) }));
+if (!m._admin && !memberView_(m).appActive && freeNoteIds_(list).indexOf(String(r.NID)) < 0 && ownedNotes_(m).indexOf(String(r.NID)) < 0) return { ok: false, locked: true, msg: 'Detailed summary notes come with App Access. Subscribe to read every note, practise every topic and take full CBT mocks.' };
+return { ok: true, note: { id: String(r.NID), s: String(r.Subject), t: String(r.Topic), title: String(r.Title), body: String(r.Body) } };
+},
+rapid(b, m) {
+if (!canStudy_(m)) return { ok: false, locked: true, msg: 'The rapid-fire quiz is part of App Access.' };
+const subj = String(b.subject || 'Mixed'), subs = SUBJECTS.indexOf(subj) >= 0 ? [subj] : String(m.Subjects || '').split(',').map(x => x.trim()).filter(x => SUBJECTS.indexOf(x) >= 0);
+const pool = tab_('Questions').rows.filter(r => String(r.Status).toUpperCase() !== 'OFF' && !String(r.Image) && String(r.Question).length <= 220 && [r.A, r.B, r.C, r.D].every(o => String(o).length <= 60) && (subs.length ? subs.indexOf(String(r.Subject)) >= 0 : true) && String(r.Topic) !== 'Comprehension' && String(r.Topic) !== 'Cloze test');
+for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+return { ok: true, questions: pool.slice(0, 60).map(qView_) };
+},
+book(b, m) {
+const id = String(b.bookId);
+const owned = !!m._admin || tab_('Purchases').rows.some(r => String(r.BookID) === id && (String(r.MemberID) === String(m.ID) || phoneKey_(r.Phone) === phoneKey_(m.Phone)));
+const bk = tab_('Books').rows.find(r => String(r.BookID) === id);
+const useSample = !owned && b.sample && bk;
+if (useSample && String(bk.SampleID || '')) return bookPdf_(bk, String(bk.SampleID), true, b.part);
+if (owned && bk && String(bk.FileID || '')) return bookPdf_(bk, String(bk.FileID), false, b.part);
+if (useSample && String(bk.Sample || '')) return { ok: true, url: String(bk.Sample), title: String(bk.Title), sample: true };
+if (!owned) return { ok: false, msg: 'Buy this book to open it.' };
+if (!bk || !String(bk.FileURL)) return { ok: false, msg: 'This book is not uploaded yet.' };
+return { ok: true, url: String(bk.FileURL), title: String(bk.Title) };
+},
+avatar(b, m, mt) { setCell_(mt, m, 'Avatar', clean_(b.avatar, 20)); return { ok: true }; },
+checkin(b, m) {
+const me = memberView_(m);
+if (!me.classActive) return { ok: false, msg: 'Attendance is for active Premium Class students. Renew your class to check in.' };
+const code = String(b.code || '').trim();
+if (!/^\d{4}$/.test(code)) return { ok: false, msg: 'The class code has 4 digits.' };
+const now = Date.now(), today = today_();
+const s = tab_('Sessions').rows.find(r => asYmd_(r.Date) === today && String(r.Code) === code && asDate_(r.StartedAt).getTime() <= now && now <= asDate_(r.ClosesAt).getTime() + 30000);
+if (!s) return { ok: false, msg: 'That code is wrong or has expired. Codes only work for 15 minutes after class starts.' };
+if (me.subjects.indexOf(String(s.Subject)) < 0) return { ok: false, msg: 'That code is for ' + s.Subject + ', which is not one of your subjects.' };
+const at = tab_('Attendance');
+if (at.rows.some(r => String(r.SessionID) === String(s.SessionID) && String(r.MemberID) === String(m.ID))) return { ok: true, already: true, subject: String(s.Subject) };
+append_('Attendance', { Time: new Date(), MemberID: String(m.ID), Name: String(m.Name), Subject: String(s.Subject), SessionID: String(s.SessionID), Date: today, Slot: String(s.Slot) });
+return { ok: true, subject: String(s.Subject), slot: String(s.Slot), attendance: attendanceSummary_(m) };
+},
+topics(b, m) { return { ok: true, topics: topicCounts_() }; },
+questions(b, m) {
+if (!memberView_(m).appActive) return { ok: false, locked: true, msg: 'Topic practice is part of App Access. Subscribe to unlock every topic.' };
+const subj = String(b.subject), topic = String(b.topic);
+const qs = tab_('Questions').rows.filter(r => String(r.Subject) === subj && String(r.Topic) === topic && String(r.Status).toUpperCase() !== 'OFF');
+qs.sort((x, y) => (Number(x.Level) || 2) - (Number(y.Level) || 2));
+return { ok: true, questions: qs.map(qView_) };
+},
+fullMock(b, m) {
+if (!memberView_(m).appActive) return { ok: false, locked: true, msg: 'The full CBT mock is part of App Access.' };
+const subs = String(b.subjects || '').split(',').filter(x => SUBJECTS.indexOf(x) >= 0);
+if (subs.length !== 4 || subs.indexOf('English') < 0) return { ok: false, msg: 'Pick English and 3 other subjects.' };
+const seen = {}; (b.seen || []).forEach(id => seen[id] = 1);
+const all = tab_('Questions').rows.filter(r => String(r.Status).toUpperCase() !== 'OFF');
+let out = [];
+subs.forEach(sj => {
+const half = String(b.size) === 'half';
+const need = sj === 'English' ? (half ? 30 : 60) : (half ? 20 : 40);
+const pool = all.filter(r => String(r.Subject) === sj);
+const fresh = shuffle_(pool.filter(r => !seen[String(r.QID)]));
+const old = shuffle_(pool.filter(r => seen[String(r.QID)]));
+out = out.concat(fresh.concat(old).slice(0, need).map(qView_));
+});
+return { ok: true, questions: out };
+},
+report(b, m) {
+append_('Reports', { Time: new Date(), QID: clean_(b.qid, 60), MemberID: String(m.ID), Note: clean_(b.note, 400), Status: 'NEW' });
+return { ok: true };
+},
+practiceLog(b, m) {
+const wk = String(b.week || ''), now = weekKey_(today_()), prev = weekKey_(ymd_(new Date(Date.now() - 7 * 86400000)));
+if (wk !== now && wk !== prev) return { ok: true, skipped: true };
+const n = Math.max(0, Math.min(300, Math.floor(Number(b.n) || 0))), c = Math.max(0, Math.min(n, Math.floor(Number(b.c) || 0)));
+if (!n) return { ok: true };
+const cache = CacheService.getScriptCache(), ck = 'plog_' + m.ID, used = Number(cache.get(ck) || 0);
+if (used + n > 800) return { ok: true, skipped: true }; // more than 800 answers an hour is not real practice
+cache.put(ck, String(used + n), 3600);
+ensureTab_('PracticeLog');
+append_('PracticeLog', { Time: new Date(), MemberID: String(m.ID), Name: shortName_(m.Name), Week: wk, Answered: n, Correct: c });
+cache.remove('wb_' + wk);
+return { ok: true };
+},
+weekBoard(b, m) {
+const wk = weekKey_(today_()), rows = weeklyBoard_(wk);
+const pos = rows.findIndex(r => r.id === String(m.ID));
+const ends = new Date(wk.slice(1) + 'T00:00:00+01:00').getTime() + 7 * 86400000;
+return { ok: true, week: wk, endsAt: ends, top: rows.slice(0, 10).map(r => ({ name: r.name, c: r.c, n: r.n, me: r.id === String(m.ID) })), me: pos < 0 ? null : { rank: pos + 1, c: rows[pos].c, n: rows[pos].n }, of: rows.length };
+},
+result(b, m) {
+append_('Results', { Time: new Date(), MemberID: String(m.ID), Name: String(m.Name), Mode: clean_(b.mode, 40), Title: clean_(b.title, 120), Subjects: clean_(b.subjects, 200), Scores: clean_(b.scores, 300), Total: clean_(b.total, 20) });
+return { ok: true };
+},
+mockStart(b, m) {
+const lock = LockService.getScriptLock(); lock.waitLock(20000);
+try {
+const mk = tab_('Mocks').rows.find(r => String(r.MockID) === String(b.mockId));
+if (!mk) return { ok: false, msg: 'Mock not found.' };
+const st = mockForMember_(mk, m);
+if (!st.canSit) return { ok: false, msg: st.why || 'You cannot sit this mock.' };
+const at = tab_('Attempts');
+let att = at.rows.find(r => String(r.MockID) === String(mk.MockID) && String(r.MemberID) === String(m.ID));
+const me = memberView_(m);
+if (att && att.SubmittedAt) return { ok: false, msg: 'You have already submitted this mock. Results drop at ' + fmtTime_(asDate_(mk.ResultsAt)) + '.' };
+const now = Date.now(), closes = asDate_(mk.Closes).getTime();
+if (!att) {
+if (now >= closes) return { ok: false, msg: 'This mock has closed.' };
+let subs = me.subjects;
+if (!me.classActive) subs = String(b.subjects || '').split(',').filter(x => SUBJECTS.indexOf(x) >= 0);
+if (subs.length !== 4 || subs.indexOf('English') < 0) return { ok: false, msg: 'Pick English and 3 other subjects.' };
+const per = Number(mk.PerSubject) || 15;
+const qs = tab_('MockQuestions').rows.filter(r => String(r.MockID) === String(mk.MockID));
+const paper = [];
+subs.forEach(sj => {
+qs.filter(r => String(r.Subject) === sj).slice(0, per).forEach(r => paper.push([String(r.QID), shuffle_([0, 1, 2, 3])]));
+});
+if (!paper.length) return { ok: false, msg: 'The questions for this mock are not ready yet.' };
+shuffle_(paper);
+const ends = Math.min(now + (Number(mk.Minutes) || 30) * 60000, closes);
+append_('Attempts', { MockID: String(mk.MockID), MemberID: String(m.ID), Name: String(m.Name), Subjects: subs.join(', '), StartedAt: new Date(now), EndsAt: new Date(ends), SubmittedAt: '', Paper: JSON.stringify(paper), Answers: '', Scores: '', Total: '' });
+att = tab_('Attempts').rows.find(r => String(r.MockID) === String(mk.MockID) && String(r.MemberID) === String(m.ID));
+}
+const paper = JSON.parse(att.Paper);
+const byId = {}; tab_('MockQuestions').rows.forEach(r => { if (String(r.MockID) === String(mk.MockID)) byId[String(r.QID)] = r; });
+const questions = paper.map(p => {
+const r = byId[p[0]] || {};
+const opts = [r.A, r.B, r.C, r.D].map(String);
+return { id: p[0], s: String(r.Subject), q: String(r.Question || ''), img: String(r.Image || ''), o: p[1].map(i => opts[i]) };
+});
+return { ok: true, endsAt: asDate_(att.EndsAt).getTime(), now, title: String(mk.Title), subjects: String(att.Subjects).split(',').map(x => x.trim()), questions, answers: att.Answers ? JSON.parse(att.Answers) : {} };
+} finally { lock.releaseLock(); }
+},
+mockSave(b, m) { // autosave answers while sitting
+const at = tab_('Attempts');
+const att = at.rows.find(r => String(r.MockID) === String(b.mockId) && String(r.MemberID) === String(m.ID));
+if (!att || att.SubmittedAt) return { ok: false };
+if (Date.now() > asDate_(att.EndsAt).getTime() + 60000) return { ok: false };
+setCell_(at, att, 'Answers', JSON.stringify(b.answers || {}));
+return { ok: true };
+},
+mockSubmit(b, m) {
+const lock = LockService.getScriptLock(); lock.waitLock(20000);
+try {
+const at = tab_('Attempts');
+const att = at.rows.find(r => String(r.MockID) === String(b.mockId) && String(r.MemberID) === String(m.ID));
+if (!att) return { ok: false, msg: 'No attempt found.' };
+if (att.SubmittedAt) return { ok: true, already: true };
+let answers = b.answers || {};
+if (Date.now() > asDate_(att.EndsAt).getTime() + 90000) answers = att.Answers ? JSON.parse(att.Answers) : {};
+const graded = gradeAttempt_(att, answers);
+setCell_(at, att, 'Answers', JSON.stringify(answers));
+setCell_(at, att, 'Scores', JSON.stringify(graded.scores));
+setCell_(at, att, 'Total', graded.total);
+setCell_(at, att, 'SubmittedAt', new Date());
+const mk = tab_('Mocks').rows.find(r => String(r.MockID) === String(b.mockId));
+return { ok: true, resultsAt: asDate_(mk.ResultsAt).getTime() };
+} finally { lock.releaseLock(); }
+},
+mockResult(b, m) {
+const mk = tab_('Mocks').rows.find(r => String(r.MockID) === String(b.mockId));
+if (!mk) return { ok: false, msg: 'Mock not found.' };
+if (asDate_(mk.ResultsAt).getTime() > Date.now()) return { ok: false, wait: true, msg: 'Results drop at ' + fmtTime_(asDate_(mk.ResultsAt)) + '.' };
+closeOpenAttempts_(String(mk.MockID));
+const att = tab_('Attempts').rows.find(r => String(r.MockID) === String(mk.MockID) && String(r.MemberID) === String(m.ID));
+if (!att) return { ok: false, msg: 'You did not sit this mock.' };
+const rank = ranking_(String(mk.MockID));
+const pos = rank.findIndex(r => r.id === String(m.ID));
+const byId = {}; tab_('MockQuestions').rows.forEach(r => { if (String(r.MockID) === String(mk.MockID)) byId[String(r.QID)] = r; });
+const answers = att.Answers ? JSON.parse(att.Answers) : {};
+const review = JSON.parse(att.Paper).map(p => {
+const r = byId[p[0]] || {};
+const opts = [r.A, r.B, r.C, r.D].map(String);
+const correct = 'ABCD'.indexOf(String(r.Answer).trim().toUpperCase());
+return { s: String(r.Subject), q: String(r.Question || ''), img: String(r.Image || ''), o: p[1].map(i => opts[i]), a: p[1].indexOf(correct), mine: answers[p[0]] === undefined ? null : Number(answers[p[0]]), e: String(r.Explanation || '') };
+});
+return { ok: true, title: String(mk.Title), date: asYmd_(mk.Opens), scores: JSON.parse(att.Scores || '{}'), total: Number(att.Total) || 0, position: pos + 1, of: rank.length, top: rank.slice(0, 10).map(r => ({ name: r.name, total: r.total })), review };
+}
 };
-
 function qView_(r) {
-  return { id: String(r.QID), s: String(r.Subject), t: String(r.Topic), l: Number(r.Level) || 2, q: String(r.Question), o: [r.A, r.B, r.C, r.D].map(String), a: Math.max(0, 'ABCD'.indexOf(String(r.Answer).trim().toUpperCase())), e: String(r.Explanation || ''), img: String(r.Image || '') };
+return { id: String(r.QID), s: String(r.Subject), t: String(r.Topic), l: Number(r.Level) || 2, q: String(r.Question), o: [r.A, r.B, r.C, r.D].map(String), a: Math.max(0, 'ABCD'.indexOf(String(r.Answer).trim().toUpperCase())), e: String(r.Explanation || ''), img: String(r.Image || '') };
 }
-
 function topicCounts_() {
-  const c = CacheService.getScriptCache();
-  const hit = c.get('topics');
-  if (hit) return JSON.parse(hit);
-  const out = {};
-  tab_('Questions').rows.forEach(r => {
-    if (String(r.Status).toUpperCase() === 'OFF') return;
-    const k = String(r.Subject) + '|' + String(r.Topic);
-    out[k] = (out[k] || 0) + 1;
-  });
-  c.put('topics', JSON.stringify(out), 600);
-  return out;
+const c = CacheService.getScriptCache();
+const hit = c.get('topics');
+if (hit) return JSON.parse(hit);
+const out = {};
+tab_('Questions').rows.forEach(r => {
+if (String(r.Status).toUpperCase() === 'OFF') return;
+const k = String(r.Subject) + '|' + String(r.Topic);
+out[k] = (out[k] || 0) + 1;
+});
+c.put('topics', JSON.stringify(out), 600);
+return out;
 }
-
-/* ============================== ATTENDANCE ============================== */
-
 function attendanceSummary_(m) {
-  const me = memberView_(m);
-  const joined = me.joined || '2000-01-01';
-  const mine = {};
-  tab_('Attendance').rows.forEach(r => { if (String(r.MemberID) === String(m.ID)) mine[String(r.SessionID)] = 1; });
-  // a class counts once its check-in has closed, or as soon as the student has checked in
-  const sessions = tab_('Sessions').rows
-    .filter(r => me.subjects.indexOf(String(r.Subject)) >= 0 && asYmd_(r.Date) >= joined && (asDate_(r.ClosesAt).getTime() < Date.now() || mine[String(r.SessionID)]))
-    .sort((x, y) => asDate_(x.StartedAt) - asDate_(y.StartedAt));
-  const list = sessions.map(s => ({ date: asYmd_(s.Date), subject: String(s.Subject), slot: String(s.Slot), present: !!mine[String(s.SessionID)] }));
-  const attended = list.filter(x => x.present).length;
-  let missedRow = 0;
-  for (let i = list.length - 1; i >= 0 && !list[i].present; i--) missedRow++;
-  let streak = 0;
-  for (let i = list.length - 1; i >= 0 && list[i].present; i--) streak++;
-  const today = today_();
-  const openNow = tab_('Sessions').rows.filter(r => asYmd_(r.Date) === today && me.subjects.indexOf(String(r.Subject)) >= 0 && asDate_(r.ClosesAt).getTime() >= Date.now()).map(r => ({ subject: String(r.Subject), slot: String(r.Slot), checked: !!mine[String(r.SessionID)] }));
-  return { total: list.length, attended, pct: list.length ? Math.round(attended / list.length * 100) : null, missedRow, streak, last: list.length ? list[list.length - 1] : null, recent: list.slice(-12).reverse(), openNow };
+const me = memberView_(m);
+const joined = me.joined || '2000-01-01';
+const mine = {};
+tab_('Attendance').rows.forEach(r => { if (String(r.MemberID) === String(m.ID)) mine[String(r.SessionID)] = 1; });
+const sessions = tab_('Sessions').rows
+.filter(r => me.subjects.indexOf(String(r.Subject)) >= 0 && asYmd_(r.Date) >= joined && (asDate_(r.ClosesAt).getTime() < Date.now() || mine[String(r.SessionID)]))
+.sort((x, y) => asDate_(x.StartedAt) - asDate_(y.StartedAt));
+const list = sessions.map(s => ({ date: asYmd_(s.Date), subject: String(s.Subject), slot: String(s.Slot), present: !!mine[String(s.SessionID)] }));
+const attended = list.filter(x => x.present).length;
+let missedRow = 0;
+for (let i = list.length - 1; i >= 0 && !list[i].present; i--) missedRow++;
+let streak = 0;
+for (let i = list.length - 1; i >= 0 && list[i].present; i--) streak++;
+const today = today_();
+const openNow = tab_('Sessions').rows.filter(r => asYmd_(r.Date) === today && me.subjects.indexOf(String(r.Subject)) >= 0 && asDate_(r.ClosesAt).getTime() >= Date.now()).map(r => ({ subject: String(r.Subject), slot: String(r.Slot), checked: !!mine[String(r.SessionID)] }));
+return { total: list.length, attended, pct: list.length ? Math.round(attended / list.length * 100) : null, missedRow, streak, last: list.length ? list[list.length - 1] : null, recent: list.slice(-12).reverse(), openNow };
 }
-
-/* ============================== MOCKS ============================== */
-
 function fmtTime_(d) { return d ? Utilities.formatDate(d, TZ, "EEE d MMM, h:mm a") : ''; }
 function nextMock_() {
-  const now = Date.now();
-  const rows = tab_('Mocks').rows.filter(r => asDate_(r.ResultsAt) && asDate_(r.ResultsAt).getTime() + 3 * 86400000 > now);
-  rows.sort((x, y) => asDate_(x.Opens) - asDate_(y.Opens));
-  return rows[0] || null;
+const now = Date.now();
+const rows = tab_('Mocks').rows.filter(r => asDate_(r.ResultsAt) && asDate_(r.ResultsAt).getTime() + 3 * 86400000 > now);
+rows.sort((x, y) => asDate_(x.Opens) - asDate_(y.Opens));
+return rows[0] || null;
 }
 function mockPublic_(mk) {
-  if (!mk) return null;
-  return { id: String(mk.MockID), title: String(mk.Title), opens: asDate_(mk.Opens).getTime(), closes: asDate_(mk.Closes).getTime(), resultsAt: asDate_(mk.ResultsAt).getTime(), perSubject: Number(mk.PerSubject) || 15, minutes: Number(mk.Minutes) || 30, audience: String(mk.Audience || 'PREMIUM').toUpperCase() };
+if (!mk) return null;
+return { id: String(mk.MockID), title: String(mk.Title), opens: asDate_(mk.Opens).getTime(), closes: asDate_(mk.Closes).getTime(), resultsAt: asDate_(mk.ResultsAt).getTime(), perSubject: Number(mk.PerSubject) || 15, minutes: Number(mk.Minutes) || 30, audience: String(mk.Audience || 'PREMIUM').toUpperCase() };
 }
 function mockForMember_(mk, m) {
-  const me = memberView_(m), v = mockPublic_(mk), now = Date.now();
-  const att = tab_('Attempts').rows.find(r => String(r.MockID) === v.id && String(r.MemberID) === String(m.ID));
-  v.allowed = me.classActive || (v.audience === 'ALL' && me.appActive);
-  v.status = now < v.opens ? 'soon' : now < v.closes ? 'open' : now < v.resultsAt ? 'closed' : 'results';
-  v.attempt = att ? (att.SubmittedAt ? 'submitted' : (asDate_(att.EndsAt).getTime() < now ? 'timeup' : 'running')) : 'none';
-  v.canSit = v.allowed && v.status === 'open' && v.attempt !== 'submitted' && v.attempt !== 'timeup';
-  if (!v.allowed) v.why = v.audience === 'PREMIUM' ? 'The biweekly mock is for Premium Class students.' : 'This mock needs App Access or the Premium Class.';
-  else if (v.status === 'soon') v.why = 'Opens ' + fmtTime_(asDate_(mk.Opens)) + '.';
-  else if (v.status !== 'open') v.why = 'This mock has closed.';
-  v.needSubjects = !me.classActive;
-  return v;
+const me = memberView_(m), v = mockPublic_(mk), now = Date.now();
+const att = tab_('Attempts').rows.find(r => String(r.MockID) === v.id && String(r.MemberID) === String(m.ID));
+v.allowed = me.classActive || (v.audience === 'ALL' && me.appActive);
+v.status = now < v.opens ? 'soon' : now < v.closes ? 'open' : now < v.resultsAt ? 'closed' : 'results';
+v.attempt = att ? (att.SubmittedAt ? 'submitted' : (asDate_(att.EndsAt).getTime() < now ? 'timeup' : 'running')) : 'none';
+v.canSit = v.allowed && v.status === 'open' && v.attempt !== 'submitted' && v.attempt !== 'timeup';
+if (!v.allowed) v.why = v.audience === 'PREMIUM' ? 'The biweekly mock is for Premium Class students.' : 'This mock needs App Access or the Premium Class.';
+else if (v.status === 'soon') v.why = 'Opens ' + fmtTime_(asDate_(mk.Opens)) + '.';
+else if (v.status !== 'open') v.why = 'This mock has closed.';
+v.needSubjects = !me.classActive;
+return v;
 }
 function lastResultMock_(m) {
-  const now = Date.now();
-  const ids = {}; tab_('Attempts').rows.forEach(r => { if (String(r.MemberID) === String(m.ID)) ids[String(r.MockID)] = 1; });
-  const mocks = tab_('Mocks').rows.filter(r => ids[String(r.MockID)] && asDate_(r.ResultsAt).getTime() <= now);
-  mocks.sort((x, y) => asDate_(y.ResultsAt) - asDate_(x.ResultsAt));
-  return mocks[0] ? { id: String(mocks[0].MockID), title: String(mocks[0].Title) } : null;
+const now = Date.now();
+const ids = {}; tab_('Attempts').rows.forEach(r => { if (String(r.MemberID) === String(m.ID)) ids[String(r.MockID)] = 1; });
+const mocks = tab_('Mocks').rows.filter(r => ids[String(r.MockID)] && asDate_(r.ResultsAt).getTime() <= now);
+mocks.sort((x, y) => asDate_(y.ResultsAt) - asDate_(x.ResultsAt));
+return mocks[0] ? { id: String(mocks[0].MockID), title: String(mocks[0].Title) } : null;
 }
 function gradeAttempt_(att, answers) {
-  const paper = JSON.parse(att.Paper);
-  const byId = {}; tab_('MockQuestions').rows.forEach(r => { if (String(r.MockID) === String(att.MockID)) byId[String(r.QID)] = r; });
-  const per = {};
-  paper.forEach(p => {
-    const r = byId[p[0]]; if (!r) return;
-    const s = String(r.Subject); per[s] = per[s] || { c: 0, n: 0 }; per[s].n++;
-    const chosen = answers[p[0]];
-    if (chosen !== undefined && chosen !== null && p[1][Number(chosen)] === 'ABCD'.indexOf(String(r.Answer).trim().toUpperCase())) per[s].c++;
-  });
-  const scores = {}; let total = 0;
-  Object.keys(per).forEach(s => { const sc = Math.round(per[s].c / per[s].n * 100); scores[s] = { c: per[s].c, n: per[s].n, score: sc }; total += sc; });
-  return { scores, total };
+const paper = JSON.parse(att.Paper);
+const byId = {}; tab_('MockQuestions').rows.forEach(r => { if (String(r.MockID) === String(att.MockID)) byId[String(r.QID)] = r; });
+const per = {};
+paper.forEach(p => {
+const r = byId[p[0]]; if (!r) return;
+const s = String(r.Subject); per[s] = per[s] || { c: 0, n: 0 }; per[s].n++;
+const chosen = answers[p[0]];
+if (chosen !== undefined && chosen !== null && p[1][Number(chosen)] === 'ABCD'.indexOf(String(r.Answer).trim().toUpperCase())) per[s].c++;
+});
+const scores = {}; let total = 0;
+Object.keys(per).forEach(s => { const sc = Math.round(per[s].c / per[s].n * 100); scores[s] = { c: per[s].c, n: per[s].n, score: sc }; total += sc; });
+return { scores, total };
 }
 function closeOpenAttempts_(mockId) { // grade attempts that were never submitted, from their autosave
-  const at = tab_('Attempts');
-  at.rows.filter(r => String(r.MockID) === mockId && !r.SubmittedAt).forEach(att => {
-    const g = gradeAttempt_(att, att.Answers ? JSON.parse(att.Answers) : {});
-    setCell_(at, att, 'Scores', JSON.stringify(g.scores));
-    setCell_(at, att, 'Total', g.total);
-    setCell_(at, att, 'SubmittedAt', asDate_(att.EndsAt));
-  });
+const at = tab_('Attempts');
+at.rows.filter(r => String(r.MockID) === mockId && !r.SubmittedAt).forEach(att => {
+const g = gradeAttempt_(att, att.Answers ? JSON.parse(att.Answers) : {});
+setCell_(at, att, 'Scores', JSON.stringify(g.scores));
+setCell_(at, att, 'Total', g.total);
+setCell_(at, att, 'SubmittedAt', asDate_(att.EndsAt));
+});
 }
 function ranking_(mockId) {
-  closeOpenAttempts_(mockId);
-  return tab_('Attempts').rows.filter(r => String(r.MockID) === mockId && r.SubmittedAt)
-    .map(r => ({ id: String(r.MemberID), name: String(r.Name), total: Number(r.Total) || 0, t: asDate_(r.SubmittedAt).getTime() - asDate_(r.StartedAt).getTime() }))
-    .sort((x, y) => y.total - x.total || x.t - y.t);
+closeOpenAttempts_(mockId);
+return tab_('Attempts').rows.filter(r => String(r.MockID) === mockId && r.SubmittedAt)
+.map(r => ({ id: String(r.MemberID), name: String(r.Name), total: Number(r.Total) || 0, t: asDate_(r.SubmittedAt).getTime() - asDate_(r.StartedAt).getTime() }))
+.sort((x, y) => y.total - x.total || x.t - y.t);
 }
-
-/* ============================== STAFF API ============================== */
-
 const STAFF_API = {
-  staffHome(b, staff) {
-    const today = today_();
-    const sessions = tab_('Sessions').rows.filter(r => asYmd_(r.Date) === today && (staff.admin || String(r.Subject) === staff.subject))
-      .map(r => sessionView_(r));
-    const mocks = tab_('Mocks').rows.map(r => {
-      const v = mockPublic_(r); v.deadline = asDate_(r.Deadline) ? asDate_(r.Deadline).getTime() : 0; v.counts = {};
-      return v;
-    });
-    const mq = tab_('MockQuestions').rows;
-    mocks.forEach(v => mq.forEach(q => { if (String(q.MockID) === v.id) v.counts[String(q.Subject)] = (v.counts[String(q.Subject)] || 0) + 1; }));
-    mocks.sort((x, y) => y.opens - x.opens);
-    return { ok: true, staff, sessions, mocks: mocks.slice(0, 12), slots: SLOTS, now: Date.now() };
-  },
-
-  startClass(b, staff) {
-    const subject = staff.admin ? String(b.subject) : staff.subject;
-    if (SUBJECTS.indexOf(subject) < 0) return { ok: false, msg: 'Pick a subject.' };
-    const slot = SLOTS.indexOf(String(b.slot)) >= 0 ? String(b.slot) : SLOTS[0];
-    const lock = LockService.getScriptLock(); lock.waitLock(20000);
-    try {
-      const today = today_();
-      const st = tab_('Sessions');
-      const ex = st.rows.find(r => asYmd_(r.Date) === today && String(r.Subject) === subject && String(r.Slot) === slot);
-      if (ex) return { ok: true, session: sessionView_(ex), existing: true };
-      const used = st.rows.filter(r => asYmd_(r.Date) === today).map(r => String(r.Code));
-      let code; do { code = randDigits_(4); } while (used.indexOf(code) >= 0 || code[0] === '0');
-      const now = new Date();
-      append_('Sessions', { SessionID: newId_('S'), Date: today, Subject: subject, Slot: slot, Code: code, StaffID: staff.id, StartedAt: now, ClosesAt: new Date(now.getTime() + CHECKIN_MINUTES * 60000) });
-      const fresh = tab_('Sessions').rows.find(r => asYmd_(r.Date) === today && String(r.Subject) === subject && String(r.Slot) === slot);
-      return { ok: true, session: sessionView_(fresh) };
-    } finally { lock.releaseLock(); }
-  },
-
-  sessionList(b, staff) {
-    const s = tab_('Sessions').rows.find(r => String(r.SessionID) === String(b.sessionId));
-    if (!s || (!staff.admin && String(s.Subject) !== staff.subject)) return { ok: false, msg: 'Not found.' };
-    const present = tab_('Attendance').rows.filter(r => String(r.SessionID) === String(s.SessionID)).map(r => ({ id: String(r.MemberID), name: String(r.Name), time: asDate_(r.Time).getTime() }));
-    const expected = tab_('Members').rows.filter(r => { const v = memberView_(r); return v.classActive && v.subjects.indexOf(String(s.Subject)) >= 0; }).map(r => ({ id: String(r.ID), name: String(r.Name) }));
-    return { ok: true, session: sessionView_(s), present, absent: expected.filter(e => !present.some(p => p.id === e.id)) };
-  },
-
-  mockQs(b, staff) {
-    const subject = staff.admin ? String(b.subject) : staff.subject;
-    const mk = tab_('Mocks').rows.find(r => String(r.MockID) === String(b.mockId));
-    if (!mk) return { ok: false, msg: 'Mock not found.' };
-    const qs = tab_('MockQuestions').rows.filter(r => String(r.MockID) === String(mk.MockID) && String(r.Subject) === subject)
-      .map(r => ({ qid: String(r.QID), q: String(r.Question), o: [r.A, r.B, r.C, r.D].map(String), a: String(r.Answer), e: String(r.Explanation || ''), img: String(r.Image || '') }));
-    return { ok: true, mock: mockPublic_(mk), deadline: asDate_(mk.Deadline) ? asDate_(mk.Deadline).getTime() : 0, subject, questions: qs, locked: !staff.admin && asDate_(mk.Deadline) && asDate_(mk.Deadline).getTime() < Date.now() };
-  },
-
-  saveMockQ(b, staff) {
-    const subject = staff.admin ? String(b.subject) : staff.subject;
-    if (SUBJECTS.indexOf(subject) < 0) return { ok: false, msg: 'Pick a subject.' };
-    const mk = tab_('Mocks').rows.find(r => String(r.MockID) === String(b.mockId));
-    if (!mk) return { ok: false, msg: 'Mock not found.' };
-    if (!staff.admin && asDate_(mk.Deadline) && asDate_(mk.Deadline).getTime() < Date.now()) return { ok: false, msg: 'The deadline for this mock has passed. Ask an admin to make changes.' };
-    const q = b.q || {};
-    const opts = (q.o || []).map(x => clean_(x, 600).trim());
-    if (!clean_(q.q, 3000).trim() && !q.imgData && !q.img) return { ok: false, msg: 'Type the question.' };
-    if (opts.length !== 4 || opts.some(x => !x)) return { ok: false, msg: 'Fill all four options A to D.' };
-    if ('ABCD'.indexOf(String(q.a)) < 0 || !q.a) return { ok: false, msg: 'Tick the correct answer.' };
-    let img = clean_(q.img, 400);
-    if (q.imgData) img = saveImage_(q.imgData, 'mock');
-    const mq = tab_('MockQuestions');
-    textCols_('MockQuestions', ['Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image']);
-    const row = q.qid ? mq.rows.find(r => String(r.QID) === String(q.qid) && String(r.MockID) === String(mk.MockID)) : null;
-    const data = { MockID: String(mk.MockID), QID: row ? String(row.QID) : newId_('Q'), Subject: subject, Question: clean_(q.q, 3000), A: opts[0], B: opts[1], C: opts[2], D: opts[3], Answer: String(q.a), Explanation: clean_(q.e, 2000), Image: img, StaffID: staff.id, Updated: new Date() };
-    if (row) TABS.MockQuestions.forEach(h => setCell_(mq, row, h, data[h]));
-    else append_('MockQuestions', data);
-    return { ok: true, qid: data.QID };
-  },
-
-  deleteMockQ(b, staff) {
-    const mq = tab_('MockQuestions');
-    const row = mq.rows.find(r => String(r.QID) === String(b.qid));
-    if (!row) return { ok: false, msg: 'Not found.' };
-    if (!staff.admin) {
-      const mk = tab_('Mocks').rows.find(r => String(r.MockID) === String(row.MockID));
-      if (String(row.Subject) !== staff.subject) return { ok: false, msg: 'Not your subject.' };
-      if (mk && asDate_(mk.Deadline) && asDate_(mk.Deadline).getTime() < Date.now()) return { ok: false, msg: 'The deadline has passed.' };
-    }
-    mq.sh.deleteRow(row._r);
-    return { ok: true };
-  },
-
-  /* ----- admin only ----- */
-  adminOverview(b, staff) {
-    const members = tab_('Members').rows.map(r => memberView_(r));
-    const pending = tab_('Payments').rows.filter(r => r.Approved !== true && !String(r.Status)).map(r => ({ name: String(r.Name), phone: String(r.Phone), item: String(r.Item), amount: Number(r.Amount), time: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0 }));
-    const mt = tab_('Members');
-    const atRisk = [];
-    mt.rows.forEach(r => {
-      const v = memberView_(r);
-      if (!v.classActive) return;
-      const a = attendanceSummary_(r);
-      if (a.missedRow >= 3) atRisk.push({ id: v.id, name: v.name, phone: v.phone, missedRow: a.missedRow, pct: a.pct });
-    });
-    const reports = tab_('Reports').rows.filter(r => String(r.Status).toUpperCase() !== 'DONE').map(r => ({ qid: String(r.QID), note: String(r.Note), by: String(r.MemberID), time: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0 })).reverse().slice(0, 50);
-    const expiring = members.filter(v => (v.classActive || v.appActive)).filter(v => {
-      const soon = Date.now() + 3 * 86400000;
-      return (v.classActive && endOfDay_(v.classExpiry).getTime() < soon) || (v.appActive && endOfDay_(v.appExpiry).getTime() < soon);
-    }).map(v => ({ id: v.id, name: v.name, phone: v.phone, classExpiry: v.classExpiry, appExpiry: v.appExpiry }));
-    return {
-      ok: true, counts: { premium: members.filter(v => v.classActive).length, app: members.filter(v => v.appActive).length, all: members.length, questions: tab_('Questions').rows.length },
-      pending, atRisk, reports, expiring, settings: settings_(), dateNews: dateNews_()
-    };
-  },
-
-  adminMembers(b) {
-    return { ok: true, members: tab_('Members').rows.map(r => Object.assign(memberView_(r), { pin: String(r.PIN), active: String(r.Active || 'YES') })) };
-  },
-
-  adminAddMember(b) {
-    const m = b.member || {};
-    const name = clean_(m.name, 80).trim(), phone = phoneKey_(m.phone);
-    if (name.length < 3) return { ok: false, msg: 'Type the full name.' };
-    if (phone.length !== 10) return { ok: false, msg: 'Type a correct phone number.' };
-    const type = m.type === 'APP' ? 'APP' : 'PREMIUM';
-    let subjects = '';
-    if (type === 'PREMIUM') {
-      const subs = String(m.subjects || '').split(',').map(x => x.trim()).filter(x => SUBJECTS.indexOf(x) >= 0);
-      if (subs.length !== 4 || subs.indexOf('English') < 0) return { ok: false, msg: 'Pick English and 3 other subjects.' };
-      subjects = subs.join(', ');
-    }
-    const ymd = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
-    const lock = LockService.getScriptLock(); lock.waitLock(20000);
-    try {
-      const mt = tab_('Members');
-      if (findMember_(mt, phone)) return { ok: false, msg: 'Someone with this phone number is already in the app.' };
-      const o = { ID: type === 'PREMIUM' ? nextRegNo_(mt) : phone, Type: type, Name: name, Phone: phone, PIN: randDigits_(4), Subjects: subjects, ClassExpiry: type === 'PREMIUM' ? ymd(m.classExpiry) : '', AppExpiry: ymd(m.appExpiry), Avatar: '', Badge: m.founding ? 'FOUNDING' : '', Active: 'YES', Joined: today_() };
-      append_('Members', o);
-      return { ok: true, id: o.ID, pin: o.PIN, name };
-    } finally { lock.releaseLock(); }
-  },
-
-  adminSaveMock(b) {
-    const m = b.mock || {};
-    const ymd = String(m.date || '');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return { ok: false, msg: 'Pick the mock date.' };
-    const hm = x => /^\d{2}:\d{2}$/.test(String(x || '')) ? String(x) : null;
-    const opens = hm(m.opens) || '15:00', closes = hm(m.closes) || '21:00', results = hm(m.results) || '23:00';
-    const data = {
-      Title: clean_(m.title || 'PSA Mock', 80), Opens: lagosDate_(ymd, opens), Closes: lagosDate_(ymd, closes), ResultsAt: lagosDate_(ymd, results),
-      PerSubject: Math.min(100, Math.max(1, Number(m.perSubject) || 15)), Minutes: Math.min(300, Math.max(5, Number(m.minutes) || 30)),
-      Audience: String(m.audience).toUpperCase() === 'ALL' ? 'ALL' : 'PREMIUM',
-      Deadline: m.deadline && /^\d{4}-\d{2}-\d{2}$/.test(m.deadline) ? lagosDate_(m.deadline, '23:00') : new Date(lagosDate_(ymd, '23:00').getTime() - 2 * 86400000)
-    };
-    if (data.Closes <= data.Opens) return { ok: false, msg: 'Closing time must be after opening time.' };
-    const t = tab_('Mocks');
-    const row = m.id ? t.rows.find(r => String(r.MockID) === String(m.id)) : null;
-    if (row) Object.keys(data).forEach(k => setCell_(t, row, k, data[k]));
-    else { data.MockID = newId_('M'); append_('Mocks', data); }
-    return { ok: true };
-  },
-
-  adminUpload(b) {
-    // Adds new questions; a QID already in the bank is UPDATED in place (its Status, e.g. OFF, is kept).
-    const rows = b.rows || [];
-    const t = tab_('Questions');
-    textCols_('Questions', ['QID', 'Topic', 'Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image']);
-    const at = {}; t.rows.forEach(r => at[String(r.QID)] = r);
-    const out = [], upd = []; let skipped = 0, same = 0;
-    rows.forEach(r => {
-      const subj = SUBJECTS.find(s => s.toLowerCase() === String(r.Subject || '').trim().toLowerCase());
-      const ans = String(r.Answer || '').trim().toUpperCase();
-      if (!subj || !r.Topic || !r.Question || !r.A || !r.B || !r.C || !r.D || 'ABCD'.indexOf(ans) < 0 || ans.length !== 1) { skipped++; return; }
-      const qid = String(r.QID || '').trim() || newId_('P');
-      const vals = [qid, subj, clean_(r.Topic, 120), Math.min(3, Math.max(1, Number(r.Level) || 2)), clean_(r.Question, 3000), clean_(r.A, 600), clean_(r.B, 600), clean_(r.C, 600), clean_(r.D, 600), ans, clean_(r.Explanation, 2000), img_(r.Image)];
-      const ex = at[qid];
-      if (ex) {
-        if (ex._new) { skipped++; return; } // same QID twice in one file
-        const cur = TABS.Questions.slice(0, 12).map(h => String(ex[h]));
-        if (cur.join('\u0001') === vals.map(String).join('\u0001')) { same++; return; }
-        upd.push({ r: ex._r, vals: vals.concat([ex.Status || 'LIVE']) });
-        TABS.Questions.slice(0, 12).forEach((h, j) => ex[h] = vals[j]);
-        return;
-      }
-      at[qid] = { _new: true };
-      out.push(vals.concat(['LIVE']));
-    });
-    upd.forEach(u => t.sh.getRange(u.r, 1, 1, u.vals.length).setValues([u.vals]));
-    if (out.length) { const r0 = nextRow_(t.sh); room_(t.sh, r0 + out.length + 50); t.sh.getRange(r0, 1, out.length, out[0].length).setValues(out); }
-    CacheService.getScriptCache().remove('topics');
-    return { ok: true, added: out.length, updated: upd.length, same, skipped };
-  },
-
-  adminPost(b) { // videos, news, messages
-    const kind = String(b.kind);
-    if (kind === 'video') {
-      const url = clean_(b.url, 300).trim();
-      if (!/^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//.test(url)) return { ok: false, msg: 'Paste a YouTube link.' };
-      append_('Videos', { Time: new Date(), Title: clean_(b.title, 150), URL: url, Audience: String(b.audience).toUpperCase() === 'PREMIUM' ? 'PREMIUM' : 'GENERAL' });
-    } else if (kind === 'news') {
-      if (!String(b.title || '').trim()) return { ok: false, msg: 'Type a headline.' };
-      append_('News', { Time: new Date(), Title: clean_(b.title, 150), Body: clean_(b.body, 3000) });
-    } else if (kind === 'message') {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.date))) return { ok: false, msg: 'Pick a date.' };
-      append_('Messages', { Date: String(b.date), Type: String(b.type).toUpperCase() === 'GREETING' ? 'GREETING' : 'MORNING', Text: clean_(b.text, 600) });
-    } else if (kind === 'banner') {
-      if (!String(b.title || '').trim()) return { ok: false, msg: 'Type a banner title.' };
-      const link = clean_(b.link, 400).trim();
-      if (link && !/^(#[a-z]+|https:\/\/)/.test(link)) return { ok: false, msg: 'The link must start with https:// or be an app page like #mock.' };
-      if (b.until && !/^\d{4}-\d{2}-\d{2}$/.test(String(b.until))) return { ok: false, msg: 'Pick an end date.' };
-      ensureTab_('Banners');
-      append_('Banners', { ID: newId_('BN'), Time: new Date(), Title: clean_(b.title, 80), Text: clean_(b.text, 200), Link: link, Until: String(b.until || ''), Color: ['or', 'nv', 'gr', 'pu', 'rd'].indexOf(String(b.color)) >= 0 ? String(b.color) : 'or' });
-    } else if (kind === 'book') {
-      if (!String(b.title || '').trim()) return { ok: false, msg: 'Type the book title.' };
-      ensureCols_('Books');
-      append_('Books', { BookID: newId_('B'), Title: clean_(b.title, 150), Price: Number(b.price) || 0, Description: clean_(b.desc, 600), Cover: clean_(b.cover, 400), FileURL: clean_(b.file, 400), Status: String(b.status).toUpperCase() === 'LIVE' ? 'LIVE' : 'SOON', Sample: clean_(b.sample, 400) });
-    } else return { ok: false, msg: 'Unknown item.' };
-    return { ok: true };
-  },
-
-  adminNewsList(b) {
-    ensureTab_('AutoNews');
-    const rows = tab_('AutoNews').rows.map(r => ({ key: String(r.Key), time: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0, title: String(r.Title), source: String(r.Source), link: String(r.Link), hidden: !!String(r.Hidden) }));
-    rows.sort((x, y) => y.time - x.time);
-    return { ok: true, news: rows.slice(0, 40), checked: Number(PropertiesService.getScriptProperties().getProperty('news_checked') || 0), error: PropertiesService.getScriptProperties().getProperty('news_error') || '' };
-  },
-
-  adminNewsHide(b) {
-    const t = tab_('AutoNews'), row = t.rows.find(r => String(r.Key) === String(b.key));
-    if (!row) return { ok: false, msg: 'Story not found.' };
-    setCell_(t, row, 'Hidden', b.hide ? 'YES' : '');
-    return { ok: true };
-  },
-
-  adminNewsRefresh(b) { return refreshNews_(true); },
-
-  adminBanners(b) { return { ok: true, banners: banners_(true) }; },
-
-  adminNotesUpload(b) {
-    const rows = Array.isArray(b.rows) ? b.rows : [];
-    ensureCols_('Notes');
-    const t = tab_('Notes'), byId = {}; t.rows.forEach(r => { byId[String(r.NID)] = r; });
-    let added = 0, updated = 0, skipped = 0;
-    rows.forEach(r => {
-      const id = clean_(r.NID, 40).trim(), subj = String(r.Subject || '').trim(), body = String(r.Body || '');
-      if (!id || SUBJECTS.indexOf(subj) < 0 || !String(r.Topic || '').trim() || !body.trim()) { skipped++; return; }
-      const vals = { NID: id, Subject: subj, Topic: clean_(r.Topic, 120), Title: clean_(r.Title || r.Topic, 150), Body: body.slice(0, 45000), Updated: new Date() };
-      if (r.Free !== undefined) vals.Free = /^(yes|true|1|free)$/i.test(String(r.Free).trim()) ? 'YES' : '';
-      const ex = byId[id];
-      if (ex) { TABS.Notes.forEach(h => { if (vals[h] !== undefined) setCell_(t, ex, h, vals[h]); }); updated++; }
-      else { append_('Notes', vals); byId[id] = vals; added++; }
-    });
-    return { ok: true, added, updated, skipped };
-  },
-
-  adminTimetable(b) { return { ok: true, rows: timetable_() }; },
-
-  adminTimetableAdd(b) {
-    const day = DAYS_.indexOf(String(b.day)) >= 0 ? String(b.day) : '', slot = SLOTS.indexOf(String(b.slot)) >= 0 ? String(b.slot) : '', subj = SUBJECTS.indexOf(String(b.subject)) >= 0 ? String(b.subject) : '';
-    if (!day || !slot || !subj) return { ok: false, msg: 'Pick the day, time and subject.' };
-    ensureTab_('Timetable');
-    const t = tab_('Timetable'), ex = t.rows.find(r => String(r.Day) === day && String(r.Slot) === slot);
-    const vals = { Subject: subj, Tutor: clean_(b.tutor, 60), Topic: clean_(b.topic, 120) };
-    if (ex) Object.keys(vals).forEach(k => setCell_(t, ex, k, vals[k]));
-    else append_('Timetable', Object.assign({ ID: newId_('T'), Day: day, Slot: slot }, vals));
-    return { ok: true };
-  },
-
-  adminTimetableSave(b) {
-    const list = Array.isArray(b.rows) ? b.rows : [];
-    const clean = [], seen = {};
-    list.forEach(r => {
-      const day = DAYS_.indexOf(String(r.day)) >= 0 ? String(r.day) : '', slot = SLOTS.indexOf(String(r.slot)) >= 0 ? String(r.slot) : '', subj = SUBJECTS.indexOf(String(r.subject)) >= 0 ? String(r.subject) : '';
-      if (!day || !slot || !subj || seen[day + slot]) return;
-      seen[day + slot] = 1;
-      clean.push({ ID: newId_('T'), Day: day, Slot: slot, Subject: subj, Tutor: clean_(r.tutor, 60), Topic: clean_(r.topic, 120) });
-    });
-    const lock = LockService.getScriptLock(); lock.waitLock(20000);
-    try {
-      const sh = ensureTab_('Timetable');
-      for (let i = sh.getLastRow(); i >= 2; i--) sh.deleteRow(i);
-      clean.forEach(v => append_('Timetable', v));
-    } finally { lock.releaseLock(); }
-    return { ok: true, saved: clean.length };
-  },
-
-  adminTimetableRemove(b) {
-    const t = tab_('Timetable'), row = t.rows.find(r => String(r.ID) === String(b.id));
-    if (!row) return { ok: false, msg: 'Not found.' };
-    t.sh.deleteRow(row._r);
-    return { ok: true };
-  },
-
-  adminBookLinks(b) {
-    ensureCols_('Books');
-    const t = tab_('Books'), row = t.rows.find(r => String(r.BookID) === String(b.id));
-    if (!row) return { ok: false, msg: 'Book not found.' };
-    if (b.sample != null) setCell_(t, row, 'Sample', clean_(b.sample, 400).trim());
-    if (b.file != null && String(b.file).trim()) setCell_(t, row, 'FileURL', clean_(b.file, 400).trim());
-    if (b.status) setCell_(t, row, 'Status', String(b.status).toUpperCase() === 'LIVE' ? 'LIVE' : 'SOON');
-    return { ok: true };
-  },
-
-  /** Book PDFs come up in pieces (base64, about 2 MB each) and are joined into one private Drive file. */
-  adminBookChunk(b) {
-    const id = String(b.id || ''), kind = b.kind === 'sample' ? 'sample' : 'full', up = String(b.up || '').replace(/[^\w-]/g, '').slice(0, 40);
-    const i = Number(b.i), n = Number(b.n), data = String(b.data || '');
-    if (!up || !(n >= 1 && n <= 40) || !(i >= 0 && i < n) || !/^[A-Za-z0-9+/=]*$/.test(data) || data.length > 3000000) return { ok: false, msg: 'That upload piece was not valid. Try again.' };
-    ensureCols_('Books');
-    const t = tab_('Books'), row = t.rows.find(r => String(r.BookID) === id);
-    if (!row) return { ok: false, msg: 'Book not found.' };
-    const folder = bookFolder_();
-    folder.createFile(Utilities.newBlob(data, 'text/plain', 'psa_up_' + up + '_' + i));
-    if (i < n - 1) return { ok: true, done: false };
-    let all = '';
-    const parts = [];
-    for (let k = 0; k < n; k++) {
-      const it = folder.getFilesByName('psa_up_' + up + '_' + k);
-      if (!it.hasNext()) return { ok: false, msg: 'A piece of the upload is missing. Please upload the file again.' };
-      const f = it.next(); parts.push(f); all += f.getBlob().getDataAsString();
-    }
-    const bytes = Utilities.base64Decode(all);
-    parts.forEach(f => f.setTrashed(true));
-    if (!(bytes.length > 4 && bytes[0] === 37 && bytes[1] === 80 && bytes[2] === 68 && bytes[3] === 70)) return { ok: false, msg: 'That file is not a PDF.' };
-    const col = kind === 'sample' ? 'SampleID' : 'FileID';
-    const old = String(row[col] || '');
-    const file = folder.createFile(Utilities.newBlob(bytes, 'application/pdf', id + '-' + kind + '.pdf'));
-    setCell_(t, row, col, file.getId());
-    if (old) { try { DriveApp.getFileById(old).setTrashed(true); } catch (e) { } }
-    return { ok: true, done: true, size: bytes.length };
-  },
-
-  adminStaffList(b, staff) {
-    return { ok: true, me: staff.id, staff: tab_('Staff').rows.filter(r => String(r.StaffID)).map(r => ({ id: String(r.StaffID).toUpperCase(), name: String(r.Name), role: String(r.Role).toUpperCase(), roleName: ROLE_NAMES_[String(r.Role).toUpperCase()] || 'Tutor', subject: String(r.Subject || '') })) };
-  },
-
-  adminStaffAdd(b) {
-    const name = clean_(b.name, 60).trim(), id = String(b.id || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20);
-    const role = ['ADMIN', 'AFFAIRS'].indexOf(String(b.role).toUpperCase()) >= 0 ? String(b.role).toUpperCase() : 'TUTOR', subject = SUBJECTS.indexOf(String(b.subject)) >= 0 ? String(b.subject) : '';
-    if (name.length < 2) return { ok: false, msg: 'Type the staff name.' };
-    if (id.length < 3) return { ok: false, msg: 'Give a login ID of at least 3 letters, e.g. DUMSIE.' };
-    if (role === 'TUTOR' && !subject) return { ok: false, msg: 'Pick the subject this tutor teaches.' };
-    const t = tab_('Staff');
-    if (t.rows.some(r => String(r.StaffID).toUpperCase() === id)) return { ok: false, msg: 'That login ID is already used. Pick another.' };
-    const pin = randDigits_(6);
-    append_('Staff', { StaffID: id, Name: name, Role: role, Subject: role === 'TUTOR' ? subject : '', PIN: pin });
-    return { ok: true, id, pin };
-  },
-
-  adminStaffPin(b, staff) {
-    const t = tab_('Staff'), r = t.rows.find(x => String(x.StaffID).toUpperCase() === String(b.id).toUpperCase());
-    if (!r) return { ok: false, msg: 'Staff not found.' };
-    if (String(r.Role).toUpperCase() === 'OWNER' && String(r.StaffID).toUpperCase() !== String(staff.id)) return { ok: false, msg: "Only the owner can change the owner's PIN." };
-    const pin = randDigits_(6); setCell_(t, r, 'PIN', pin);
-    return { ok: true, id: String(r.StaffID).toUpperCase(), pin };
-  },
-
-  adminStaffRemove(b, staff) {
-    const id = String(b.id).toUpperCase(), t = tab_('Staff'), r = t.rows.find(x => String(x.StaffID).toUpperCase() === id);
-    if (!r) return { ok: false, msg: 'Staff not found.' };
-    if (id === staff.id) return { ok: false, msg: "You can't remove your own login." };
-    if (String(r.Role).toUpperCase() === 'OWNER') return { ok: false, msg: "The owner's login can't be removed." };
-    t.sh.deleteRow(r._r);
-    return { ok: true };
-  },
-
-  adminPayments(b) {
-    processPayments_();
-    const rows = tab_('Payments').rows;
-    const v = r => ({ r: r._r, t: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0, name: String(r.Name), phone: String(r.Phone), item: String(r.Item), months: Number(r.Months) || 1, amount: Number(r.Amount), status: String(r.Status || '') });
-    return { ok: true, pending: rows.filter(r => r.Approved !== true && !String(r.Status)).map(v), done: rows.filter(r => String(r.Status)).slice(-25).reverse().map(v) };
-  },
-
-  adminPayDecide(b, staff) {
-    const pt = tab_('Payments'), r = pt.rows.find(x => x._r === Number(b.r));
-    const t = r && asDate_(r.Time) ? asDate_(r.Time).getTime() : -1;
-    if (!r || t !== Number(b.t)) return { ok: false, msg: 'That payment has changed. Refresh and try again.' };
-    if (r.Approved === true || String(r.Status)) return { ok: false, msg: 'This payment was already handled.' };
-    if (b.approve) {
-      setCell_(pt, r, 'Approved', true);
-      processPayments_();
-      const after = tab_('Payments').rows.find(x => x._r === r._r);
-      return { ok: true, status: String(after && after.Status || '') };
-    }
-    setCell_(pt, r, 'Status', 'REJECTED by ' + staff.name + ' · ' + clean_(b.why, 100));
-    return { ok: true, status: 'REJECTED' };
-  },
-
-  adminMemberPin(b) {
-    const mt = tab_('Members'), m = mt.rows.find(r => String(r.ID) === String(b.id));
-    if (!m) return { ok: false, msg: 'Student not found.' };
-    const pin = randDigits_(4); setCell_(mt, m, 'PIN', pin);
-    return { ok: true, id: String(m.ID), pin, name: String(m.Name) };
-  },
-
-  adminBookList(b) {
-    const t = tab_('Books');
-    return { ok: true, books: t.rows.map(r => ({ id: String(r.BookID), title: String(r.Title), status: String(r.Status || 'SOON').toUpperCase(), hasFile: !!(String(r.FileURL || '') || String(r.FileID || '')), uploaded: !!String(r.FileID || ''), sampleUploaded: !!String(r.SampleID || ''), sample: String(r.Sample || '') })) };
-  },
-
-  adminBannerEnd(b) {
-    const t = tab_('Banners'), row = t.rows.find(r => String(r.ID) === String(b.id));
-    if (!row) return { ok: false, msg: 'Banner not found.' };
-    setCell_(t, row, 'Until', ymd_(new Date(Date.now() - 86400000)));
-    return { ok: true };
-  },
-
-  adminSetting(b) {
-    const allowed = ['utme_start', 'utme_end', 'jamb_mock', 'price_app', 'price_app_premium', 'price_class', 'price_note', 'reg_year', 'reg_start', 'reg_end'];
-    const k = String(b.key);
-    if (allowed.indexOf(k) < 0) return { ok: false, msg: 'Unknown setting.' };
-    const t = tab_('Settings');
-    const row = t.rows.find(r => String(r.Key) === k);
-    if (row) setCell_(t, row, 'Value', clean_(b.value, 40)); else append_('Settings', { Key: k, Value: clean_(b.value, 40) });
-    return { ok: true };
-  },
-
-  adminReportDone(b) {
-    const t = tab_('Reports');
-    t.rows.filter(r => String(r.QID) === String(b.qid)).forEach(r => setCell_(t, r, 'Status', 'DONE'));
-    return { ok: true };
-  },
-
-  adminMockResults(b) {
-    const mk = tab_('Mocks').rows.find(r => String(r.MockID) === String(b.mockId));
-    if (!mk) return { ok: false, msg: 'Mock not found.' };
-    return { ok: true, title: String(mk.Title), rows: ranking_(String(mk.MockID)).map(r => ({ id: r.id, name: r.name, total: r.total })) };
-  }
-};
-
-function sessionView_(r) { return { id: String(r.SessionID), date: asYmd_(r.Date), subject: String(r.Subject), slot: String(r.Slot), code: String(r.Code), startedAt: asDate_(r.StartedAt).getTime(), closesAt: asDate_(r.ClosesAt).getTime() }; }
-
-function saveImage_(dataUrl, prefix) {
-  const m = String(dataUrl).match(/^data:(image\/(png|jpeg|webp));base64,(.+)$/);
-  if (!m) return '';
-  const blob = Utilities.newBlob(Utilities.base64Decode(m[3]), m[1], prefix + '-' + Date.now() + '.' + (m[2] === 'jpeg' ? 'jpg' : m[2]));
-  const folders = DriveApp.getFoldersByName('PSA app images');
-  const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder('PSA app images');
-  const file = folder.createFile(blob);
-  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  return 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w1200';
+staffHome(b, staff) {
+const today = today_();
+const sessions = tab_('Sessions').rows.filter(r => asYmd_(r.Date) === today && (staff.admin || String(r.Subject) === staff.subject))
+.map(r => sessionView_(r));
+const mocks = tab_('Mocks').rows.map(r => {
+const v = mockPublic_(r); v.deadline = asDate_(r.Deadline) ? asDate_(r.Deadline).getTime() : 0; v.counts = {};
+return v;
+});
+const mq = tab_('MockQuestions').rows;
+mocks.forEach(v => mq.forEach(q => { if (String(q.MockID) === v.id) v.counts[String(q.Subject)] = (v.counts[String(q.Subject)] || 0) + 1; }));
+mocks.sort((x, y) => y.opens - x.opens);
+return { ok: true, staff, sessions, mocks: mocks.slice(0, 12), slots: SLOTS, now: Date.now() };
+},
+startClass(b, staff) {
+const subject = staff.admin ? String(b.subject) : staff.subject;
+if (SUBJECTS.indexOf(subject) < 0) return { ok: false, msg: 'Pick a subject.' };
+const slot = SLOTS.indexOf(String(b.slot)) >= 0 ? String(b.slot) : SLOTS[0];
+const lock = LockService.getScriptLock(); lock.waitLock(20000);
+try {
+const today = today_();
+const st = tab_('Sessions');
+const ex = st.rows.find(r => asYmd_(r.Date) === today && String(r.Subject) === subject && String(r.Slot) === slot);
+if (ex) return { ok: true, session: sessionView_(ex), existing: true };
+const used = st.rows.filter(r => asYmd_(r.Date) === today).map(r => String(r.Code));
+let code; do { code = randDigits_(4); } while (used.indexOf(code) >= 0 || code[0] === '0');
+const now = new Date();
+append_('Sessions', { SessionID: newId_('S'), Date: today, Subject: subject, Slot: slot, Code: code, StaffID: staff.id, StartedAt: now, ClosesAt: new Date(now.getTime() + CHECKIN_MINUTES * 60000) });
+const fresh = tab_('Sessions').rows.find(r => asYmd_(r.Date) === today && String(r.Subject) === subject && String(r.Slot) === slot);
+return { ok: true, session: sessionView_(fresh) };
+} finally { lock.releaseLock(); }
+},
+sessionList(b, staff) {
+const s = tab_('Sessions').rows.find(r => String(r.SessionID) === String(b.sessionId));
+if (!s || (!staff.admin && String(s.Subject) !== staff.subject)) return { ok: false, msg: 'Not found.' };
+const present = tab_('Attendance').rows.filter(r => String(r.SessionID) === String(s.SessionID)).map(r => ({ id: String(r.MemberID), name: String(r.Name), time: asDate_(r.Time).getTime() }));
+const expected = tab_('Members').rows.filter(r => { const v = memberView_(r); return v.classActive && v.subjects.indexOf(String(s.Subject)) >= 0; }).map(r => ({ id: String(r.ID), name: String(r.Name) }));
+return { ok: true, session: sessionView_(s), present, absent: expected.filter(e => !present.some(p => p.id === e.id)) };
+},
+mockQs(b, staff) {
+const subject = staff.admin ? String(b.subject) : staff.subject;
+const mk = tab_('Mocks').rows.find(r => String(r.MockID) === String(b.mockId));
+if (!mk) return { ok: false, msg: 'Mock not found.' };
+const qs = tab_('MockQuestions').rows.filter(r => String(r.MockID) === String(mk.MockID) && String(r.Subject) === subject)
+.map(r => ({ qid: String(r.QID), q: String(r.Question), o: [r.A, r.B, r.C, r.D].map(String), a: String(r.Answer), e: String(r.Explanation || ''), img: String(r.Image || '') }));
+return { ok: true, mock: mockPublic_(mk), deadline: asDate_(mk.Deadline) ? asDate_(mk.Deadline).getTime() : 0, subject, questions: qs, locked: !staff.admin && asDate_(mk.Deadline) && asDate_(mk.Deadline).getTime() < Date.now() };
+},
+saveMockQ(b, staff) {
+const subject = staff.admin ? String(b.subject) : staff.subject;
+if (SUBJECTS.indexOf(subject) < 0) return { ok: false, msg: 'Pick a subject.' };
+const mk = tab_('Mocks').rows.find(r => String(r.MockID) === String(b.mockId));
+if (!mk) return { ok: false, msg: 'Mock not found.' };
+if (!staff.admin && asDate_(mk.Deadline) && asDate_(mk.Deadline).getTime() < Date.now()) return { ok: false, msg: 'The deadline for this mock has passed. Ask an admin to make changes.' };
+const q = b.q || {};
+const opts = (q.o || []).map(x => clean_(x, 600).trim());
+if (!clean_(q.q, 3000).trim() && !q.imgData && !q.img) return { ok: false, msg: 'Type the question.' };
+if (opts.length !== 4 || opts.some(x => !x)) return { ok: false, msg: 'Fill all four options A to D.' };
+if ('ABCD'.indexOf(String(q.a)) < 0 || !q.a) return { ok: false, msg: 'Tick the correct answer.' };
+let img = clean_(q.img, 400);
+if (q.imgData) img = saveImage_(q.imgData, 'mock');
+const mq = tab_('MockQuestions');
+textCols_('MockQuestions', ['Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image']);
+const row = q.qid ? mq.rows.find(r => String(r.QID) === String(q.qid) && String(r.MockID) === String(mk.MockID)) : null;
+const data = { MockID: String(mk.MockID), QID: row ? String(row.QID) : newId_('Q'), Subject: subject, Question: clean_(q.q, 3000), A: opts[0], B: opts[1], C: opts[2], D: opts[3], Answer: String(q.a), Explanation: clean_(q.e, 2000), Image: img, StaffID: staff.id, Updated: new Date() };
+if (row) TABS.MockQuestions.forEach(h => setCell_(mq, row, h, data[h]));
+else append_('MockQuestions', data);
+return { ok: true, qid: data.QID };
+},
+deleteMockQ(b, staff) {
+const mq = tab_('MockQuestions');
+const row = mq.rows.find(r => String(r.QID) === String(b.qid));
+if (!row) return { ok: false, msg: 'Not found.' };
+if (!staff.admin) {
+const mk = tab_('Mocks').rows.find(r => String(r.MockID) === String(row.MockID));
+if (String(row.Subject) !== staff.subject) return { ok: false, msg: 'Not your subject.' };
+if (mk && asDate_(mk.Deadline) && asDate_(mk.Deadline).getTime() < Date.now()) return { ok: false, msg: 'The deadline has passed.' };
 }
-
-
-/* ============================== AUTOMATIC NEWS ============================== */
-// Every 3 hours (when the app is opened) the sheet reads Google News for JAMB stories,
-// keeps only big, trusted Nigerian news sources, and saves new headlines in the AutoNews tab.
-// An admin can hide any story from Admin > Posts.
-
+mq.sh.deleteRow(row._r);
+return { ok: true };
+},
+adminOverview(b, staff) {
+const members = tab_('Members').rows.map(r => memberView_(r));
+const pending = tab_('Payments').rows.filter(r => r.Approved !== true && !String(r.Status)).map(r => ({ name: String(r.Name), phone: String(r.Phone), item: String(r.Item), amount: Number(r.Amount), time: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0 }));
+const mt = tab_('Members');
+const atRisk = [];
+mt.rows.forEach(r => {
+const v = memberView_(r);
+if (!v.classActive) return;
+const a = attendanceSummary_(r);
+if (a.missedRow >= 3) atRisk.push({ id: v.id, name: v.name, phone: v.phone, missedRow: a.missedRow, pct: a.pct });
+});
+const reports = tab_('Reports').rows.filter(r => String(r.Status).toUpperCase() !== 'DONE').map(r => ({ qid: String(r.QID), note: String(r.Note), by: String(r.MemberID), time: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0 })).reverse().slice(0, 50);
+const expiring = members.filter(v => (v.classActive || v.appActive)).filter(v => {
+const soon = Date.now() + 3 * 86400000;
+return (v.classActive && endOfDay_(v.classExpiry).getTime() < soon) || (v.appActive && endOfDay_(v.appExpiry).getTime() < soon);
+}).map(v => ({ id: v.id, name: v.name, phone: v.phone, classExpiry: v.classExpiry, appExpiry: v.appExpiry }));
+return {
+ok: true, counts: { premium: members.filter(v => v.classActive).length, app: members.filter(v => v.appActive).length, all: members.length, questions: tab_('Questions').rows.length },
+pending, atRisk, reports, expiring, settings: settings_(), dateNews: dateNews_()
+};
+},
+adminMembers(b) {
+return { ok: true, members: tab_('Members').rows.map(r => Object.assign(memberView_(r), { pin: String(r.PIN), active: String(r.Active || 'YES') })) };
+},
+adminAddMember(b) {
+const m = b.member || {};
+const name = clean_(m.name, 80).trim(), phone = phoneKey_(m.phone);
+if (name.length < 3) return { ok: false, msg: 'Type the full name.' };
+if (phone.length !== 10) return { ok: false, msg: 'Type a correct phone number.' };
+const type = m.type === 'APP' ? 'APP' : 'PREMIUM';
+let subjects = '';
+if (type === 'PREMIUM') {
+const subs = String(m.subjects || '').split(',').map(x => x.trim()).filter(x => SUBJECTS.indexOf(x) >= 0);
+if (subs.length !== 4 || subs.indexOf('English') < 0) return { ok: false, msg: 'Pick English and 3 other subjects.' };
+subjects = subs.join(', ');
+}
+const ymd = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
+const lock = LockService.getScriptLock(); lock.waitLock(20000);
+try {
+const mt = tab_('Members');
+if (findMember_(mt, phone)) return { ok: false, msg: 'Someone with this phone number is already in the app.' };
+const o = { ID: type === 'PREMIUM' ? nextRegNo_(mt) : phone, Type: type, Name: name, Phone: phone, PIN: randDigits_(4), Subjects: subjects, ClassExpiry: type === 'PREMIUM' ? ymd(m.classExpiry) : '', AppExpiry: ymd(m.appExpiry), Avatar: '', Badge: m.founding ? 'FOUNDING' : '', Active: 'YES', Joined: today_() };
+append_('Members', o);
+return { ok: true, id: o.ID, pin: o.PIN, name };
+} finally { lock.releaseLock(); }
+},
+adminSaveMock(b) {
+const m = b.mock || {};
+const ymd = String(m.date || '');
+if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return { ok: false, msg: 'Pick the mock date.' };
+const hm = x => /^\d{2}:\d{2}$/.test(String(x || '')) ? String(x) : null;
+const opens = hm(m.opens) || '15:00', closes = hm(m.closes) || '21:00', results = hm(m.results) || '23:00';
+const data = {
+Title: clean_(m.title || 'PSA Mock', 80), Opens: lagosDate_(ymd, opens), Closes: lagosDate_(ymd, closes), ResultsAt: lagosDate_(ymd, results),
+PerSubject: Math.min(100, Math.max(1, Number(m.perSubject) || 15)), Minutes: Math.min(300, Math.max(5, Number(m.minutes) || 30)),
+Audience: String(m.audience).toUpperCase() === 'ALL' ? 'ALL' : 'PREMIUM',
+Deadline: m.deadline && /^\d{4}-\d{2}-\d{2}$/.test(m.deadline) ? lagosDate_(m.deadline, '23:00') : new Date(lagosDate_(ymd, '23:00').getTime() - 2 * 86400000)
+};
+if (data.Closes <= data.Opens) return { ok: false, msg: 'Closing time must be after opening time.' };
+const t = tab_('Mocks');
+const row = m.id ? t.rows.find(r => String(r.MockID) === String(m.id)) : null;
+if (row) Object.keys(data).forEach(k => setCell_(t, row, k, data[k]));
+else { data.MockID = newId_('M'); append_('Mocks', data); }
+return { ok: true };
+},
+adminUpload(b) {
+const rows = b.rows || [];
+const t = tab_('Questions');
+textCols_('Questions', ['QID', 'Topic', 'Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image']);
+const at = {}; t.rows.forEach(r => at[String(r.QID)] = r);
+const out = [], upd = []; let skipped = 0, same = 0;
+rows.forEach(r => {
+const subj = SUBJECTS.find(s => s.toLowerCase() === String(r.Subject || '').trim().toLowerCase());
+const ans = String(r.Answer || '').trim().toUpperCase();
+if (!subj || !r.Topic || !r.Question || !r.A || !r.B || !r.C || !r.D || 'ABCD'.indexOf(ans) < 0 || ans.length !== 1) { skipped++; return; }
+const qid = String(r.QID || '').trim() || newId_('P');
+const vals = [qid, subj, clean_(r.Topic, 120), Math.min(3, Math.max(1, Number(r.Level) || 2)), clean_(r.Question, 3000), clean_(r.A, 600), clean_(r.B, 600), clean_(r.C, 600), clean_(r.D, 600), ans, clean_(r.Explanation, 2000), img_(r.Image)];
+const ex = at[qid];
+if (ex) {
+if (ex._new) { skipped++; return; } // same QID twice in one file
+const cur = TABS.Questions.slice(0, 12).map(h => String(ex[h]));
+if (cur.join('\u0001') === vals.map(String).join('\u0001')) { same++; return; }
+upd.push({ r: ex._r, vals: vals.concat([ex.Status || 'LIVE']) });
+TABS.Questions.slice(0, 12).forEach((h, j) => ex[h] = vals[j]);
+return;
+}
+at[qid] = { _new: true };
+out.push(vals.concat(['LIVE']));
+});
+upd.forEach(u => t.sh.getRange(u.r, 1, 1, u.vals.length).setValues([u.vals]));
+if (out.length) { const r0 = nextRow_(t.sh); room_(t.sh, r0 + out.length + 50); t.sh.getRange(r0, 1, out.length, out[0].length).setValues(out); }
+CacheService.getScriptCache().remove('topics');
+return { ok: true, added: out.length, updated: upd.length, same, skipped };
+},
+adminPost(b) { // videos, news, messages
+const kind = String(b.kind);
+if (kind === 'video') {
+const url = clean_(b.url, 300).trim();
+if (!/^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//.test(url)) return { ok: false, msg: 'Paste a YouTube link.' };
+append_('Videos', { Time: new Date(), Title: clean_(b.title, 150), URL: url, Audience: String(b.audience).toUpperCase() === 'PREMIUM' ? 'PREMIUM' : 'GENERAL' });
+} else if (kind === 'news') {
+if (!String(b.title || '').trim()) return { ok: false, msg: 'Type a headline.' };
+append_('News', { Time: new Date(), Title: clean_(b.title, 150), Body: clean_(b.body, 3000) });
+} else if (kind === 'message') {
+if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.date))) return { ok: false, msg: 'Pick a date.' };
+append_('Messages', { Date: String(b.date), Type: String(b.type).toUpperCase() === 'GREETING' ? 'GREETING' : 'MORNING', Text: clean_(b.text, 600) });
+} else if (kind === 'banner') {
+if (!String(b.title || '').trim()) return { ok: false, msg: 'Type a banner title.' };
+const link = clean_(b.link, 400).trim();
+if (link && !/^(#[a-z]+|https:\/\/)/.test(link)) return { ok: false, msg: 'The link must start with https:// or be an app page like #mock.' };
+if (b.until && !/^\d{4}-\d{2}-\d{2}$/.test(String(b.until))) return { ok: false, msg: 'Pick an end date.' };
+ensureTab_('Banners');
+append_('Banners', { ID: newId_('BN'), Time: new Date(), Title: clean_(b.title, 80), Text: clean_(b.text, 200), Link: link, Until: String(b.until || ''), Color: ['or', 'nv', 'gr', 'pu', 'rd'].indexOf(String(b.color)) >= 0 ? String(b.color) : 'or' });
+} else if (kind === 'book') {
+if (!String(b.title || '').trim()) return { ok: false, msg: 'Type the book title.' };
+ensureCols_('Books');
+append_('Books', { BookID: newId_('B'), Title: clean_(b.title, 150), Price: Number(b.price) || 0, Description: clean_(b.desc, 600), Cover: clean_(b.cover, 400), FileURL: clean_(b.file, 400), Status: String(b.status).toUpperCase() === 'LIVE' ? 'LIVE' : 'SOON', Sample: clean_(b.sample, 400) });
+} else return { ok: false, msg: 'Unknown item.' };
+return { ok: true };
+},
+adminNewsList(b) {
+ensureTab_('AutoNews');
+const rows = tab_('AutoNews').rows.map(r => ({ key: String(r.Key), time: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0, title: String(r.Title), source: String(r.Source), link: String(r.Link), hidden: !!String(r.Hidden) }));
+rows.sort((x, y) => y.time - x.time);
+return { ok: true, news: rows.slice(0, 40), checked: Number(PropertiesService.getScriptProperties().getProperty('news_checked') || 0), error: PropertiesService.getScriptProperties().getProperty('news_error') || '' };
+},
+adminNewsHide(b) {
+const t = tab_('AutoNews'), row = t.rows.find(r => String(r.Key) === String(b.key));
+if (!row) return { ok: false, msg: 'Story not found.' };
+setCell_(t, row, 'Hidden', b.hide ? 'YES' : '');
+return { ok: true };
+},
+adminNewsRefresh(b) { return refreshNews_(true); },
+adminBanners(b) { return { ok: true, banners: banners_(true) }; },
+adminNotesUpload(b) {
+const rows = Array.isArray(b.rows) ? b.rows : [];
+ensureCols_('Notes');
+const t = tab_('Notes'), byId = {}; t.rows.forEach(r => { byId[String(r.NID)] = r; });
+let added = 0, updated = 0, skipped = 0;
+rows.forEach(r => {
+const id = clean_(r.NID, 40).trim(), subj = String(r.Subject || '').trim(), body = String(r.Body || '');
+if (!id || SUBJECTS.indexOf(subj) < 0 || !String(r.Topic || '').trim() || !body.trim()) { skipped++; return; }
+const vals = { NID: id, Subject: subj, Topic: clean_(r.Topic, 120), Title: clean_(r.Title || r.Topic, 150), Body: body.slice(0, 45000), Updated: new Date() };
+if (r.Free !== undefined) vals.Free = /^(yes|true|1|free)$/i.test(String(r.Free).trim()) ? 'YES' : '';
+const ex = byId[id];
+if (ex) { TABS.Notes.forEach(h => { if (vals[h] !== undefined) setCell_(t, ex, h, vals[h]); }); updated++; }
+else { append_('Notes', vals); byId[id] = vals; added++; }
+});
+return { ok: true, added, updated, skipped };
+},
+adminTimetable(b) { return { ok: true, rows: timetable_() }; },
+adminTimetableAdd(b) {
+const day = DAYS_.indexOf(String(b.day)) >= 0 ? String(b.day) : '', slot = SLOTS.indexOf(String(b.slot)) >= 0 ? String(b.slot) : '', subj = SUBJECTS.indexOf(String(b.subject)) >= 0 ? String(b.subject) : '';
+if (!day || !slot || !subj) return { ok: false, msg: 'Pick the day, time and subject.' };
+ensureTab_('Timetable');
+const t = tab_('Timetable'), ex = t.rows.find(r => String(r.Day) === day && String(r.Slot) === slot);
+const vals = { Subject: subj, Tutor: clean_(b.tutor, 60), Topic: clean_(b.topic, 120) };
+if (ex) Object.keys(vals).forEach(k => setCell_(t, ex, k, vals[k]));
+else append_('Timetable', Object.assign({ ID: newId_('T'), Day: day, Slot: slot }, vals));
+return { ok: true };
+},
+adminTimetableSave(b) {
+const list = Array.isArray(b.rows) ? b.rows : [];
+const clean = [], seen = {};
+list.forEach(r => {
+const day = DAYS_.indexOf(String(r.day)) >= 0 ? String(r.day) : '', slot = SLOTS.indexOf(String(r.slot)) >= 0 ? String(r.slot) : '', subj = SUBJECTS.indexOf(String(r.subject)) >= 0 ? String(r.subject) : '';
+if (!day || !slot || !subj || seen[day + slot]) return;
+seen[day + slot] = 1;
+clean.push({ ID: newId_('T'), Day: day, Slot: slot, Subject: subj, Tutor: clean_(r.tutor, 60), Topic: clean_(r.topic, 120) });
+});
+const lock = LockService.getScriptLock(); lock.waitLock(20000);
+try {
+const sh = ensureTab_('Timetable');
+for (let i = sh.getLastRow(); i >= 2; i--) sh.deleteRow(i);
+clean.forEach(v => append_('Timetable', v));
+} finally { lock.releaseLock(); }
+return { ok: true, saved: clean.length };
+},
+adminTimetableRemove(b) {
+const t = tab_('Timetable'), row = t.rows.find(r => String(r.ID) === String(b.id));
+if (!row) return { ok: false, msg: 'Not found.' };
+t.sh.deleteRow(row._r);
+return { ok: true };
+},
+adminBookLinks(b) {
+ensureCols_('Books');
+const t = tab_('Books'), row = t.rows.find(r => String(r.BookID) === String(b.id));
+if (!row) return { ok: false, msg: 'Book not found.' };
+if (b.sample != null) setCell_(t, row, 'Sample', clean_(b.sample, 400).trim());
+if (b.file != null && String(b.file).trim()) setCell_(t, row, 'FileURL', clean_(b.file, 400).trim());
+if (b.status) setCell_(t, row, 'Status', String(b.status).toUpperCase() === 'LIVE' ? 'LIVE' : 'SOON');
+return { ok: true };
+},
+adminBookChunk(b) {
+const id = String(b.id || ''), kind = b.kind === 'sample' ? 'sample' : 'full', up = String(b.up || '').replace(/[^\w-]/g, '').slice(0, 40);
+const i = Number(b.i), n = Number(b.n), data = String(b.data || '');
+if (!up || !(n >= 1 && n <= 40) || !(i >= 0 && i < n) || !/^[A-Za-z0-9+/=]*$/.test(data) || data.length > 3000000) return { ok: false, msg: 'That upload piece was not valid. Try again.' };
+ensureCols_('Books');
+const t = tab_('Books'), row = t.rows.find(r => String(r.BookID) === id);
+if (!row) return { ok: false, msg: 'Book not found.' };
+const folder = bookFolder_();
+folder.createFile(Utilities.newBlob(data, 'text/plain', 'psa_up_' + up + '_' + i));
+if (i < n - 1) return { ok: true, done: false };
+let all = '';
+const parts = [];
+for (let k = 0; k < n; k++) {
+const it = folder.getFilesByName('psa_up_' + up + '_' + k);
+if (!it.hasNext()) return { ok: false, msg: 'A piece of the upload is missing. Please upload the file again.' };
+const f = it.next(); parts.push(f); all += f.getBlob().getDataAsString();
+}
+const bytes = Utilities.base64Decode(all);
+parts.forEach(f => f.setTrashed(true));
+if (!(bytes.length > 4 && bytes[0] === 37 && bytes[1] === 80 && bytes[2] === 68 && bytes[3] === 70)) return { ok: false, msg: 'That file is not a PDF.' };
+const col = kind === 'sample' ? 'SampleID' : 'FileID';
+const old = String(row[col] || '');
+const file = folder.createFile(Utilities.newBlob(bytes, 'application/pdf', id + '-' + kind + '.pdf'));
+setCell_(t, row, col, file.getId());
+if (old) { try { DriveApp.getFileById(old).setTrashed(true); } catch (e) { } }
+return { ok: true, done: true, size: bytes.length };
+},
+adminStaffList(b, staff) {
+const all = rolesAll_();
+return { ok: true, me: staff.id, staff: tab_('Staff').rows.filter(r => String(r.StaffID)).map(r => ({ id: String(r.StaffID).toUpperCase(), name: String(r.Name), role: String(r.Role).toUpperCase(), roleName: roleInfo_(String(r.Role).toUpperCase(), all).name, subject: String(r.Subject || '') })), roles: Object.values(all).map(x => ({ key: x.key, name: x.name })) };
+},
+adminStaffAdd(b) {
+const name = clean_(b.name, 60).trim(), id = String(b.id || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20);
+const want = String(b.role || '').toUpperCase(), role = want !== 'OWNER' && rolesAll_()[want] ? want : 'TUTOR', subject = SUBJECTS.indexOf(String(b.subject)) >= 0 ? String(b.subject) : '';
+if (name.length < 2) return { ok: false, msg: 'Type the staff name.' };
+if (id.length < 3) return { ok: false, msg: 'Give a login ID of at least 3 letters, e.g. DUMSIE.' };
+if (role === 'TUTOR' && !subject) return { ok: false, msg: 'Pick the subject this tutor teaches.' };
+const t = tab_('Staff');
+if (t.rows.some(r => String(r.StaffID).toUpperCase() === id)) return { ok: false, msg: 'That login ID is already used. Pick another.' };
+const pin = randDigits_(6);
+append_('Staff', { StaffID: id, Name: name, Role: role, Subject: role === 'TUTOR' ? subject : '', PIN: pin });
+return { ok: true, id, pin };
+},
+adminStaffPin(b, staff) {
+const t = tab_('Staff'), r = t.rows.find(x => String(x.StaffID).toUpperCase() === String(b.id).toUpperCase());
+if (!r) return { ok: false, msg: 'Staff not found.' };
+if (String(r.Role).toUpperCase() === 'OWNER' && String(r.StaffID).toUpperCase() !== String(staff.id)) return { ok: false, msg: "Only the owner can change the owner's PIN." };
+const pin = randDigits_(6); setCell_(t, r, 'PIN', pin);
+return { ok: true, id: String(r.StaffID).toUpperCase(), pin };
+},
+adminStaffRemove(b, staff) {
+const id = String(b.id).toUpperCase(), t = tab_('Staff'), r = t.rows.find(x => String(x.StaffID).toUpperCase() === id);
+if (!r) return { ok: false, msg: 'Staff not found.' };
+if (id === staff.id) return { ok: false, msg: "You can't remove your own login." };
+if (String(r.Role).toUpperCase() === 'OWNER') return { ok: false, msg: "The owner's login can't be removed." };
+t.sh.deleteRow(r._r);
+return { ok: true };
+},
+adminRoles(b) {
+const all = rolesAll_(), used = {};
+tab_('Staff').rows.forEach(r => { const k = String(r.Role).toUpperCase(); used[k] = (used[k] || 0) + 1; });
+return { ok: true, perms: PERMS_, roles: Object.values(all).map(r => Object.assign({ used: used[r.key] || 0 }, r)) };
+},
+adminRoleSave(b) {
+const name = clean_(b.name, 40).trim();
+if (name.length < 2) return { ok: false, msg: 'Type a role name, e.g. Secretary.' };
+const perms = (Array.isArray(b.perms) ? b.perms : []).map(String).filter(x => PERMS_.some(p => p[0] === x));
+let key = String(b.key || '').toUpperCase();
+const all = rolesAll_();
+if (!key) {
+key = name.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 20);
+if (!key || key === 'OWNER' || key === 'TUTOR' || all[key]) key = key + '_' + randDigits_(3);
+} else if (key === 'OWNER' || key === 'TUTOR') return { ok: false, msg: 'Owner and Tutor roles cannot be changed.' };
+ensureCols_('Roles');
+const t = tab_('Roles'), row = t.rows.find(r => String(r.Role).toUpperCase() === key);
+if (row) { setCell_(t, row, 'Name', name); setCell_(t, row, 'Perms', perms.join(',')); }
+else append_('Roles', { Role: key, Name: name, Perms: perms.join(',') });
+return { ok: true, key };
+},
+adminRoleDelete(b) {
+const key = String(b.key || '').toUpperCase();
+if (ROLE_DEFAULTS_[key] || key === 'OWNER' || key === 'TUTOR') return { ok: false, msg: 'Built-in roles cannot be deleted. You can change what they do instead.' };
+if (tab_('Staff').rows.some(r => String(r.Role).toUpperCase() === key)) return { ok: false, msg: 'Some staff still have this role. Give them another role first.' };
+const sh = SpreadsheetApp.getActive().getSheetByName('Roles'); if (!sh) return { ok: false, msg: 'Role not found.' };
+const t = tab_('Roles'), row = t.rows.find(r => String(r.Role).toUpperCase() === key);
+if (!row) return { ok: false, msg: 'Role not found.' };
+t.sh.deleteRow(row._r);
+return { ok: true };
+},
+adminStaffRole(b) {
+const t = tab_('Staff'), r = t.rows.find(x => String(x.StaffID).toUpperCase() === String(b.id).toUpperCase());
+if (!r) return { ok: false, msg: 'Staff not found.' };
+if (String(r.Role).toUpperCase() === 'OWNER') return { ok: false, msg: "The owner's role can't be changed." };
+const want = String(b.role || '').toUpperCase();
+if (want !== 'TUTOR' && !rolesAll_()[want]) return { ok: false, msg: 'Pick a role.' };
+if (want === 'TUTOR' && SUBJECTS.indexOf(String(b.subject)) < 0) return { ok: false, msg: 'Pick the subject for this tutor.' };
+setCell_(t, r, 'Role', want); setCell_(t, r, 'Subject', want === 'TUTOR' ? String(b.subject) : '');
+return { ok: true };
+},
+adminPayments(b) {
+processPayments_();
+const rows = tab_('Payments').rows;
+const v = r => ({ r: r._r, t: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0, name: String(r.Name), phone: String(r.Phone), item: String(r.Item), months: Number(r.Months) || 1, amount: Number(r.Amount), status: String(r.Status || '') });
+return { ok: true, pending: rows.filter(r => r.Approved !== true && !String(r.Status)).map(v), done: rows.filter(r => String(r.Status)).slice(-25).reverse().map(v) };
+},
+adminPayDecide(b, staff) {
+const pt = tab_('Payments'), r = pt.rows.find(x => x._r === Number(b.r));
+const t = r && asDate_(r.Time) ? asDate_(r.Time).getTime() : -1;
+if (!r || t !== Number(b.t)) return { ok: false, msg: 'That payment has changed. Refresh and try again.' };
+if (r.Approved === true || String(r.Status)) return { ok: false, msg: 'This payment was already handled.' };
+if (b.approve) {
+setCell_(pt, r, 'Approved', true);
+processPayments_();
+const after = tab_('Payments').rows.find(x => x._r === r._r);
+return { ok: true, status: String(after && after.Status || '') };
+}
+setCell_(pt, r, 'Status', 'REJECTED by ' + staff.name + ' · ' + clean_(b.why, 100));
+return { ok: true, status: 'REJECTED' };
+},
+adminMemberPin(b) {
+const mt = tab_('Members'), m = mt.rows.find(r => String(r.ID) === String(b.id));
+if (!m) return { ok: false, msg: 'Student not found.' };
+const pin = randDigits_(4); setCell_(mt, m, 'PIN', pin);
+return { ok: true, id: String(m.ID), pin, name: String(m.Name) };
+},
+adminBookList(b) {
+const t = tab_('Books');
+return { ok: true, books: t.rows.map(r => ({ id: String(r.BookID), title: String(r.Title), status: String(r.Status || 'SOON').toUpperCase(), hasFile: !!(String(r.FileURL || '') || String(r.FileID || '')), uploaded: !!String(r.FileID || ''), sampleUploaded: !!String(r.SampleID || ''), sample: String(r.Sample || '') })) };
+},
+adminBannerEnd(b) {
+const t = tab_('Banners'), row = t.rows.find(r => String(r.ID) === String(b.id));
+if (!row) return { ok: false, msg: 'Banner not found.' };
+setCell_(t, row, 'Until', ymd_(new Date(Date.now() - 86400000)));
+return { ok: true };
+},
+adminSetting(b) {
+const allowed = ['utme_start', 'utme_end', 'jamb_mock', 'price_app', 'price_app_premium', 'price_class', 'price_note', 'reg_year', 'reg_start', 'reg_end'];
+const k = String(b.key);
+if (allowed.indexOf(k) < 0) return { ok: false, msg: 'Unknown setting.' };
+const t = tab_('Settings');
+const row = t.rows.find(r => String(r.Key) === k);
+if (row) setCell_(t, row, 'Value', clean_(b.value, 40)); else append_('Settings', { Key: k, Value: clean_(b.value, 40) });
+return { ok: true };
+},
+adminReportDone(b) {
+const t = tab_('Reports');
+t.rows.filter(r => String(r.QID) === String(b.qid)).forEach(r => setCell_(t, r, 'Status', 'DONE'));
+return { ok: true };
+},
+adminMockResults(b) {
+const mk = tab_('Mocks').rows.find(r => String(r.MockID) === String(b.mockId));
+if (!mk) return { ok: false, msg: 'Mock not found.' };
+return { ok: true, title: String(mk.Title), rows: ranking_(String(mk.MockID)).map(r => ({ id: r.id, name: r.name, total: r.total })) };
+}
+};
+function sessionView_(r) { return { id: String(r.SessionID), date: asYmd_(r.Date), subject: String(r.Subject), slot: String(r.Slot), code: String(r.Code), startedAt: asDate_(r.StartedAt).getTime(), closesAt: asDate_(r.ClosesAt).getTime() }; }
+function saveImage_(dataUrl, prefix) {
+const m = String(dataUrl).match(/^data:(image\/(png|jpeg|webp));base64,(.+)$/);
+if (!m) return '';
+const blob = Utilities.newBlob(Utilities.base64Decode(m[3]), m[1], prefix + '-' + Date.now() + '.' + (m[2] === 'jpeg' ? 'jpg' : m[2]));
+const folders = DriveApp.getFoldersByName('PSA app images');
+const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder('PSA app images');
+const file = folder.createFile(blob);
+file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+return 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w1200';
+}
 const NEWS_QUERIES = ['JAMB UTME', 'JAMB admission'];
 const NEWS_SOURCES = ['punch', 'vanguard', 'premium times', 'guardian nigeria', 'channels', 'thecable', 'the cable', 'daily trust', 'tribune', 'thisday', 'leadership', 'businessday', 'the nation', 'arise', 'tvc', 'news agency of nigeria', 'sun nigeria', 'the sun'];
 const NEWS_RELEVANT = /\b(JAMB|UTME|post-UTME|direct entry|CAPS|admission)\b/i;
-
 function trustedSource_(src) { const s = String(src || '').toLowerCase(); return NEWS_SOURCES.some(k => s.indexOf(k) >= 0); }
-
 function xmlText_(block, tag) {
-  const m = block.match(new RegExp('<' + tag + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + tag + '>', 'i'));
-  if (!m) return '';
-  let t = m[1].replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/, '$1');
-  t = t.replace(/&#x([0-9a-f]+);/gi, (x, h) => String.fromCharCode(parseInt(h, 16))).replace(/&#(\d+);/g, (x, d) => String.fromCharCode(Number(d)))
-    .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-  return t.trim();
+const m = block.match(new RegExp('<' + tag + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + tag + '>', 'i'));
+if (!m) return '';
+let t = m[1].replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/, '$1');
+t = t.replace(/&#x([0-9a-f]+);/gi, (x, h) => String.fromCharCode(parseInt(h, 16))).replace(/&#(\d+);/g, (x, d) => String.fromCharCode(Number(d)))
+.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+return t.trim();
 }
-
 function parseNewsRss_(xml) {
-  const out = [], re = /<item>([\s\S]*?)<\/item>/gi; let m;
-  while ((m = re.exec(xml))) {
-    const it = m[1], source = xmlText_(it, 'source');
-    let title = xmlText_(it, 'title');
-    if (source && title.slice(-(source.length + 3)) === ' - ' + source) title = title.slice(0, -(source.length + 3));
-    const d = new Date(xmlText_(it, 'pubDate'));
-    out.push({ title: title.trim(), source, link: xmlText_(it, 'link'), time: isNaN(d.getTime()) ? new Date() : d });
-  }
-  return out;
+const out = [], re = /<item>([\s\S]*?)<\/item>/gi; let m;
+while ((m = re.exec(xml))) {
+const it = m[1], source = xmlText_(it, 'source');
+let title = xmlText_(it, 'title');
+if (source && title.slice(-(source.length + 3)) === ' - ' + source) title = title.slice(0, -(source.length + 3));
+const d = new Date(xmlText_(it, 'pubDate'));
+out.push({ title: title.trim(), source, link: xmlText_(it, 'link'), time: isNaN(d.getTime()) ? new Date() : d });
 }
-
+return out;
+}
 function refreshNews_(force) {
-  const cache = CacheService.getScriptCache();
-  if (!force && cache.get('news_fresh')) return { ok: true, skipped: true };
-  const lock = LockService.getScriptLock();
-  if (!lock.tryLock(force ? 15000 : 50)) return { ok: true, skipped: true };
-  const props = PropertiesService.getScriptProperties();
-  try {
-    cache.put('news_fresh', '1', 3 * 3600);
-    ensureTab_('AutoNews');
-    const have = {}; tab_('AutoNews').rows.forEach(r => { have[String(r.Key)] = 1; });
-    let added = 0, seen = 0; const errs = [];
-    NEWS_QUERIES.forEach(q => {
-      const url = 'https://news.google.com/rss/search?q=' + encodeURIComponent(q + ' when:14d') + '&hl=en-NG&gl=NG&ceid=NG:en';
-      let res;
-      try { res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true }); } catch (err) { errs.push(err.message); return; }
-      if (res.getResponseCode() !== 200) { errs.push('news site answered ' + res.getResponseCode()); return; }
-      parseNewsRss_(res.getContentText()).forEach(it => {
-        seen++;
-        if (!it.title || !trustedSource_(it.source) || !NEWS_RELEVANT.test(it.title)) return;
-        if (Date.now() - it.time.getTime() > 21 * 86400000) return;
-        const key = hash_(it.title.toLowerCase().replace(/\s+/g, ' ')).slice(0, 16);
-        if (have[key]) return;
-        have[key] = 1; added++;
-        append_('AutoNews', { Key: key, Time: it.time, Title: clean_(it.title, 220), Source: clean_(it.source, 60), Link: clean_(it.link, 800), Hidden: '' });
-      });
-    });
-    if (errs.length && !seen) cache.put('news_fresh', '1', 1800); // try again in 30 minutes
-    props.setProperty('news_checked', String(Date.now()));
-    props.setProperty('news_error', errs.length && !seen ? errs.join('; ').slice(0, 300) : '');
-    return { ok: true, added, seen, error: errs.length && !seen ? errs.join('; ') : '' };
-  } finally { lock.releaseLock(); }
+const cache = CacheService.getScriptCache();
+if (!force && cache.get('news_fresh')) return { ok: true, skipped: true };
+const lock = LockService.getScriptLock();
+if (!lock.tryLock(force ? 15000 : 50)) return { ok: true, skipped: true };
+const props = PropertiesService.getScriptProperties();
+try {
+cache.put('news_fresh', '1', 3 * 3600);
+ensureTab_('AutoNews');
+const have = {}; tab_('AutoNews').rows.forEach(r => { have[String(r.Key)] = 1; });
+let added = 0, seen = 0; const errs = [];
+NEWS_QUERIES.forEach(q => {
+const url = 'https://news.google.com/rss/search?q=' + encodeURIComponent(q + ' when:14d') + '&hl=en-NG&gl=NG&ceid=NG:en';
+let res;
+try { res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true }); } catch (err) { errs.push(err.message); return; }
+if (res.getResponseCode() !== 200) { errs.push('news site answered ' + res.getResponseCode()); return; }
+parseNewsRss_(res.getContentText()).forEach(it => {
+seen++;
+if (!it.title || !trustedSource_(it.source) || !NEWS_RELEVANT.test(it.title)) return;
+if (Date.now() - it.time.getTime() > 21 * 86400000) return;
+const key = hash_(it.title.toLowerCase().replace(/\s+/g, ' ')).slice(0, 16);
+if (have[key]) return;
+have[key] = 1; added++;
+append_('AutoNews', { Key: key, Time: it.time, Title: clean_(it.title, 220), Source: clean_(it.source, 60), Link: clean_(it.link, 800), Hidden: '' });
+});
+});
+if (errs.length && !seen) cache.put('news_fresh', '1', 1800); // try again in 30 minutes
+props.setProperty('news_checked', String(Date.now()));
+props.setProperty('news_error', errs.length && !seen ? errs.join('; ').slice(0, 300) : '');
+return { ok: true, added, seen, error: errs.length && !seen ? errs.join('; ') : '' };
+} finally { lock.releaseLock(); }
 }
-
 function allNews_() {
-  const psa = tab_('News').rows.map(r => ({ time: r.Time instanceof Date ? r.Time.getTime() : 0, title: String(r.Title), body: String(r.Body), source: 'PSA', link: '' }));
-  const sh = SpreadsheetApp.getActive().getSheetByName('AutoNews');
-  const auto = sh ? tab_('AutoNews').rows.filter(r => !String(r.Hidden)).map(r => ({ time: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0, title: String(r.Title), body: '', source: String(r.Source), link: String(r.Link) }))
-    .filter(n => Date.now() - n.time < 30 * 86400000) : [];
-  return psa.concat(auto).sort((x, y) => y.time - x.time).slice(0, 30);
+const psa = tab_('News').rows.map(r => ({ time: r.Time instanceof Date ? r.Time.getTime() : 0, title: String(r.Title), body: String(r.Body), source: 'PSA', link: '' }));
+const sh = SpreadsheetApp.getActive().getSheetByName('AutoNews');
+const auto = sh ? tab_('AutoNews').rows.filter(r => !String(r.Hidden)).map(r => ({ time: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0, title: String(r.Title), body: '', source: String(r.Source), link: String(r.Link) }))
+.filter(n => Date.now() - n.time < 30 * 86400000) : [];
+return psa.concat(auto).sort((x, y) => y.time - x.time).slice(0, 30);
 }
-
-/** Recent automatic stories that may mean JAMB changed a date (shown to admins to check). */
 function dateNews_() {
-  const sh = SpreadsheetApp.getActive().getSheetByName('AutoNews');
-  if (!sh) return [];
-  const re = /\b(date|dates|timetable|schedule|registration|reschedul\w*|postpon\w*|extend\w*|extension|mock|deadline|commence\w*|begins?|starts?)\b/i;
-  return tab_('AutoNews').rows.filter(r => !String(r.Hidden) && re.test(String(r.Title)) && asDate_(r.Time) && Date.now() - asDate_(r.Time).getTime() < 10 * 86400000)
-    .map(r => ({ time: asDate_(r.Time).getTime(), title: String(r.Title), source: String(r.Source), link: String(r.Link) }))
-    .sort((x, y) => y.time - x.time).slice(0, 8);
+const sh = SpreadsheetApp.getActive().getSheetByName('AutoNews');
+if (!sh) return [];
+const re = /\b(date|dates|timetable|schedule|registration|reschedul\w*|postpon\w*|extend\w*|extension|mock|deadline|commence\w*|begins?|starts?)\b/i;
+return tab_('AutoNews').rows.filter(r => !String(r.Hidden) && re.test(String(r.Title)) && asDate_(r.Time) && Date.now() - asDate_(r.Time).getTime() < 10 * 86400000)
+.map(r => ({ time: asDate_(r.Time).getTime(), title: String(r.Title), source: String(r.Source), link: String(r.Link) }))
+.sort((x, y) => y.time - x.time).slice(0, 8);
 }
-
-/* ============================== QUESTION OF THE DAY ============================== */
-// One question a day from the bank, for everyone. Subjects take turns; short questions without pictures only.
-
 function qod_() {
-  const today = today_(), cache = CacheService.getScriptCache(), hit = cache.get('qod_' + today);
-  if (hit) return JSON.parse(hit);
-  const rows = tab_('Questions').rows.filter(r => String(r.Status).toUpperCase() !== 'OFF' && !String(r.Image) && (Number(r.Level) || 2) <= 2 && String(r.Question).length <= 300);
-  if (!rows.length) return null;
-  const day = Math.floor(new Date(today + 'T12:00:00Z').getTime() / 86400000);
-  let pool = rows.filter(r => String(r.Subject) === SUBJECTS[day % SUBJECTS.length]);
-  if (!pool.length) pool = rows;
-  const v = qView_(pool[(day * 7919 + 104729) % pool.length]);
-  cache.put('qod_' + today, JSON.stringify(v), 6 * 3600);
-  return v;
+const today = today_(), cache = CacheService.getScriptCache(), hit = cache.get('qod_' + today);
+if (hit) return JSON.parse(hit);
+const rows = tab_('Questions').rows.filter(r => String(r.Status).toUpperCase() !== 'OFF' && !String(r.Image) && (Number(r.Level) || 2) <= 2 && String(r.Question).length <= 300);
+if (!rows.length) return null;
+const day = Math.floor(new Date(today + 'T12:00:00Z').getTime() / 86400000);
+let pool = rows.filter(r => String(r.Subject) === SUBJECTS[day % SUBJECTS.length]);
+if (!pool.length) pool = rows;
+const v = qView_(pool[(day * 7919 + 104729) % pool.length]);
+cache.put('qod_' + today, JSON.stringify(v), 6 * 3600);
+return v;
 }
 function safeQod_() { try { return qod_(); } catch (err) { return null; } }
-
-/* ============================== WEEKLY PRACTICE LEADERBOARD ============================== */
-// Weeks run Monday to Sunday (Lagos time). Students are ranked by correct answers in practice and CBT mocks.
-
 function weekKey_(ymd) {
-  const d = new Date(ymd + 'T12:00:00Z'), dow = (d.getUTCDay() + 6) % 7;
-  return 'W' + ymd_(new Date(d.getTime() - dow * 86400000 - 3600000));
+const d = new Date(ymd + 'T12:00:00Z'), dow = (d.getUTCDay() + 6) % 7;
+return 'W' + ymd_(new Date(d.getTime() - dow * 86400000 - 3600000));
 }
 function shortName_(name) {
-  const p = String(name || '').trim().split(/\s+/);
-  return p.length > 1 ? p[0] + ' ' + p[p.length - 1].charAt(0).toUpperCase() + '.' : (p[0] || 'Student');
+const p = String(name || '').trim().split(/\s+/);
+return p.length > 1 ? p[0] + ' ' + p[p.length - 1].charAt(0).toUpperCase() + '.' : (p[0] || 'Student');
 }
 function weeklyBoard_(wk) {
-  const cache = CacheService.getScriptCache(), hit = cache.get('wb_' + wk);
-  if (hit) return JSON.parse(hit);
-  const sh = SpreadsheetApp.getActive().getSheetByName('PracticeLog');
-  const by = {};
-  if (sh) tab_('PracticeLog').rows.forEach(r => {
-    if (String(r.Week) !== wk) return;
-    const id = String(r.MemberID), x = by[id] || (by[id] = { id, name: String(r.Name), c: 0, n: 0 });
-    x.c += Number(r.Correct) || 0; x.n += Number(r.Answered) || 0;
-  });
-  const rows = Object.values(by).filter(x => x.n > 0).sort((a, b) => b.c - a.c || (b.c / b.n) - (a.c / a.n) || a.n - b.n);
-  cache.put('wb_' + wk, JSON.stringify(rows), 300);
-  return rows;
+const cache = CacheService.getScriptCache(), hit = cache.get('wb_' + wk);
+if (hit) return JSON.parse(hit);
+const sh = SpreadsheetApp.getActive().getSheetByName('PracticeLog');
+const by = {};
+if (sh) tab_('PracticeLog').rows.forEach(r => {
+if (String(r.Week) !== wk) return;
+const id = String(r.MemberID), x = by[id] || (by[id] = { id, name: String(r.Name), c: 0, n: 0 });
+x.c += Number(r.Correct) || 0; x.n += Number(r.Answered) || 0;
+});
+const rows = Object.values(by).filter(x => x.n > 0).sort((a, b) => b.c - a.c || (b.c / b.n) - (a.c / a.n) || a.n - b.n);
+cache.put('wb_' + wk, JSON.stringify(rows), 300);
+return rows;
 }
-
-
-/* ============================== DASHBOARD BANNERS ============================== */
-// Admin > Posts > Add a banner. A banner shows on every student's dashboard until its end date.
 function banners_(all) {
-  const sh = SpreadsheetApp.getActive().getSheetByName('Banners');
-  if (!sh) return [];
-  const today = today_();
-  return tab_('Banners').rows.filter(r => { const u = asYmd_(r.Until) || String(r.Until || ''); return !u || u >= today; })
-    .map(r => ({ id: String(r.ID), title: String(r.Title), text: String(r.Text), link: String(r.Link), until: asYmd_(r.Until) || String(r.Until || ''), color: String(r.Color || 'or') }))
-    .reverse().slice(0, all ? 20 : 5);
+const sh = SpreadsheetApp.getActive().getSheetByName('Banners');
+if (!sh) return [];
+const today = today_();
+return tab_('Banners').rows.filter(r => { const u = asYmd_(r.Until) || String(r.Until || ''); return !u || u >= today; })
+.map(r => ({ id: String(r.ID), title: String(r.Title), text: String(r.Text), link: String(r.Link), until: asYmd_(r.Until) || String(r.Until || ''), color: String(r.Color || 'or') }))
+.reverse().slice(0, all ? 20 : 5);
 }
-
-
-/* ============================== LEARN: NOTES, TIMETABLE ============================== */
 const DAYS_ = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-/** Adds any missing header cells (for tabs that gained a column in an update). */
 function ensureCols_(name) {
-  const sh = ensureTab_(name), have = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0].map(String);
-  TABS[name].forEach(h => { if (have.indexOf(h) < 0) { have.push(h); sh.getRange(1, have.length).setValue(h).setFontWeight('bold').setBackground('#f7580e').setFontColor('#ffffff'); } });
+const sh = ensureTab_(name), have = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0].map(String);
+TABS[name].forEach(h => { if (have.indexOf(h) < 0) { have.push(h); sh.getRange(1, have.length).setValue(h).setFontWeight('bold').setBackground('#f7580e').setFontColor('#ffffff'); } });
 }
 function canStudy_(m) { const v = memberView_(m); return !!(v.appActive || v.classActive); }
-/** A note is free only when its Free column says YES (set it in the Notes tab or the CSV). */
 function isFree_(r) { return /^(yes|true|1|free)$/i.test(String(r.Free || '').trim()); }
 function freeNoteIds_(list) { return list.filter(n => n.f).map(n => n.id); }
 function timetable_() {
-  const sh = SpreadsheetApp.getActive().getSheetByName('Timetable');
-  if (!sh) return [];
-  return tab_('Timetable').rows.map(r => ({ id: String(r.ID), day: String(r.Day), slot: String(r.Slot), subject: String(r.Subject), tutor: String(r.Tutor), topic: String(r.Topic) }))
-    .sort((a, b) => DAYS_.indexOf(a.day) - DAYS_.indexOf(b.day) || SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot));
+const sh = SpreadsheetApp.getActive().getSheetByName('Timetable');
+if (!sh) return [];
+return tab_('Timetable').rows.map(r => ({ id: String(r.ID), day: String(r.Day), slot: String(r.Slot), subject: String(r.Subject), tutor: String(r.Tutor), topic: String(r.Topic) }))
+.sort((a, b) => DAYS_.indexOf(a.day) - DAYS_.indexOf(b.day) || SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot));
 }
-
-/** Topic notes are bought one by one (Purchases rows with BookID 'NOTE:<NID>'). */
 function ownedNotes_(m) {
-  if (!m) return [];
-  return tab_('Purchases').rows.filter(r => /^NOTE:/.test(String(r.BookID)) && (String(r.MemberID) === String(m.ID) || phoneKey_(r.Phone) === phoneKey_(m.Phone))).map(r => String(r.BookID).slice(5));
+if (!m) return [];
+return tab_('Purchases').rows.filter(r => /^NOTE:/.test(String(r.BookID)) && (String(r.MemberID) === String(m.ID) || phoneKey_(r.Phone) === phoneKey_(m.Phone))).map(r => String(r.BookID).slice(5));
 }
 function noteRow_(id) {
-  const sh = SpreadsheetApp.getActive().getSheetByName('Notes');
-  return sh ? tab_('Notes').rows.find(r => String(r.NID) === String(id)) : null;
+const sh = SpreadsheetApp.getActive().getSheetByName('Notes');
+return sh ? tab_('Notes').rows.find(r => String(r.NID) === String(id)) : null;
 }
-
-/** Private Drive folder for book PDFs: never shared, read only by this script. */
 function bookFolder_() {
-  const props = PropertiesService.getScriptProperties(), id = props.getProperty('BOOK_FOLDER');
-  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { } }
-  const f = DriveApp.createFolder('PSA books (private, do not share)');
-  props.setProperty('BOOK_FOLDER', f.getId());
-  return f;
+const props = PropertiesService.getScriptProperties(), id = props.getProperty('BOOK_FOLDER');
+if (id) { try { return DriveApp.getFolderById(id); } catch (e) { } }
+const f = DriveApp.createFolder('PSA books (private, do not share)');
+props.setProperty('BOOK_FOLDER', f.getId());
+return f;
 }
-/** Sends a book PDF in base64 parts of up to 2.7 MB of text, so big books still load. */
 function bookPdf_(bk, fileId, sample, part) {
-  const PART = 2700000;
-  let b64;
-  try { b64 = Utilities.base64Encode(DriveApp.getFileById(fileId).getBlob().getBytes()); }
-  catch (e) { return { ok: false, msg: 'This book file could not be opened. Please tell PSA.' }; }
-  const parts = Math.max(1, Math.ceil(b64.length / PART)), p = Math.min(parts - 1, Math.max(0, Number(part) || 0));
-  return { ok: true, pdf: true, title: String(bk.Title), sample: !!sample, parts, part: p, data: b64.slice(p * PART, (p + 1) * PART) };
+const PART = 2700000;
+let b64;
+try { b64 = Utilities.base64Encode(DriveApp.getFileById(fileId).getBlob().getBytes()); }
+catch (e) { return { ok: false, msg: 'This book file could not be opened. Please tell PSA.' }; }
+const parts = Math.max(1, Math.ceil(b64.length / PART)), p = Math.min(parts - 1, Math.max(0, Number(part) || 0));
+return { ok: true, pdf: true, title: String(bk.Title), sample: !!sample, parts, part: p, data: b64.slice(p * PART, (p + 1) * PART) };
 }
-
-/** Admin "student view": everything unlocked, and nothing the admin does is saved as a student record. */
 const PREVIEW_READ_ = ['me', 'notesList', 'note', 'rapid', 'book', 'topics', 'questions', 'fullMock', 'weekBoard', 'result', 'mockResult'];
 function previewApi_(a, b, staff) {
-  if (!staff.admin) return { ok: false, msg: 'Only the owner and managers can use student view.' };
-  if (a === 'practiceLog' || a === 'report' || a === 'avatar') return { ok: true, preview: true };
-  if (PREVIEW_READ_.indexOf(a) < 0) return { ok: false, msg: 'This is student view: check-ins and PSA mock attempts are not saved for admins.' };
-  const m = { ID: 'PREVIEW-' + staff.id, Type: 'PREMIUM', Name: staff.name || 'Admin', Phone: '', Subjects: SUBJECTS.slice(0, 4).join(', '),
-    ClassExpiry: '2099-12-31', AppExpiry: '2099-12-31', Active: 'YES', Avatar: '', Badge: '', Joined: today_(), _admin: true };
-  return MEMBER_API[a](b, m, null);
+if (staff.role !== 'OWNER' && staff.perms.indexOf('preview') < 0) return { ok: false, msg: 'Your staff role does not include student view.' };
+if (a === 'practiceLog' || a === 'report' || a === 'avatar') return { ok: true, preview: true };
+if (PREVIEW_READ_.indexOf(a) < 0) return { ok: false, msg: 'This is student view: check-ins and PSA mock attempts are not saved for admins.' };
+const m = { ID: 'PREVIEW-' + staff.id, Type: 'PREMIUM', Name: staff.name || 'Admin', Phone: '', Subjects: SUBJECTS.slice(0, 4).join(', '),
+ClassExpiry: '2099-12-31', AppExpiry: '2099-12-31', Active: 'YES', Avatar: '', Badge: '', Joined: today_(), _admin: true };
+return MEMBER_API[a](b, m, null);
 }
-
-/** Staff roles. OWNER: everything. ADMIN (Manager): runs the academy but no prices/settings, staff or payment approval.
- *  AFFAIRS (Students' Affairs): payments, students, overview. TUTOR: classes and mock questions for one subject. */
-const ROLE_NAMES_ = { OWNER: 'Owner', ADMIN: 'Manager', AFFAIRS: "Students' Affairs", TUTOR: 'Tutor' };
-const AFFAIRS_CAN_ = ['staffHome', 'adminOverview', 'adminMembers', 'adminMemberPin', 'adminAddMember', 'adminPayments', 'adminPayDecide'];
-const OWNER_ONLY_ = ['adminSetting', 'adminStaffList', 'adminStaffAdd', 'adminStaffPin', 'adminStaffRemove'];
-const MONEY_ = ['adminPayments', 'adminPayDecide', 'adminAddMember'];
-function canDo_(role, a) {
-  if (role === 'OWNER') return true;
-  if (role === 'AFFAIRS') return AFFAIRS_CAN_.indexOf(a) >= 0;
-  if (role === 'ADMIN') return OWNER_ONLY_.indexOf(a) < 0 && MONEY_.indexOf(a) < 0;
-  return !/^admin/.test(a);
+const PERMS_ = [
+['over', 'Overview'], ['pay', 'Approve payments'], ['students', 'See students and reset their PINs'], ['addstudent', 'Add students by hand (gives access without payment)'],
+['class', 'Classes and attendance'], ['mocks', 'PSA mocks and results'], ['mockq', 'Mock questions (all subjects)'], ['bank', 'Question bank'],
+['learn', 'Learn: notes, books, timetable'], ['posts', 'Posts, banners and news'], ['preview', 'Student view']
+];
+const ROLE_DEFAULTS_ = {
+ADMIN: { name: 'Manager', perms: ['over', 'students', 'class', 'mocks', 'mockq', 'bank', 'learn', 'posts', 'preview'] },
+AFFAIRS: { name: "Students' Affairs", perms: ['over', 'pay', 'students', 'addstudent'] }
+};
+const ACTION_PERM_ = {
+adminOverview: 'over', adminPayments: 'pay', adminPayDecide: 'pay', adminMembers: 'students', adminMemberPin: 'students', adminAddMember: 'addstudent',
+startClass: 'class', sessionList: 'class', adminSaveMock: 'mocks', adminMockResults: 'mocks', mockQs: 'mockq', saveMockQ: 'mockq', deleteMockQ: 'mockq',
+adminUpload: 'bank', adminReportDone: 'bank', adminNotesUpload: 'learn', adminBookChunk: 'learn', adminBookLinks: 'learn', adminBookList: 'learn',
+adminTimetable: 'learn', adminTimetableAdd: 'learn', adminTimetableSave: 'learn', adminTimetableRemove: 'learn',
+adminPost: 'posts', adminBanners: 'posts', adminBannerEnd: 'posts', adminNewsList: 'posts', adminNewsHide: 'posts', adminNewsRefresh: 'posts'
+};
+const OWNER_ONLY_ = ['adminSetting', 'adminStaffList', 'adminStaffAdd', 'adminStaffPin', 'adminStaffRemove', 'adminStaffRole', 'adminRoles', 'adminRoleSave', 'adminRoleDelete'];
+function rolesAll_() {
+const out = {};
+Object.keys(ROLE_DEFAULTS_).forEach(k => { out[k] = { key: k, name: ROLE_DEFAULTS_[k].name, perms: ROLE_DEFAULTS_[k].perms.slice(), builtIn: true }; });
+const sh = SpreadsheetApp.getActive().getSheetByName('Roles');
+if (sh) tab_('Roles').rows.forEach(r => {
+const k = String(r.Role || '').toUpperCase(); if (!k || k === 'OWNER' || k === 'TUTOR') return;
+out[k] = { key: k, name: String(r.Name || k), perms: String(r.Perms || '').split(',').map(x => x.trim()).filter(x => PERMS_.some(p => p[0] === x)), builtIn: !!ROLE_DEFAULTS_[k] };
+});
+return out;
 }
-function staffView_(st) {
-  const role = String(st.Role).toUpperCase();
-  return { id: String(st.StaffID).toUpperCase(), name: String(st.Name), role, roleName: ROLE_NAMES_[role] || 'Tutor', subject: String(st.Subject || ''), admin: role === 'OWNER' || role === 'ADMIN' };
+function roleInfo_(role, all) {
+if (role === 'OWNER') return { name: 'Owner', perms: PERMS_.map(p => p[0]) };
+if (role === 'TUTOR') return { name: 'Tutor', perms: ['class', 'mockq'] };
+const r = (all || rolesAll_())[role];
+return r ? { name: r.name, perms: r.perms } : { name: role, perms: [] };
 }
-/** The first time this version runs, the CEO login becomes the Owner. */
+function canDo_(staff, a) {
+if (staff.role === 'OWNER') return true;
+if (a === 'staffHome') return true;
+if (OWNER_ONLY_.indexOf(a) >= 0) return false;
+if (staff.role === 'TUTOR') return !/^admin/.test(a);
+const need = ACTION_PERM_[a];
+return !!need && staff.perms.indexOf(need) >= 0;
+}
+function staffView_(st, all) {
+const role = String(st.Role).toUpperCase(), info = roleInfo_(role, all);
+return { id: String(st.StaffID).toUpperCase(), name: String(st.Name), role, roleName: info.name, perms: info.perms, subject: String(st.Subject || ''), admin: role !== 'TUTOR' };
+}
 function ownerFix_() {
-  const t = tab_('Staff');
-  if (t.rows.some(r => String(r.Role).toUpperCase() === 'OWNER')) return;
-  const ceo = t.rows.find(r => String(r.StaffID).toUpperCase() === 'CEO');
-  if (ceo) setCell_(t, ceo, 'Role', 'OWNER');
+const t = tab_('Staff');
+if (t.rows.some(r => String(r.Role).toUpperCase() === 'OWNER')) return;
+const ceo = t.rows.find(r => String(r.StaffID).toUpperCase() === 'CEO');
+if (ceo) setCell_(t, ceo, 'Role', 'OWNER');
 }

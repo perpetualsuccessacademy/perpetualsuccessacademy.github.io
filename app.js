@@ -1616,20 +1616,25 @@
   function drawPanel() {
     const st = S.staff; if (!st) return;
     if (!drawPanel.checked) { drawPanel.checked = 1; staffHome().catch(() => {}); }
-    const role = st.role === 'ADMIN' && st.id === 'CEO' && !st.roleName ? 'OWNER' : st.role, admin = role === 'OWNER' || role === 'ADMIN';
-    $('pnRole').textContent = role === 'TUTOR' ? st.subject + ' tutor' : (st.roleName || (admin ? 'Admin' : 'Staff'));
+    const role = st.role === 'ADMIN' && st.id === 'CEO' && !st.roleName ? 'OWNER' : st.role;
+    const perms = role === 'OWNER' ? ['over', 'pay', 'students', 'addstudent', 'class', 'mocks', 'mockq', 'bank', 'learn', 'posts', 'preview'] : (st.perms || ({ ADMIN: ['over', 'students', 'class', 'mocks', 'mockq', 'bank', 'learn', 'posts', 'preview'], AFFAIRS: ['over', 'pay', 'students', 'addstudent'] }[role]) || []);
+    $('pnRole').textContent = role === 'TUTOR' ? st.subject + ' tutor' : (st.roleName || 'Staff');
     $('pnName').textContent = st.name;
     const T = { over: 'Overview', pay: 'Payments', students: 'Students', class: 'Classes', mocks: 'Mocks', mockq: 'Mock questions', bank: 'Question bank', learn: 'Learn', posts: 'Posts', set: 'Settings', team: 'Staff' };
-    const keys = { OWNER: ['over', 'pay', 'students', 'class', 'mocks', 'mockq', 'bank', 'learn', 'posts', 'set', 'team'], ADMIN: ['over', 'students', 'class', 'mocks', 'mockq', 'bank', 'learn', 'posts'], AFFAIRS: ['over', 'pay', 'students'] }[role];
-    const tabs = keys ? keys.map(k => [k, T[k]]) : [['class', 'Start class'], ['mockq', 'Mock questions']];
-    PN.role = role;
+    const order = ['over', 'pay', 'students', 'class', 'mocks', 'mockq', 'bank', 'learn', 'posts'];
+    let keys = order.filter(k => perms.includes(k) || (k === 'students' && perms.includes('addstudent')));
+    if (role === 'OWNER') keys = keys.concat(['set', 'team']);
+    const tabs = role === 'TUTOR' ? [['class', 'Start class'], ['mockq', 'Mock questions']] : keys.length ? keys.map(k => [k, T[k]]) : [];
+    const admin = role !== 'TUTOR' && perms.includes('preview');
+    PN.role = role; PN.perms = perms;
+    if (!tabs.length) { $('pnTabs').innerHTML = ''; body().innerHTML = '<div class="card"><p>Your staff role has no screens yet. Ask the owner to give your role some permissions in Admin → Staff.</p></div>'; return; }
     if (!PN.tab || !tabs.some(t => t[0] === PN.tab)) PN.tab = tabs[0][0];
     $('pnTabs').innerHTML = tabs.map(([k, l]) => `<button type="button" class="tab ${PN.tab === k ? 'on' : ''}" data-pt="${k}">${esc(l)}</button>`).join('') + (admin ? '<button type="button" class="tab svbtn" data-sv>👀 Student view</button>' : '');
     ({ over: pOver, students: pStudents, class: pClass, mocks: pMocks, mockq: pMockQ, bank: pBank, learn: pLearn, posts: pPosts, set: pSet, team: pTeam, pay: pPay })[PN.tab]();
   }
   $('pnTabs').addEventListener('click', e => { if (e.target.closest('[data-sv]')) { startPreview(); return; } const b = e.target.closest('[data-pt]'); if (b) { PN.tab = b.dataset.pt; PN.edit = null; drawPanel(); } });
   const body = () => $('pnBody');
-  async function staffHome() { const d = await api('staffHome', {}, 'staff'); if (d.ok) { PN.home = d; if (d.staff && d.staff.roleName && (!S.staff || S.staff.role !== d.staff.role)) { S.staff = d.staff; store.set('staff', d.staff); drawPanel(); } } return d; }
+  async function staffHome() { const d = await api('staffHome', {}, 'staff'); if (d.ok) { PN.home = d; if (d.staff && d.staff.roleName && (!S.staff || S.staff.role !== d.staff.role || String(S.staff.perms) !== String(d.staff.perms) || S.staff.roleName !== d.staff.roleName)) { S.staff = d.staff; store.set('staff', d.staff); drawPanel(); } } return d; }
   function waitBody() { body().innerHTML = '<p class="note">Loading…</p>'; }
 
   async function pClass() {
@@ -1747,7 +1752,7 @@
     let d; try { d = await api('adminMembers', {}, 'staff'); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
     if (!d.ok) { body().innerHTML = `<p class="err">${esc(d.msg)}</p>`; return; }
     const inMonth = (() => { const t = new Date(Date.now() + 30 * 86400000); return lagosYmd(t.getTime()); })();
-    const canAdd = PN.role === 'OWNER' || PN.role === 'AFFAIRS';
+    const canAdd = PN.role === 'OWNER' || (PN.perms || []).includes('addstudent');
     body().innerHTML = `<div class="grid2" style="align-items:start">${canAdd ? '' : '<div class="card"><p class="note">Adding students by hand gives them access without a payment, so only the owner and Students\' Affairs can do it.</p></div>'}
       <form class="card ${canAdd ? '' : 'hide'}" id="stuForm"><h3 class="h3">Add a student</h3><p class="note">For students who paid before the app, or paid in person. New payments through the app create accounts by themselves.</p>
         <label class="f">Type</label><div class="seg" id="stuType"><button type="button" class="on" data-ty="PREMIUM">Premium Class</button><button type="button" data-ty="APP">App Access only</button></div>
@@ -1813,7 +1818,7 @@
     const waL = (p, msg) => `<a class="btn btn-line sm" href="${wa(p, msg)}" target="_blank" rel="noopener">WhatsApp</a>`;
     body().innerHTML = `<div class="kpis"><div><b>${d.counts.premium}</b><span>active Premium</span></div><div><b>${d.counts.app}</b><span>active App Access</span></div><div><b>${d.pending.length}</b><span>payments waiting</span></div><div><b>${d.counts.questions}</b><span>bank questions</span></div></div>
       <div class="grid2" style="align-items:start;margin-top:18px">
-        <div class="card"><h3 class="h3">Payments waiting for Miss Dumsie</h3><p class="note">She approves them in the Payments tab here (or ticks the box in the sheet) after checking the account.</p>${PN.role === 'OWNER' || PN.role === 'AFFAIRS' ? '<button type="button" class="btn-nv sm" data-goto="pay" style="margin-bottom:8px">Open Payments</button>' : ''}${d.pending.map(p => `<div class="sess"><div><b>${esc(p.name)}</b> · ${naira(p.amount)}<small>${esc(p.item)} · ${esc(showPhone(p.phone))} · ${esc(fmtT(p.time))}</small></div></div>`).join('') || '<p class="note">Nothing waiting.</p>'}</div>
+        <div class="card"><h3 class="h3">Payments waiting for Miss Dumsie</h3><p class="note">She approves them in the Payments tab here (or ticks the box in the sheet) after checking the account.</p>${PN.role === 'OWNER' || (PN.perms || []).includes('pay') ? '<button type="button" class="btn-nv sm" data-goto="pay" style="margin-bottom:8px">Open Payments</button>' : ''}${d.pending.map(p => `<div class="sess"><div><b>${esc(p.name)}</b> · ${naira(p.amount)}<small>${esc(p.item)} · ${esc(showPhone(p.phone))} · ${esc(fmtT(p.time))}</small></div></div>`).join('') || '<p class="note">Nothing waiting.</p>'}</div>
         <div class="card"><h3 class="h3">Missed 3+ classes in a row</h3>${d.atRisk.map(a => `<div class="sess"><div><b>${esc(a.name)}</b> · ${esc(a.id)}<small>Missed ${a.missedRow} in a row · attendance ${a.pct == null ? '–' : a.pct + '%'}</small></div>${waL(a.phone, `Hello ${a.name.split(' ')[0]}, this is PSA. We noticed you've missed ${a.missedRow} classes in a row. Is everything okay?`)}</div>`).join('') || '<p class="note">Everyone is attending. 🔥</p>'}</div>
         <div class="card"><h3 class="h3">Expiring in 3 days</h3>${d.expiring.map(a => `<div class="sess"><div><b>${esc(a.name)}</b><small>${a.classExpiry ? 'Class ' + esc(fmtD(a.classExpiry)) : ''} ${a.appExpiry ? '· App ' + esc(fmtD(a.appExpiry)) : ''}</small></div>${waL(a.phone, `Hello ${a.name.split(' ')[0]}, your PSA plan ends soon. Renew in the app so nothing locks. 🔥`)}</div>`).join('') || '<p class="note">None.</p>'}</div>
         <div class="card"><h3 class="h3">JAMB date news to check</h3><p class="note">Automatic news that may mean a JAMB date changed. If it's true, update the date in Settings and every countdown changes.</p>${(d.dateNews || []).map(n => `<div class="sess"><div><b>${esc(n.title)}</b><small>${esc(n.source)} · ${esc(fmtD(n.time))}</small></div>${/^https:/.test(n.link) ? `<a class="btn btn-line sm" href="${esc(n.link)}" target="_blank" rel="noopener">Read</a>` : ''}</div>`).join('') || '<p class="note">Nothing new about dates.</p>'}</div>
@@ -2025,20 +2030,26 @@
   });
   async function pTeam(newPin) {
     waitBody();
-    let d; try { d = await api('adminStaffList', {}, 'staff'); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
-    if (!d.ok) { body().innerHTML = `<p class="err">${esc(d.msg)}</p>`; return; }
-    const link = location.origin + location.pathname;
+    let d, rl; try { [d, rl] = await Promise.all([api('adminStaffList', {}, 'staff'), api('adminRoles', {}, 'staff')]); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
+    if (!d.ok || !rl.ok) { body().innerHTML = `<p class="err">${esc((d.ok ? rl : d).msg)}</p>`; return; }
+    const link = location.origin + location.pathname, roles = rl.roles;
+    const roleOpts = sel => `<option value="TUTOR" ${sel === 'TUTOR' ? 'selected' : ''}>Tutor (one subject)</option>` + roles.map(r => `<option value="${esc(r.key)}" ${sel === r.key ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
+    const permBoxes = (have, name) => rl.perms.map(([k, l]) => `<label class="chk pchk"><input type="checkbox" name="${name}" value="${k}" ${have.includes(k) ? 'checked' : ''}> ${esc(l)}</label>`).join('');
     const pinBox = newPin ? `<div class="card" style="border:2px solid var(--or)"><h3 class="h3">🔑 Login for ${esc(newPin.name || newPin.id)}</h3><p>Staff ID: <b>${esc(newPin.id)}</b><br>PIN: <b style="font-size:22px;letter-spacing:3px">${esc(newPin.pin)}</b></p><p class="note">Send this <b>privately</b> to that person only (not in a group). The PIN is shown only now; if it's lost, tap "New PIN" later.</p><button type="button" class="btn-or sm" id="pinCopy">Copy message</button> <a class="btn btn-line sm" id="pinWa" target="_blank" rel="noopener">Send on WhatsApp</a></div>` : '';
     body().innerHTML = `${pinBox}<div class="grid2" style="align-items:start">
       <form class="card" id="stfForm"><h3 class="h3">Add a staff member</h3>
         <label class="f">Full name</label><input id="stfName" placeholder="e.g. Miss Dumsie" maxlength="60">
         <label class="f">Login ID (one word)</label><input id="stfId" placeholder="e.g. DUMSIE" maxlength="20" style="text-transform:uppercase">
-        <label class="f">Role</label><select id="stfRole"><option value="TUTOR">Tutor (one subject)</option><option value="AFFAIRS">Students' Affairs</option><option value="ADMIN">Manager</option></select><p class="note" style="margin:6px 0 0"><b>Tutor:</b> classes and mock questions for one subject. <b>Students' Affairs:</b> approves payments, students, overview. <b>Manager:</b> runs classes, mocks, questions, notes, books and posts, but can't approve payments, change prices or manage staff. Only you (Owner) can do everything.</p>
+        <label class="f">Role</label><select id="stfRole">${roleOpts('TUTOR')}</select>
         <div id="stfSubBox"><label class="f">Subject</label><select id="stfSub">${SUBJECTS.map(x => `<option>${x}</option>`).join('')}</select></div>
         <button class="btn-or" type="submit" style="margin-top:12px">Add staff and make PIN</button>
         <p class="note">The app makes a 6-digit PIN automatically. Students get their login after payment; staff get theirs here.</p>
       </form>
-      <div class="card"><h3 class="h3">Staff (${d.staff.length})</h3>${d.staff.map(x => `<div class="sess"><div><b>${esc(x.name)}</b><small>ID: ${esc(x.id)} · ${x.role === 'TUTOR' ? esc(x.subject) + ' tutor' : esc(x.roleName || x.role)}${x.id === d.me ? ' · you' : ''}</small></div><div class="row" style="gap:6px"><button class="btn-line sm" type="button" data-spin="${esc(x.id)}" data-sname="${esc(x.name)}">New PIN</button>${x.id === d.me || x.role === 'OWNER' ? '' : `<button class="btn-line sm" type="button" data-srm="${esc(x.id)}" data-sname="${esc(x.name)}">Remove</button>`}</div></div>`).join('')}</div></div>`;
+      <div class="card"><h3 class="h3">Staff (${d.staff.length})</h3>${d.staff.map(x => `<div class="sess"><div><b>${esc(x.name)}</b><small>ID: ${esc(x.id)} · ${x.role === 'TUTOR' ? esc(x.subject) + ' tutor' : esc(x.roleName || x.role)}${x.id === d.me ? ' · you' : ''}</small></div><div class="row" style="gap:6px"><button class="btn-line sm" type="button" data-spin="${esc(x.id)}" data-sname="${esc(x.name)}">New PIN</button>${x.role === 'OWNER' ? '' : `<button class="btn-line sm" type="button" data-srole="${esc(x.id)}" data-sname="${esc(x.name)}" data-cur="${esc(x.role)}" data-csub="${esc(x.subject)}">Change role</button><button class="btn-line sm" type="button" data-srm="${esc(x.id)}" data-sname="${esc(x.name)}">Remove</button>`}</div></div>`).join('')}</div>
+      <div class="card"><h3 class="h3">Roles and what they can do</h3><p class="note">Tick or untick, then tap Save. Changes apply to everyone with that role straight away. You (Owner) can always do everything, and only you can change prices, settings, staff and roles. Tutors can start classes and add mock questions for their own subject.</p>
+        ${roles.map(r => `<form class="rolef" data-role="${esc(r.key)}"><div class="rolehd"><input name="rname" value="${esc(r.name)}" maxlength="40" aria-label="Role name"><small class="note">${r.used} staff</small></div>${permBoxes(r.perms, 'p')}<div class="row" style="gap:8px;margin-top:8px"><button class="btn-nv sm" type="submit">Save</button>${r.builtIn ? '' : `<button class="btn-line sm" type="button" data-rdel="${esc(r.key)}" data-rname="${esc(r.name)}">Delete role</button>`}</div></form>`).join('')}
+      </div>
+      <form class="card rolef" data-role=""><h3 class="h3">Create a new role</h3><label class="f">Role name</label><input name="rname" placeholder="e.g. Secretary" maxlength="40"><p class="note" style="margin:10px 0 4px">What can this role do?</p>${permBoxes([], 'p')}<button class="btn-or" type="submit" style="margin-top:10px">Create role</button></form></div>`;
     const syncRole = () => $('stfSubBox').classList.toggle('hide', $('stfRole').value !== 'TUTOR');
     $('stfRole').onchange = syncRole; syncRole();
     $('stfName').oninput = () => { if (!$('stfId').dataset.touched) $('stfId').value = $('stfName').value.replace(/^(mr|mrs|miss|ms|dr)\.?\s+/i, '').split(/\s+/)[0].toUpperCase().replace(/[^A-Z0-9]/g, ''); };
@@ -2056,6 +2067,21 @@
         pTeam({ id: r.id, pin: r.pin, name: $('stfName').value.trim() });
       } catch (err) { toast(errMsg(err)); }
     };
+    body().querySelectorAll('form.rolef').forEach(f => f.onsubmit = async ev => {
+      ev.preventDefault();
+      const perms = [...f.querySelectorAll('input[name=p]:checked')].map(x => x.value), name = f.querySelector('[name=rname]').value;
+      try { const r = await api('adminRoleSave', { key: f.dataset.role, name, perms }, 'staff'); if (!r.ok) { toast(r.msg); return; } toast(f.dataset.role ? '✅ Role saved' : '✅ Role created. You can now pick it when adding staff.'); pTeam(); } catch (err) { toast(errMsg(err)); }
+    });
+    body().querySelectorAll('[data-srole]').forEach(btn => btn.onclick = () => {
+      const id = btn.dataset.srole, nm = btn.dataset.sname;
+      confirmBox(`Change ${btn.dataset.sname}'s role`, `<label class="f">Role</label><select id="crRole">${roleOpts(btn.dataset.cur)}</select><div id="crSubBox"><label class="f">Subject</label><select id="crSub">${SUBJECTS.map(x => `<option ${x === btn.dataset.csub ? 'selected' : ''}>${x}</option>`).join('')}</select></div>`, 'Save', async () => {
+        try { const r = await api('adminStaffRole', { id, role: $('crRole').value, subject: $('crSub').value }, 'staff'); if (!r.ok) { toast(r.msg); return; } toast('✅ ' + nm + "'s role changed"); pTeam(); } catch (err) { toast(errMsg(err)); }
+      });
+      const sync = () => $('crSubBox').classList.toggle('hide', $('crRole').value !== 'TUTOR'); $('crRole').onchange = sync; sync();
+    });
+    body().querySelectorAll('[data-rdel]').forEach(btn => btn.onclick = () => confirmBox('Delete this role?', `The role "${esc(btn.dataset.rname)}" will be removed. Staff must be moved to another role first.`, 'Delete', async () => {
+      try { const r = await api('adminRoleDelete', { key: btn.dataset.rdel }, 'staff'); if (!r.ok) { toast(r.msg); return; } toast('Role deleted'); pTeam(); } catch (err) { toast(errMsg(err)); }
+    }));
   }
   document.addEventListener('click', async e => {
     const pb = e.target.closest('[data-spin]'), rb = e.target.closest('[data-srm]');

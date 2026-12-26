@@ -723,3 +723,8 @@ html[data-theme="dark"] .bookpg{background:#fdfaf3;color:#262626}
 .reader .bookpg .bk-chap h1{font:700 32px/1.2 'Source Serif 4',Georgia,serif;color:#0b1b4d;margin:8px 0 8px}
 .reader .bookpg p,.reader .bookpg li{color:#262626}
 .reader .bookpg .wq{font-weight:600}
+.rolef{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.card.rolef{border-top:0;margin-top:0}
+.rolehd{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.rolehd input{flex:1;font-weight:700}
+.chk.pchk{display:flex;gap:8px;align-items:flex-start;font-size:14px;margin:6px 0}
