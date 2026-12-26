@@ -813,3 +813,8 @@ html[data-theme="dark"] .bookpg{background:#fdfaf3;color:#262626}
 .tpf{display:flex;justify-content:space-between;align-items:center;margin-top:4px;font-size:12.5px}
 .tpf em{font-style:normal;font-weight:700}
 .lnk{background:none;border:0;padding:0;color:var(--or,#f7580e);font-weight:700;cursor:pointer;font-size:12.5px}
+
+/* v4.0 claims are not money */
+.claimbox{display:flex;flex-direction:column;gap:6px;margin-top:14px;padding:12px 14px;border:1.5px dashed #d9a400;border-radius:12px;background:rgba(240,180,0,.08)}
+.claimbox span{font-size:14px}
+.claimbox .btn-line{align-self:flex-start}

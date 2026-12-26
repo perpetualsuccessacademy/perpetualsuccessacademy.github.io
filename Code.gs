@@ -1296,6 +1296,29 @@ const m = findMember_(tab_('Members'), phone);
 return { ok: true, status: st, id: String(m.ID), pin: String(m.PIN), name: String(m.Name), phone, type: String(m.Type) };
 } finally { lock.releaseLock(); }
 },
+adminPayUndo(b, staff) {
+const pt = tab_('Payments'), r = pt.rows.find(x => x._r === Number(b.r));
+const t = r && asDate_(r.Time) ? asDate_(r.Time).getTime() : -1;
+if (!r || t !== Number(b.t)) return { ok: false, msg: 'That payment has changed. Refresh and try again.' };
+if (!/^DONE/.test(String(r.Status))) return { ok: false, msg: 'Only approved payments can be cancelled.' };
+const lock = LockService.getScriptLock(); lock.waitLock(20000);
+try {
+const item = String(r.Item), months = Math.max(1, Number(r.Months) || 1), mt = tab_('Members'), m = findMember_(mt, phoneKey_(r.Phone));
+if (m) {
+const today = today_(), yest = ymd_(new Date(Date.now() - 86400000));
+const info = ITEMS[item], back = v => { const y = asYmd_(v); if (!y) return ''; const z = addMonths_(y, -months); return z >= today ? (z === today ? yest : z) : z; };
+if (info && info.cls) setCell_(mt, m, 'ClassExpiry', back(m.ClassExpiry));
+if (info && info.app) setCell_(mt, m, 'AppExpiry', back(m.AppExpiry));
+if (/^(BOOK|NOTE):/.test(item)) {
+const key = /^NOTE:/.test(item) ? item : item.slice(5), pu = tab_('Purchases');
+const row = pu.rows.filter(x => String(x.BookID) === key && (String(x.MemberID) === String(m.ID) || phoneKey_(x.Phone) === phoneKey_(r.Phone))).pop();
+if (row) pu.sh.deleteRow(row._r);
+}
+}
+setCell_(pt, r, 'Status', 'CANCELLED by ' + clean_(staff.name, 40) + ' · ' + ymd_(new Date()) + (b.why ? ' · ' + clean_(b.why, 80) : ''));
+return { ok: true, name: String(r.Name) };
+} finally { lock.releaseLock(); }
+},
 adminPayDecide(b, staff) {
 const pt = tab_('Payments'), r = pt.rows.find(x => x._r === Number(b.r));
 const t = r && asDate_(r.Time) ? asDate_(r.Time).getTime() : -1;
@@ -1551,7 +1574,7 @@ ADMIN: { name: 'Manager', perms: ['over', 'students', 'class', 'mocks', 'mockq',
 AFFAIRS: { name: "Students' Affairs", perms: ['over', 'pay', 'students', 'addstudent'] }
 };
 const ACTION_PERM_ = {
-adminOverview: 'over', adminPayments: 'pay', adminPayDecide: 'pay', adminCashPay: 'pay', adminMembers: 'students', adminMemberPin: 'students', adminPinRequests: 'students', adminPinDecide: 'students', adminAddMember: 'addstudent',
+adminOverview: 'over', adminPayments: 'pay', adminPayDecide: 'pay', adminCashPay: 'pay', adminPayUndo: 'pay', adminMembers: 'students', adminMemberPin: 'students', adminPinRequests: 'students', adminPinDecide: 'students', adminAddMember: 'addstudent',
 startClass: 'class', sessionList: 'class', adminSaveMock: 'mocks', adminMockResults: 'mocks', mockQs: 'mockq', saveMockQ: 'mockq', deleteMockQ: 'mockq', uploadMockQs: 'mockq',
 adminUpload: 'bank', adminReportDone: 'bank', adminNotesUpload: 'learn', adminBookChunk: 'learn', adminBookLinks: 'learn', adminBookList: 'learn',
 adminTimetable: 'learn', adminTimetableAdd: 'learn', adminTimetableSave: 'learn', adminTimetableRemove: 'learn',

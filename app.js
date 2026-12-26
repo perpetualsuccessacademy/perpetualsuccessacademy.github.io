@@ -2200,13 +2200,21 @@
     let d; try { d = await api('adminPayments', {}, 'staff'); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
     if (!d.ok) { body().innerHTML = `<p class="err">${esc(d.msg)}</p>`; return; }
     const what = p => p.item.startsWith('BOOK:') ? 'Book' : p.item.startsWith('NOTE:') ? 'Topic note' : ({ APP: 'App Access', APP_PREMIUM: 'App Access', CLASS: 'Premium Class', CLASS_APP: 'Premium + App' }[p.item] || p.item) + (p.months > 1 ? ' × ' + p.months + ' months' : '');
-    body().innerHTML = `<div class="card"><h3 class="h3">Waiting for approval (${d.pending.length})</h3><p class="note">Check that the money is in the PSA account first. Approving gives the student their login straight away.</p>
+    body().innerHTML = `<div class="card"><h3 class="h3">Claims waiting for approval (${d.pending.length})</h3><p class="note">These students <b>say</b> they paid. They are not counted as money. Approve only after you've seen <b>their receipt on WhatsApp</b> and <b>the money in the account</b>. Approving gives them their login straight away.</p>
       ${d.pending.map(p => `<div class="sess"><div><b>${esc(p.name)}</b> · ${naira(p.amount)}<small>${esc(what(p))} · ${esc(showPhone(p.phone))} · ${esc(fmtT(p.t))}</small></div><div class="row" style="gap:6px"><button class="btn-or sm" type="button" data-pok="${p.r}" data-pt2="${p.t}" data-pn="${esc(p.name)}" data-pa="${p.amount}">Approve</button><button class="btn-line sm" type="button" data-pno="${p.r}" data-pt2="${p.t}" data-pn="${esc(p.name)}">Reject</button></div></div>`).join('') || '<p class="note">Nothing waiting. 🎉</p>'}</div>
       ${cashCard()}
-      <div class="card"><h3 class="h3">Recently handled</h3>${d.done.map(p => `<div class="sess"><div><b>${esc(p.name)}</b> · ${naira(p.amount)}<small>${esc(what(p))} · ${esc(p.status)}</small></div></div>`).join('') || '<p class="note">None yet.</p>'}</div>`;
+      <div class="card"><h3 class="h3">Recently handled</h3><p class="note">Approved by mistake? Tap <b>Cancel approval</b>: the student loses that access and the money comes out of your totals.</p>${d.done.map(p => `<div class="sess"><div><b>${esc(p.name)}</b> · ${/^CANCELLED/.test(p.status) ? `<s>${naira(p.amount)}</s>` : naira(p.amount)}<small>${esc(what(p))} · ${esc(p.status)}</small></div>${/^DONE/.test(p.status) ? `<button class="btn-line sm danger" type="button" data-pundo="${p.r}" data-pt2="${p.t}" data-pn="${esc(p.name)}" data-pa="${p.amount}">Cancel approval</button>` : ''}</div>`).join('') || '<p class="note">None yet.</p>'}</div>`;
     paintCash();
     addPinReqs();
   }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-pundo]'); if (!b) return;
+    const r = +b.dataset.pundo, t = +b.dataset.pt2, nm = b.dataset.pn; let why = '';
+    confirmBox('Cancel this approval?', `${esc(nm)} · ${naira(+b.dataset.pa)}. Use this only if the money never came. They lose the access this payment gave, and it comes out of your money totals.<label class="f" for="undoWhy" style="margin-top:10px">Reason (optional)</label><input id="undoWhy" maxlength="80" placeholder="e.g. no money in the account" oninput="window.__undoWhy=this.value">`, 'Cancel approval', async () => {
+      why = String(window.__undoWhy || '').trim().slice(0, 80); window.__undoWhy = '';
+      try { const x = await api('adminPayUndo', { r, t, why }, 'staff'); if (!x.ok) { toast(x.msg); return; } toast('Approval cancelled. Access removed.'); pPay(); } catch (err) { toast(errMsg(err)); }
+    });
+  });
   // ---------- record a cash payment ----------
   const CASH = { item: 'APP', months: 1, subs: ['English'] };
   function cashPrice() { const p = settings().prices || {}; return (Number(p[CASH.item]) || 0) * CASH.months; }
@@ -2303,7 +2311,8 @@
     const person = (x, ex) => `<div class="sess"><div><b>${esc(x.name)}</b> · ${esc(x.what)}<small>${ex ? 'Ended' : 'Ends'} ${esc(fmtD(x.date))} · ${esc(showPhone(x.phone))}</small></div><a class="btn btn-line sm" href="${wa(x.phone, ex ? `Hello ${x.name}, your PSA ${x.what} ended on ${fmtD(x.date)}. We miss you! Renew in the app to continue: ${location.origin + location.pathname}#join` : `Hello ${x.name}, your PSA ${x.what} ends on ${fmtD(x.date)}. Renew in the app so you don't lose access: ${location.origin + location.pathname}#join`)}" target="_blank" rel="noopener">Remind</a></div>`;
     const items = Object.entries(v.byItem).sort((a, b) => b[1] - a[1]);
     body().innerHTML = `<div class="card"><h3 class="h3">Money</h3><p class="note">Only you can see this. Counts approved payments.</p>
-      <div class="mtiles">${tile('This week', naira(v.week), v.weekN + ' payment' + (v.weekN === 1 ? '' : 's'))}${tile('This month', naira(v.month), ch === null ? v.monthN + ' payments' : (ch >= 0 ? '▲ ' : '▼ ') + Math.abs(ch) + '% vs last month')}${tile('Last month', naira(v.lastMonth), '')}${tile('Waiting approval', naira(v.pendingSum), v.pending + ' payment' + (v.pending === 1 ? '' : 's'))}</div>
+      <div class="mtiles">${tile('This week', naira(v.week), v.weekN + ' payment' + (v.weekN === 1 ? '' : 's'))}${tile('This month', naira(v.month), ch === null ? v.monthN + ' payments' : (ch >= 0 ? '▲ ' : '▼ ') + Math.abs(ch) + '% vs last month')}${tile('Last month', naira(v.lastMonth), '')}${tile('Payments this month', v.monthN, 'approved')}</div>
+      ${v.pending ? `<div class="claimbox"><b>🕓 ${v.pending} claim${v.pending === 1 ? '' : 's'} not confirmed yet</b><span>${v.pending === 1 ? 'Someone says they paid' : 'People say they paid'} ${naira(v.pendingSum)} in total. This is <b>not counted</b> in your money until it's approved, after the receipt and the money in the account are checked.</span><button type="button" class="btn-line sm" data-goto="pay">See claims</button></div>` : ''}
       <h3 class="h3" style="margin-top:18px">Last 6 months</h3>
       <div class="mbars">${v.months.map(m => `<div class="mbar"><span class="mv">${m.total ? naira(m.total).replace('₦', '₦') : ''}</span><i style="height:${Math.round(m.total / mx * 100)}%"></i><small>${esc(mName(m.m))}</small></div>`).join('')}</div>
       <h3 class="h3" style="margin-top:18px">This month by item</h3>${items.length ? items.map(([k, n]) => `<div class="mrow"><span>${esc(k)}</span><b>${naira(n)}</b></div>`).join('') : '<p class="note">No approved payments yet this month.</p>'}
