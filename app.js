@@ -677,9 +677,13 @@
         ${bk.html}
         <div class="bk-end">— Perpetual Success Academy —</div></div>
         <div class="card band-nv" style="margin-top:22px"><h3 class="h3" style="color:#fff">Now test yourself</h3><p>Practise ${esc(n.t)} questions while it's fresh.</p><button type="button" class="btn-or" data-ntp="${esc(n.s + '|' + n.t)}">${canP ? 'Practise this topic' : 'Get App Access to practise'}</button></div>`;
-      noteWatermark($('bookPg'));
+      noteWatermark($('bookPg')); applyTs();
     } catch (err) { $('ntBody').innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; }
   }
+  // text size for notes: 5 steps, remembered on this phone
+  const TS = [0.86, 0.93, 1, 1.08, 1.17];
+  function applyTs() { const pg = $('bookPg'); if (!pg) return; const i = Math.min(4, Math.max(0, Number(store.get('noteTs', 2)))); pg.style.setProperty('--ts', TS[i]); document.querySelectorAll('[data-ts]').forEach(b => { b.disabled = (b.dataset.ts === '-1' && i === 0) || (b.dataset.ts === '1' && i === 4); }); }
+  document.addEventListener('click', e => { const b = e.target.closest('[data-ts]'); if (!b) return; store.set('noteTs', Math.min(4, Math.max(0, Number(store.get('noteTs', 2)) + Number(b.dataset.ts)))); applyTs(); });
   ['copy', 'cut', 'contextmenu'].forEach(ev => $('ntBody').addEventListener(ev, e => { if (e.target.closest('.bookpg')) e.preventDefault(); }));
   window.addEventListener('scroll', () => {
     const pg = $('bookPg'), bar = $('bkProg'); if (!pg || !bar || !location.hash.startsWith('#note')) return;
