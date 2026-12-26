@@ -57,7 +57,7 @@
     if (!S.tok) return null;
     try { const d = await api('me', {}, 'member'); if (d.ok) { S.me = d; store.set('me', d); } return d; } catch (e) { return null; }
   }
-  function logout() { S.tok = null; S.me = null; store.set('tok', null); store.set('me', null); drawNav(); if (/^#(dash|practice|full|mock)/.test(location.hash)) location.hash = '#home'; }
+  function logout() { S.tok = null; S.me = null; store.set('tok', null); store.set('me', null); drawNav(); markTabs(); if (/^#(dash|practice|full|mock|me|library|tracker)/.test(location.hash)) location.hash = '#home'; }
   function staffLogout() { S.stok = null; S.staff = null; store.set('stok', null); store.set('staff', null); drawNav(); if (location.hash === '#panel') location.hash = '#staff'; }
   const meV = () => (S.me && S.me.me) || null;
 
@@ -65,7 +65,7 @@
   function drawNav() {
     let items;
     if (S.stok) items = [['panel', S.staff && S.staff.role === 'ADMIN' ? 'Admin' : 'Tutor panel'], ['home', 'Home'], ['news', 'News']];
-    else if (S.tok) items = [['dash', 'My PSA'], ['practice', 'Practice'], ['full', 'Full CBT'], ['mock', 'PSA Mock'], ['books', 'Books'], ['videos', 'Videos'], ['news', 'News'], ['tracker', 'Progress']];
+    else if (S.tok) items = [['dash', 'Home'], ['practice', 'Practice'], ['full', 'Full CBT'], ['mock', 'PSA Mock'], ['tracker', 'Progress'], ['library', 'Library'], ['news', 'News'], ['me', 'Me']];
     else items = [['home', 'Home'], ['free', 'Free test'], ['champions', 'Champions'], ['news', 'News'], ['join', 'Join'], ['login', 'Log in']];
     $('nav').innerHTML = items.map(([h, l]) => `<a href="#${h}">${esc(l)}</a>`).join('');
     markNav();
@@ -74,8 +74,8 @@
   $('menuBtn').onclick = () => { const o = $('nav').classList.toggle('open'); $('menuBtn').setAttribute('aria-expanded', String(o)); };
 
   // ---------- router ----------
-  const PAGES = ['home', 'login', 'join', 'dash', 'practice', 'full', 'free', 'exam', 'result', 'mock', 'tracker', 'books', 'videos', 'news', 'champions', 'staff', 'panel'];
-  const NEED_MEMBER = ['dash', 'practice', 'full', 'mock'];
+  const PAGES = ['home', 'login', 'join', 'dash', 'practice', 'full', 'free', 'exam', 'result', 'mock', 'tracker', 'books', 'videos', 'news', 'champions', 'staff', 'panel', 'me', 'library'];
+  const NEED_MEMBER = ['dash', 'practice', 'full', 'mock', 'me', 'library'];
   function route() {
     let p = (location.hash || '#home').slice(1).split('?')[0];
     if (!PAGES.includes(p)) p = 'home';
@@ -86,11 +86,11 @@
     if (p === 'login' && S.tok) { p = 'dash'; history.replaceState(null, '', '#dash'); }
     if (p === 'staff' && S.stok) { p = 'panel'; history.replaceState(null, '', '#panel'); }
     PAGES.forEach(x => $('p-' + x).classList.toggle('hide', x !== p));
-    markNav();
+    markNav(); markTabs(p);
     $('nav').classList.remove('open'); $('menuBtn').setAttribute('aria-expanded', 'false');
     $('timer').classList.toggle('hide', !(p === 'exam' && EX && EX.end));
     drawBanners(p);
-    const draw = { home: drawHome, login: drawLogin, join: drawJoin, dash: drawDash, practice: drawPractice, full: drawFull, free: drawFree, mock: drawMock, tracker: drawTracker, books: drawBooks, videos: drawVideos, news: drawNews, champions: drawChampions, panel: drawPanel }[p];
+    const draw = { home: drawHome, login: drawLogin, join: drawJoin, dash: drawDash, practice: drawPractice, full: drawFull, free: drawFree, mock: drawMock, tracker: drawTracker, books: drawBooks, videos: drawVideos, news: drawNews, champions: drawChampions, panel: drawPanel, me: drawMe, library: drawLibrary }[p];
     if (draw) draw();
     window.scrollTo(0, 0);
   }
@@ -342,7 +342,7 @@
   $('modal').addEventListener('click', async e => {
     if (e.target.closest('[data-close]') || e.target.id === 'modal') { closeModal(); return; }
     const b = e.target.closest('[data-av]'); if (!b) return;
-    const k = b.dataset.av; const me = meV(); me.avatar = k; store.set('me', S.me); closeModal(); drawDash();
+    const k = b.dataset.av; const me = meV(); me.avatar = k; store.set('me', S.me); closeModal(); if (location.hash.startsWith('#me')) drawMe(); else drawDash();
     try { await api('avatar', { avatar: k }, 'member'); } catch (err) { }
   });
   function closeModal() { $('modal').classList.add('hide'); resetModal(); }
@@ -358,17 +358,159 @@
     $('cfYes').onclick = () => { closeModal(); onYes(); };
   }
 
+  // ---------- app shell: theme, tab bar, icons ----------
+  const ICONS = {
+    book: '<path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2zM22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"/>',
+    doc: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h4"/>',
+    trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M9 17h6v4H9z"/>',
+    chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+    redo: '<path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5"/><path d="M9.5 9.5l5 5M14.5 9.5l-5 5"/>',
+    books: '<path d="M4 4h4v16H4zM10 4h4v16h-4zM16.5 5l3-.8 3.2 15-3 .8z"/>',
+    play: '<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/>',
+    news: '<path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-4 0M7 9h7M7 13h7M7 16h4"/>',
+    star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
+    card: '<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19M6 15h4"/>',
+    moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+    sun: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>',
+    phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18h3"/>',
+    chat: '<path d="M4 5h16v11H9l-5 4z"/>',
+    out: '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/>',
+    pen: '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>',
+    cal: '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'
+  };
+  const icon = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ''}</svg>`;
+  const isDark = () => document.documentElement.dataset.theme === 'dark';
+  function applyTheme(t) {
+    document.documentElement.dataset.theme = t;
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'dark' ? '#070d1f' : '#f7580e');
+    document.querySelectorAll('[data-theme-toggle]').forEach(b => { b.innerHTML = icon(t === 'dark' ? 'sun' : 'moon'); b.setAttribute('aria-pressed', String(t === 'dark')); });
+    const sw = document.getElementById('themeSw'); if (sw) sw.checked = t === 'dark';
+  }
+  function toggleTheme() { const t = isDark() ? 'light' : 'dark'; store.set('theme', t); applyTheme(t); }
+  (function initTheme() {
+    let t = store.get('theme', null);
+    if (t !== 'dark' && t !== 'light') { try { t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; } catch (e) { t = 'light'; } }
+    applyTheme(t);
+  })();
+  document.addEventListener('click', e => { if (e.target.closest('[data-theme-toggle]')) toggleTheme(); });
+  document.addEventListener('change', e => { if (e.target.id === 'themeSw') { store.set('theme', e.target.checked ? 'dark' : 'light'); applyTheme(e.target.checked ? 'dark' : 'light'); } });
+  function markTabs(p) {
+    p = p || (location.hash || '#home').slice(1).split('?')[0];
+    const show = !!S.tok && !S.stok && p !== 'exam' && NEED_MEMBER.concat(['tracker', 'books', 'videos', 'news', 'result', 'join', 'champions']).includes(p);
+    $('tabbar').classList.toggle('hide', !show);
+    document.body.classList.toggle('has-tabs', show);
+    const tab = { dash: 'dash', practice: 'practice', tracker: 'practice', full: 'full', mock: 'full', result: 'full', library: 'library', books: 'library', videos: 'library', news: 'library', me: 'me' }[p];
+    document.querySelectorAll('#tabbar a').forEach(a => { const on = a.dataset.tb === tab; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  }
+  function planLabel(me) {
+    if (me.type === 'PREMIUM') return me.classActive ? (me.appActive ? 'PREMIUM + APP' : 'PREMIUM CLASS') : 'PREMIUM · EXPIRED';
+    if (me.type === 'APP') return me.appActive ? 'APP ACCESS' : 'APP · EXPIRED';
+    return 'FREE ACCOUNT';
+  }
+  function heroHtml() {
+    const st = settings(), d = daysTo(st.utmeStart), m = todayMessage();
+    const eyebrow = d > 0 ? `${d} day${d > 1 ? 's' : ''} to UTME 2027` : lagosYmd() <= st.utmeEnd ? 'UTME 2027 is on' : 'UTME 2027 is done';
+    const long = m.text.length > 110;
+    return `<div class="hero2"><span class="eb">${esc(eyebrow)}</span><p class="${long ? 'long' : ''}">${esc(m.text)}</p><span class="sig">${m.kind === 'greet' ? 'From all of us at PSA' : "Today's word from PSA"}</span></div>`;
+  }
+  function statChips() {
+    const ts = store.get('tstat', {}), answered = Object.values(ts).reduce((a, v) => a + (v.n || 0), 0);
+    const mocks = store.get('history', []).filter(h => h.mode === 'full').length;
+    const sk = practiceStreak().n;
+    return `<div class="schip c-or"><b>${answered.toLocaleString('en-NG')}</b><span>Questions answered</span></div><div class="schip c-rd"><b>${sk}🔥</b><span>Day streak</span></div><div class="schip c-bl"><b>${mocks}</b><span>CBT mocks taken</span></div>`;
+  }
+  // ---------- dashboard slides (banners from Admin, plus automatic ones) ----------
+  let slideT = null;
+  function drawSlides() {
+    const box = $('dSlides'); if (!box) return;
+    const sl = [];
+    ((S.pub && S.pub.banners) || []).forEach(b => sl.push({ c: b.color || 'or', t: b.title, x: b.text, link: b.link, btn: b.link ? 'Open' : '' }));
+    const v = S.pub && S.pub.videos && S.pub.videos[0];
+    if (v && Date.now() - v.time < 4 * 86400000) sl.push({ c: 'rd', t: '🔴 New video', x: v.title, link: v.url, btn: 'Watch' });
+    const n = S.pub && S.pub.news && S.pub.news[0];
+    if (n) sl.push({ c: 'sk', t: '📰 JAMB news', x: n.title, link: '#news', btn: 'Read' });
+    clearInterval(slideT);
+    if (!sl.length) { box.innerHTML = ''; return; }
+    box.innerHTML = `<div class="slides" id="slideTrack">${sl.map(s => `<div class="slide s-${esc(s.c)}"><b>${esc(s.t)}</b>${s.x ? `<p>${esc(s.x)}</p>` : ''}${s.btn ? `<a class="btn btn-cr sm" href="${esc(s.link)}" ${/^https?:/.test(s.link) ? 'target="_blank" rel="noopener"' : ''}>${esc(s.btn)}</a>` : ''}</div>`).join('')}</div>${sl.length > 1 ? `<div class="sdots">${sl.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}`;
+    const tr = $('slideTrack');
+    tr.addEventListener('scroll', () => { const i = Math.round(tr.scrollLeft / tr.clientWidth); box.querySelectorAll('.sdots i').forEach((d, j) => d.classList.toggle('on', i === j)); }, { passive: true });
+    let reduce = false; try { reduce = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { }
+    if (sl.length > 1 && !reduce) slideT = setInterval(() => { if (!document.body.contains(tr) || !location.hash.startsWith('#dash')) return; const i = Math.round(tr.scrollLeft / tr.clientWidth); tr.scrollTo({ left: ((i + 1) % sl.length) * tr.clientWidth, behavior: 'smooth' }); }, 6000);
+  }
+  // ---------- Me & Library ----------
+  const mrow = (ic, c, t, sub, attrs, right) => `<${/href=/.test(attrs) ? 'a' : 'button type="button"'} class="mrow" ${attrs}><span class="mic ${c}">${icon(ic)}</span><span class="mtx"><b>${esc(t)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${right || '<span class="chev">›</span>'}</${/href=/.test(attrs) ? 'a' : 'button'}>`;
+  function drawMe() {
+    const me = meV(); if (!me) return;
+    $('dCard').innerHTML = idCard(me);
+    const plan = me.type === 'PREMIUM' ? (me.classActive ? 'Premium Class till ' + fmtD(me.classExpiry) : 'Premium Class expired') + (me.appExpiry ? ' · App till ' + fmtD(me.appExpiry) : '') : me.type === 'APP' ? (me.appActive ? 'App Access till ' + fmtD(me.appExpiry) : 'App Access expired') : 'Free account';
+    const renew = me.type === 'PREMIUM' ? 'CLASS' : 'APP';
+    const sv = store.get('saved', []).length, nw = store.get('wrongs', []).length;
+    const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    $('meList').innerHTML = `
+      <h4 class="mhd">My plan & learning</h4><div class="mgroup">
+        ${mrow('card', 'c-or', 'My plan', plan, `href="#join" data-renew="${renew}"`)}
+        ${mrow('chart', 'c-gr', 'My progress', 'Readiness, weak topics and scores', 'href="#tracker"')}
+        ${mrow('trophy', 'c-pu', 'PSA Mock & results', 'Every 2 weeks, with result slips', 'href="#mock"')}
+      </div>
+      <h4 class="mhd">Activity</h4><div class="mgroup">
+        ${mrow('star', 'c-yl', 'Saved questions', sv + ' saved', 'data-act="saved"')}
+        ${mrow('redo', 'c-rd', 'Redo my mistakes', nw + ' to fix', 'data-act="mistakes"')}
+        ${mrow('target', 'c-bl', 'Practise my weak topics', 'A mixed set from your weakest topics', 'data-act="weak"')}
+        ${mrow('news', 'c-sk', 'JAMB news', 'Updates from trusted sources', 'href="#news"')}
+      </div>
+      <h4 class="mhd">App</h4><div class="mgroup">
+        ${mrow(isDark() ? 'sun' : 'moon', 'c-nv', 'Dark mode', 'Easier on the eyes at night', 'data-theme-row', `<label class="sw" onclick="event.stopPropagation()"><input type="checkbox" id="themeSw" ${isDark() ? 'checked' : ''} aria-label="Dark mode"><i></i></label>`)}
+        ${standalone ? '' : mrow('phone', 'c-or', 'Install the PSA app', 'Put PSA on your home screen', 'data-install')}
+        ${mrow('chat', 'c-gr', 'Contact PSA', 'WhatsApp Miss Dumsie', `href="${wa(C.contacts.dsa.phone, 'Hello Miss Dumsie, this is ' + me.name + '. ')}" target="_blank" rel="noopener"`)}
+        ${mrow('out', 'c-rd', 'Log out', '', 'data-act="logout"', '')}
+      </div>`;
+  }
+  $('meList').addEventListener('click', e => {
+    const a = e.target.closest('[data-act]'), r = e.target.closest('[data-renew]'), t = e.target.closest('[data-theme-row]');
+    if (r) { S.plan = r.dataset.renew; S.joinItem = null; return; }
+    if (t && !e.target.closest('.sw')) { toggleTheme(); return; }
+    if (!a) return;
+    const k = a.dataset.act;
+    if (k === 'saved') practiceSaved(); else if (k === 'mistakes') practiceMistakes(); else if (k === 'weak') practiceWeak();
+    else if (k === 'logout') confirmBox('Log out?', 'You can log back in any time with your login and PIN.', 'Log out', () => { logout(); toast('Logged out'); });
+  });
+  $('dCard').addEventListener('click', e => { const r = e.target.closest('[data-renew]'); if (r) { S.plan = r.dataset.renew; S.joinItem = null; } });
+  function drawLibrary() {
+    const sv = store.get('saved', []).length, nb = ((S.pub && S.pub.books) || []).length, nv = ((S.pub && S.pub.videos) || []).length, nn = ((S.pub && S.pub.news) || []).length;
+    $('libList').innerHTML = `<div class="mgroup">
+      ${mrow('books', 'c-tl', 'PSA Books', nb ? nb + ' book' + (nb > 1 ? 's' : '') + ' · buy and read' : 'Buy and read PSA books', 'href="#books"')}
+      ${mrow('play', 'c-rd', 'Video lessons', nv ? nv + (nv === 1 ? ' lesson' : ' lessons') + ' on YouTube' : 'Lessons on YouTube', 'href="#videos"')}
+      ${mrow('news', 'c-sk', 'JAMB news', nn ? nn + ' recent stories' : 'Latest JAMB updates', 'href="#news"')}
+      ${mrow('star', 'c-yl', 'Saved questions', sv + ' saved', 'data-lib="saved"')}
+      ${mrow('pen', 'c-pu', 'Wounds to Wings', 'The JAMB 2027 novel: chapter questions', 'data-lib="novel"')}
+      ${mrow('cal', 'c-gr', 'UTME syllabus checklist', 'Tick off topics as you cover them', 'href="#tracker"')}
+    </div>`;
+  }
+  $('libList').addEventListener('click', e => {
+    const a = e.target.closest('[data-lib]'); if (!a) return;
+    if (a.dataset.lib === 'saved') practiceSaved();
+    else { prSub = 'English'; prOpen = 'Wounds to Wings (novel)'; location.hash = '#practice'; }
+  });
+
   // ---------- dashboard ----------
   async function drawDash() {
     renderDash();
     if (!drawDash.busy) { drawDash.busy = true; await Promise.all([loadMe(), S.pub && Date.now() - (S.pub.at || 0) < 300000 ? null : loadPub()]); drawDash.busy = false; if (location.hash.startsWith('#dash')) renderDash(); }
   }
-  $('dRefresh').onclick = async () => { $('dRefresh').textContent = 'Refreshing…'; await Promise.all([loadMe(), loadPub()]); $('dRefresh').textContent = 'Refresh'; renderDash(); };
+  $('dRefresh').onclick = async () => { $('dRefresh').classList.add('spin'); await Promise.all([loadMe(), loadPub()]); $('dRefresh').classList.remove('spin'); renderDash(); toast('Up to date'); };
   function renderDash() {
     const me = meV(); if (!me) return;
     const h = lagosHour();
     $('dGreet').textContent = h < 12 ? 'Good morning,' : h < 16 ? 'Good afternoon,' : 'Good evening,';
     $('dName').textContent = me.name.split(' ')[0];
+    $('dAv').innerHTML = avatarSvg(me.avatar, me.name, 48);
+    $('dPlan').textContent = planLabel(me);
+    $('dHero').innerHTML = heroHtml();
+    $('dStats').innerHTML = statChips();
+    drawSlides();
+    const nw = (S.pub && S.pub.news) || [], seenN = store.get('newsSeen', 0);
+    $('bellDot').classList.toggle('hide', !(nw[0] && nw[0].time > seenN));
     // alerts
     const al = [];
     const exp = (label, ymd, item) => {
@@ -382,13 +524,12 @@
     if (me.appExpiry) exp('App Access', me.appExpiry, me.type === 'PREMIUM' ? 'APP_PREMIUM' : 'APP');
     if (!C.apiUrl) al.push(`<div class="alert warn"><span>${OFF}</span></div>`);
     $('dAlerts').innerHTML = al.join('');
-    $('dCard').innerHTML = idCard(me);
-    $('dMsg').innerHTML = msgHtml();
     $('dAttend').innerHTML = attendBox(me, S.me.attendance);
     $('dMock').innerHTML = mockCard(S.me.mock, S.me.lastMock, me);
     const lock = !me.appActive;
-    const tiles = [['practice', 'Topic practice', 'Every topic, every level', lock], ['full', 'Full CBT mock', '180 questions · 2 hours', lock], ['mock', 'PSA Mock', 'Every 2 weeks · Sunday'], ['tracker', 'My progress', 'Readiness & weak topics'], ['saved', 'Saved questions', (store.get('saved', []).length) + ' saved', lock], ['mistakes', 'Redo my mistakes', (store.get('wrongs', []).length) + ' to fix', lock], ['books', 'PSA Books', 'Buy & read'], ['videos', 'Videos', 'Lessons on YouTube'], ['news', 'JAMB news', 'Latest updates']];
-    $('dTiles').innerHTML = tiles.map(([k, t, s, l]) => `<a class="tile ${l ? 'lock' : ''}" href="#${k === 'saved' || k === 'mistakes' ? 'practice' : k}" data-tile="${k}"><b>${esc(t)}</b><span>${esc(s)}</span>${l ? '<i>🔒 App Access</i>' : ''}</a>`).join('');
+    const nm = store.get('wrongs', []).length;
+    const tiles = [['practice', 'Practice', 'book', 'c-or', lock], ['full', 'CBT mock', 'doc', 'c-bl', lock], ['mock', 'PSA Mock', 'trophy', 'c-pu'], ['tracker', 'Progress', 'chart', 'c-gr'], ['mistakes', 'Mistakes', 'redo', 'c-rd', lock, nm || ''], ['books', 'Books', 'books', 'c-tl'], ['videos', 'Videos', 'play', 'c-rd2'], ['news', 'News', 'news', 'c-sk']];
+    $('dTiles').innerHTML = tiles.map(([k, t, ic, c, l, badge]) => `<a class="tile2 ${c} ${l ? 'lock' : ''}" href="#${k === 'mistakes' ? 'practice' : k}" data-tile="${k}"><span class="ic">${icon(ic)}${l ? '<em class="bd lockbd">🔒</em>' : badge ? `<em class="bd">${badge > 99 ? '99+' : badge}</em>` : ''}</span><b>${esc(t)}</b></a>`).join('');
     $('dDaily').innerHTML = dailyBox();
     $('dStreak').innerHTML = streakHtml();
     drawWeek();
@@ -401,6 +542,8 @@
     if (a.dataset.tile === 'mistakes') { e.preventDefault(); practiceMistakes(); }
   });
   $('dCard').addEventListener('click', e => { if (e.target.closest('[data-avatar]')) pickAvatar(); });
+  $('dAv').onclick = () => pickAvatar();
+  $('bellBtn').addEventListener('click', () => { const n = (S.pub && S.pub.news) || []; if (n[0]) store.set('newsSeen', n[0].time); });
   function idCard(me) {
     if (me.type === 'PREMIUM') {
       const plan = me.appActive ? 'Premium + App' : 'Premium Class';
@@ -417,7 +560,7 @@
       </div>`;
     }
     if (me.type === 'APP') return `<div class="idcard app ${me.appActive ? '' : 'expired'}"><div class="idtop"><img src="logo-white.png" alt=""><span>APP ACCESS</span></div><div class="idbody"><button type="button" class="idav" data-avatar aria-label="Change avatar">${avatarSvg(me.avatar, me.name, 76)}<em>Change</em></button><div class="idinfo"><h3>${esc(me.name)}</h3><dl><dt>Login</dt><dd>${esc(showPhone(me.phone))}</dd><dt>Expires</dt><dd>${esc(me.appExpiry ? fmtD(me.appExpiry) : '–')}</dd></dl></div></div><div class="idfoot"><span class="st">${me.appActive ? '● ACTIVE' : '● EXPIRED'}</span></div></div>`;
-    return `<div class="card"><h3 style="font-size:26px;color:var(--nv)">${esc(me.name)}</h3><p>Your PSA account holds your books. Add App Access for every topic and full CBT mocks.</p><a class="btn btn-or" href="#join" data-renew="APP">Get App Access</a></div>`;
+    return `<div class="card"><h3 style="font-size:26px;color:var(--head)">${esc(me.name)}</h3><p>Your PSA account holds your books. Add App Access for every topic and full CBT mocks.</p><a class="btn btn-or" href="#join" data-renew="APP">Get App Access</a></div>`;
   }
   function attendBox(me, a) {
     if (me.type !== 'PREMIUM') return '';
@@ -1431,11 +1574,17 @@
     const h = e.target.closest('[data-nh]'); if (!h) return;
     try { const r = await api('adminNewsHide', { key: h.dataset.nh, hide: !!h.dataset.hide }, 'staff'); if (!r.ok) { toast(r.msg); return; } toast(h.dataset.hide ? 'Hidden from students' : 'Showing to students'); loadPub(); drawAutoNews(); } catch (err) { toast(errMsg(err)); }
   });
+  async function drawBannerList() {
+    const box = $('bannerList'); if (!box) return;
+    try { const d = await api('adminBanners', {}, 'staff'); if (!d.ok) return; box.innerHTML = d.banners.length ? '<p class="note"><b>Showing now</b></p>' + d.banners.map(b => `<div class="sess"><div><b>${esc(b.title)}</b><small>${b.until ? 'Until ' + esc(fmtD(b.until)) : 'No end date'}${b.link ? ' · ' + esc(b.link) : ''}</small></div><button class="btn-line sm" type="button" data-bend="${esc(b.id)}">Remove</button></div>`).join('') : ''; } catch (err) { }
+  }
+  document.addEventListener('click', async e => { const b = e.target.closest('[data-bend]'); if (!b) return; try { const r = await api('adminBannerEnd', { id: b.dataset.bend }, 'staff'); if (r.ok) { toast('Banner removed'); loadPub(); drawBannerList(); } else toast(r.msg); } catch (err) { toast(errMsg(err)); } });
   function pPosts() {
-    setTimeout(drawAutoNews, 0);
+    setTimeout(drawAutoNews, 0); setTimeout(drawBannerList, 0);
     const today = lagosYmd();
     body().innerHTML = `<div class="grid2" style="align-items:start">
       <form class="card" data-post="video"><h3 class="h3">Add a YouTube video</h3><label class="f">Title</label><input name="title" required><label class="f">YouTube link</label><input name="url" placeholder="https://youtu.be/…" required><label class="f">Who sees it</label><select name="audience"><option value="GENERAL">Everyone (new-video banner shows)</option><option value="PREMIUM">Premium Class students only</option></select><button class="btn-or" type="submit">Post video</button></form>
+      <form class="card" data-post="banner"><h3 class="h3">Add a dashboard banner</h3><p class="note">Shows on every student's dashboard (the sliding cards) until the end date. Good for offers, mock reminders and greetings.</p><label class="f">Title</label><input name="title" maxlength="80" required placeholder="e.g. PSA Mock 2 is this Sunday"><label class="f">Text (optional)</label><input name="text" maxlength="200" placeholder="e.g. Opens 3pm. Results at 11pm."><label class="f">Button link (optional)</label><input name="link" placeholder="#mock or https://…"><label class="f">Show until</label><input name="until" type="date"><label class="f">Colour</label><select name="color"><option value="or">Orange</option><option value="nv">Navy</option><option value="gr">Green</option><option value="pu">Purple</option><option value="rd">Red</option></select><button class="btn-or" type="submit">Add banner</button><div id="bannerList" style="margin-top:12px"></div></form>
       <div class="card" id="autoNews"><h3 class="h3">Automatic JAMB news</h3><p class="note">Loading…</p></div>
       <form class="card" data-post="news"><h3 class="h3">Post JAMB news</h3><label class="f">Headline</label><input name="title" required><label class="f">Details</label><textarea name="body" rows="4"></textarea><button class="btn-or" type="submit">Post news</button></form>
       <form class="card" data-post="message"><h3 class="h3">Morning message or greeting</h3><p class="note">Replaces the automatic message for that day.</p><label class="f">Date</label><input name="date" type="date" value="${today}"><label class="f">Type</label><select name="type"><option value="MORNING">Morning message</option><option value="GREETING">Special greeting (holiday, Sallah, a student's win)</option></select><label class="f">Message</label><textarea name="text" rows="3" required></textarea><button class="btn-or" type="submit">Save message</button></form>
@@ -1447,7 +1596,7 @@
     e.preventDefault();
     const data = Object.fromEntries(new FormData(f).entries()); data.kind = f.dataset.post;
     const btn = f.querySelector('button[type=submit]'), lab = btn.textContent; btn.textContent = 'Posting…';
-    try { const r = await api('adminPost', data, 'staff'); btn.textContent = lab; if (!r.ok) { toast(r.msg); return; } toast('✅ Posted'); f.reset(); loadPub(); } catch (err) { btn.textContent = lab; toast(errMsg(err)); }
+    try { const r = await api('adminPost', data, 'staff'); btn.textContent = lab; if (!r.ok) { toast(r.msg); return; } toast('✅ Posted'); f.reset(); loadPub(); if (data.kind === 'banner') drawBannerList(); } catch (err) { btn.textContent = lab; toast(errMsg(err)); }
   });
 
   async function pSet() {

@@ -27,6 +27,7 @@ const TABS = {
   Videos: ['Time', 'Title', 'URL', 'Audience'],
   News: ['Time', 'Title', 'Body'],
   AutoNews: ['Key', 'Time', 'Title', 'Source', 'Link', 'Hidden'],
+  Banners: ['ID', 'Time', 'Title', 'Text', 'Link', 'Until', 'Color'],
   PracticeLog: ['Time', 'MemberID', 'Name', 'Week', 'Answered', 'Correct'],
   Messages: ['Date', 'Type', 'Text'],
   Reports: ['Time', 'QID', 'MemberID', 'Note', 'Status'],
@@ -408,7 +409,7 @@ const API = {
     const topics = topicCounts_();
     return {
       ok: true, settings: { utmeStart: s.utme_start, utmeEnd: s.utme_end, jambMock: s.jamb_mock, regStart: s.reg_start, regEnd: s.reg_end, prices: { APP: priceOf_('APP', s), APP_PREMIUM: priceOf_('APP_PREMIUM', s), CLASS: priceOf_('CLASS', s), CLASS_APP: priceOf_('CLASS_APP', s) } },
-      videos: vids, news, messages: msgs, books, topics, nextMock: mockPublic_(nextMock_()), qod: safeQod_(), today, now: Date.now()
+      videos: vids, news, messages: msgs, books, topics, nextMock: mockPublic_(nextMock_()), qod: safeQod_(), banners: banners_(), today, now: Date.now()
     };
   },
 
@@ -974,6 +975,13 @@ const STAFF_API = {
     } else if (kind === 'message') {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.date))) return { ok: false, msg: 'Pick a date.' };
       append_('Messages', { Date: String(b.date), Type: String(b.type).toUpperCase() === 'GREETING' ? 'GREETING' : 'MORNING', Text: clean_(b.text, 600) });
+    } else if (kind === 'banner') {
+      if (!String(b.title || '').trim()) return { ok: false, msg: 'Type a banner title.' };
+      const link = clean_(b.link, 400).trim();
+      if (link && !/^(#[a-z]+|https:\/\/)/.test(link)) return { ok: false, msg: 'The link must start with https:// or be an app page like #mock.' };
+      if (b.until && !/^\d{4}-\d{2}-\d{2}$/.test(String(b.until))) return { ok: false, msg: 'Pick an end date.' };
+      ensureTab_('Banners');
+      append_('Banners', { ID: newId_('BN'), Time: new Date(), Title: clean_(b.title, 80), Text: clean_(b.text, 200), Link: link, Until: String(b.until || ''), Color: ['or', 'nv', 'gr', 'pu', 'rd'].indexOf(String(b.color)) >= 0 ? String(b.color) : 'or' });
     } else if (kind === 'book') {
       if (!String(b.title || '').trim()) return { ok: false, msg: 'Type the book title.' };
       append_('Books', { BookID: newId_('B'), Title: clean_(b.title, 150), Price: Number(b.price) || 0, Description: clean_(b.desc, 600), Cover: clean_(b.cover, 400), FileURL: clean_(b.file, 400), Status: String(b.status).toUpperCase() === 'LIVE' ? 'LIVE' : 'SOON' });
@@ -996,6 +1004,15 @@ const STAFF_API = {
   },
 
   adminNewsRefresh(b) { return refreshNews_(true); },
+
+  adminBanners(b) { return { ok: true, banners: banners_(true) }; },
+
+  adminBannerEnd(b) {
+    const t = tab_('Banners'), row = t.rows.find(r => String(r.ID) === String(b.id));
+    if (!row) return { ok: false, msg: 'Banner not found.' };
+    setCell_(t, row, 'Until', ymd_(new Date(Date.now() - 86400000)));
+    return { ok: true };
+  },
 
   adminSetting(b) {
     const allowed = ['utme_start', 'utme_end', 'jamb_mock', 'price_app', 'price_app_premium', 'price_class', 'reg_year', 'reg_start', 'reg_end'];
@@ -1158,4 +1175,16 @@ function weeklyBoard_(wk) {
   const rows = Object.values(by).filter(x => x.n > 0).sort((a, b) => b.c - a.c || (b.c / b.n) - (a.c / a.n) || a.n - b.n);
   cache.put('wb_' + wk, JSON.stringify(rows), 300);
   return rows;
+}
+
+
+/* ============================== DASHBOARD BANNERS ============================== */
+// Admin > Posts > Add a banner. A banner shows on every student's dashboard until its end date.
+function banners_(all) {
+  const sh = SpreadsheetApp.getActive().getSheetByName('Banners');
+  if (!sh) return [];
+  const today = today_();
+  return tab_('Banners').rows.filter(r => { const u = asYmd_(r.Until) || String(r.Until || ''); return !u || u >= today; })
+    .map(r => ({ id: String(r.ID), title: String(r.Title), text: String(r.Text), link: String(r.Link), until: asYmd_(r.Until) || String(r.Until || ''), color: String(r.Color || 'or') }))
+    .reverse().slice(0, all ? 20 : 5);
 }

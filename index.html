@@ -52,7 +52,7 @@
     <p class="note">All plans are monthly. Pay by transfer, POS or your bank app.</p>
     <div class="plans" id="plans"></div>
     <div class="card freebox">
-      <div><h3 style="font-size:26px;color:var(--nv)">Not sure yet?</h3><p style="margin:4px 0 0">Try a free sample CBT test. 10 questions per subject, 20 minutes.</p></div>
+      <div><h3 style="font-size:26px;color:var(--head)">Not sure yet?</h3><p style="margin:4px 0 0">Try a free sample CBT test. 10 questions per subject, 20 minutes.</p></div>
       <a class="btn btn-nv" href="#free">Take the free test</a>
     </div>
   </div>
@@ -86,7 +86,7 @@
       <p class="note">Tutor or admin? <a href="#staff">Staff login</a>.</p>
     </div>
     <form class="card" id="loginForm">
-      <h2 style="font-size:30px;color:var(--nv)">Welcome back</h2>
+      <h2 style="font-size:30px;color:var(--head)">Welcome back</h2>
       <label class="f" for="lgId">Reg number or phone</label>
       <input id="lgId" type="text" autocomplete="username" placeholder="PSA/UTME/2027/0001 or 0803…" autocapitalize="characters">
       <label class="f" for="lgPin">PIN</label>
@@ -156,30 +156,33 @@
 <!-- DASHBOARD -->
 <section class="page hide" id="p-dash">
   <div class="wrap">
-    <div class="dash-head">
-      <div>
-        <p class="kalam" id="dGreet" style="font-size:22px;margin:0;color:var(--or)"></p>
-        <h1 class="h1" id="dName" style="font-size:clamp(40px,6vw,64px)"></h1>
+    <div class="dhead">
+      <button type="button" class="dav" id="dAv" data-avatar aria-label="Change avatar"></button>
+      <div class="dwho"><span id="dGreet"></span><b id="dName"></b><span id="dPlan" class="dplan"></span></div>
+      <div class="dacts">
+        <button class="ibtn" data-theme-toggle type="button" aria-label="Switch light or dark mode"></button>
+        <a class="ibtn" href="#news" id="bellBtn" aria-label="JAMB news"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></svg><i id="bellDot" class="hide"></i></a>
+        <button class="ibtn" id="dRefresh" type="button" aria-label="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
       </div>
-      <button class="btn-line" id="dRefresh" type="button">Refresh</button>
     </div>
+    <div id="dHero"></div>
+    <div id="dStats" class="schips"></div>
     <div id="dAlerts"></div>
     <div data-install-slot></div>
-    <div class="dgrid">
-      <div class="dcol">
-        <div id="dCard"></div>
-        <div id="dMsg" class="msgcard light"></div>
-        <div id="dStreak"></div>
-        <div id="dAttend"></div>
-      </div>
+    <div id="dSlides"></div>
+    <div class="sechead"><h2>Explore</h2></div>
+    <div class="tiles2" id="dTiles"></div>
+    <div class="dgrid" style="margin-top:20px">
       <div class="dcol">
         <div id="dMock"></div>
-        <div class="tiles" id="dTiles"></div>
+        <div id="dAttend"></div>
+        <div id="dStreak"></div>
+      </div>
+      <div class="dcol">
         <div id="dDaily"></div>
         <div id="dWeek"></div>
       </div>
     </div>
-    <button class="btn-line" id="dOut" type="button" style="margin-top:24px">Log out</button>
   </div>
 </section>
 
@@ -204,7 +207,7 @@
       <div id="fullLock"></div>
     </div>
     <div class="card">
-      <h2 style="font-size:30px;color:var(--nv)">Pick your subjects</h2>
+      <h2 style="font-size:30px;color:var(--head)">Pick your subjects</h2>
       <div class="subs" id="fullSubs" style="margin-top:12px"></div>
       <div class="err" id="fullErr"></div>
       <button class="btn-or" id="fullGo" type="button" style="width:100%;font-size:18px">Start 2-hour mock</button>
@@ -223,7 +226,7 @@
       <p class="note">Want every topic and full 180-question mocks? <a href="#join">Get App Access</a>.</p>
     </div>
     <form class="card" id="freeForm">
-      <h2 style="font-size:30px;color:var(--nv)">Start your test</h2>
+      <h2 style="font-size:30px;color:var(--head)">Start your test</h2>
       <label class="f" for="freeName">Your name</label>
       <input id="freeName" type="text" autocomplete="name" placeholder="e.g. Ada Okafor">
       <label class="f">Subjects</label>
@@ -248,7 +251,7 @@
       </div>
     </div>
     <aside style="display:grid;gap:14px;align-content:start">
-      <div class="card map"><h3 style="font-size:20px;color:var(--nv);margin-bottom:10px">Question map</h3><div class="grid" id="exMap"></div><p class="note" id="exMapNote">Green: answered.</p></div>
+      <div class="card map"><h3 style="font-size:20px;color:var(--head);margin-bottom:10px">Question map</h3><div class="grid" id="exMap"></div><p class="note" id="exMapNote">Green: answered.</p></div>
       <button class="btn-nv" id="calcBtn" type="button">Calculator</button>
       <div class="calc hide" id="calc"><output id="calcOut">0</output><div class="keys" id="calcKeys"></div></div>
       <button class="btn-or" id="exSubmit" type="button" style="background:var(--bad)">Submit</button>
@@ -264,7 +267,7 @@
       <div class="card" style="display:grid;gap:14px;align-content:center" id="resBars"></div>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin:20px 0" id="resActs"></div>
-    <h2 style="font-size:32px;color:var(--nv);margin-bottom:12px">Corrections</h2>
+    <h2 style="font-size:32px;color:var(--head);margin-bottom:12px">Corrections</h2>
     <div id="resReview"></div>
   </div>
 </section>
@@ -317,7 +320,7 @@
   <div class="wrap">
     <p class="kalam" style="font-size:24px;margin:0;color:#fff;transform:rotate(-2deg)">Real results. Real PSA students.</p>
     <h1 style="font-size:clamp(54px,8vw,110px);color:#fff;text-transform:uppercase">Wall of <span class="block nv" style="transform:rotate(-1.5deg)">champions</span></h1>
-    <p style="font-weight:500;color:var(--nv);max-width:60ch">Our top 20 in the 2025 UTME. Tap a slip to see the real JAMB SMS. Registration numbers are hidden.</p>
+    <p style="font-weight:500;color:var(--head);max-width:60ch">Our top 20 in the 2025 UTME. Tap a slip to see the real JAMB SMS. Registration numbers are hidden.</p>
     <div class="champ podium" id="podium"></div>
     <div class="champ" id="champGrid" style="margin-top:34px"></div>
     <div class="card" style="margin-top:40px;background:var(--nv);color:#fff;border:0;display:flex;gap:18px;justify-content:space-between;align-items:center;flex-wrap:wrap">
@@ -356,7 +359,35 @@
     <div id="pnBody"></div>
   </div>
 </section>
+<!-- ME -->
+<section class="page hide" id="p-me">
+  <div class="wrap narrow">
+    <h1 class="h1">Me</h1>
+    <p class="note" style="margin-top:-4px">Your account, progress and settings</p>
+    <div id="dCard" style="margin:16px 0 22px"></div>
+    <div id="meList"></div>
+    <p class="appver">PERPETUAL SUCCESS ACADEMY · UTME 2027<br>App version 3.0</p>
+  </div>
+</section>
+
+<!-- LIBRARY -->
+<section class="page hide" id="p-library">
+  <div class="wrap narrow">
+    <h1 class="h1">Library</h1>
+    <p class="note" style="margin-top:-4px">Everything you study with</p>
+    <div id="libList" style="margin-top:16px"></div>
+  </div>
+</section>
+
 </main>
+
+<nav class="tabbar hide" id="tabbar" aria-label="App sections">
+  <a href="#dash" data-tb="dash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
+  <a href="#practice" data-tb="practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2zM22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"/></svg><span>Practice</span></a>
+  <a href="#full" data-tb="full" class="mid"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h4"/></svg></b><span>CBT</span></a>
+  <a href="#library" data-tb="library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h4v16H4zM10 4h4v16h-4zM16.5 5l3-.8 3.2 15-3 .8z"/></svg><span>Library</span></a>
+  <a href="#me" data-tb="me"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg><span>Me</span></a>
+</nav>
 
 <div class="modal hide" id="modal"><div class="box"><h3 id="modalH">Submit your exam?</h3><p id="modalTxt"></p><div class="row" id="modalRow"><button class="btn-line" id="modalNo" type="button">Go back</button><button class="btn-or" id="modalYes" type="button" style="background:var(--bad)">Yes, submit</button></div></div></div>
 <div class="lightbox hide" id="lightbox"><button class="btn-cr" id="lbClose" type="button">Close</button><img id="lbImg" alt=""></div>
