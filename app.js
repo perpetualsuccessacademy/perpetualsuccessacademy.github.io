@@ -9,6 +9,15 @@
     set(k, v) { try { if (v === null || v === undefined) localStorage.removeItem('psa_' + k); else localStorage.setItem('psa_' + k, JSON.stringify(v)); } catch (e) { } }
   };
   const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  /** Shuffles questions but keeps each passage's questions together and in order (Comprehension, Cloze, Summary). */
+  const shuffleQs = list => {
+    const by = {}, units = [];
+    list.forEach(q => { if (!q.pg) { units.push([q]); return; } if (!by[q.pg]) { by[q.pg] = []; units.push(by[q.pg]); } by[q.pg].push(q); });
+    units.forEach(u => u.sort((x, y) => x.id < y.id ? -1 : 1));
+    return [].concat(...shuffle(units));
+  };
+  /** Passage text: paragraphs kept, Cloze gap numbers like (3) made bold. */
+  const psgHtml = t => esc(t).replace(/\((\d{1,2})\)/g, '<b class="gap">($1)</b>').split(/\n\s*\n|\n/).map(x => `<p>${x}</p>`).join('');
   const naira = n => '₦' + Number(n || 0).toLocaleString('en-NG');
   const intl = p => { const d = String(p).replace(/\D/g, ''); return d.startsWith('234') ? d : '234' + d.replace(/^0/, ''); };
   const wa = (phone, msg) => 'https://wa.me/' + intl(phone) + (msg ? '?text=' + encodeURIComponent(msg) : '');
@@ -1206,7 +1215,7 @@
     const w = store.get('wrongs', []);
     if (!w.length) { toast('No mistakes to redo. Well done! 🔥'); return; }
     if (!meV() || !meV().appActive) { location.hash = '#practice'; return; }
-    const qs = shuffle(w.slice()).slice(0, 40);
+    const qs = shuffleQs(w.slice()).slice(0, 40);
     startExam({ title: 'Redo my mistakes', mode: 'practice', instant: true, subjects: [...new Set(qs.map(q => q.s))], questions: qs, back: '#practice' });
     toast('Get a question right and it leaves your mistakes list.', 4000);
   }
@@ -1309,7 +1318,7 @@
     if (lv === 'new') qs = qs.filter(q => !seen[q.id]);
     if (!qs.length) return;
     store.set('lastTopic', { s: prSub, t: prOpen, ids: topicQs.map(q => q.id) });
-    startExam({ title: prSub + ': ' + prOpen + (lv === 'new' ? ' · New' : ''), mode: 'practice', instant: true, subjects: [prSub], questions: shuffle(qs), back: '#practice' });
+    startExam({ title: prSub + ': ' + prOpen + (lv === 'new' ? ' · New' : ''), mode: 'practice', instant: true, subjects: [prSub], questions: shuffleQs(qs), back: '#practice' });
   }
   function practiceSaved() {
     const saved = store.get('saved', []);
@@ -1404,7 +1413,13 @@
     const lastQ = EX.subjects.indexOf(s) === EX.subjects.length - 1 && i === list.length - 1;
     $('exNext').textContent = lastQ ? (EX.mode === 'practice' ? 'Finish' : 'Review ›') : 'Next ›';
     $('exNext').dataset.last = lastQ ? '1' : '';
-    $('exQ').innerHTML = esc(q.q).replace(/\n/g, '<br>') + (q.img ? `<img class="qimg" src="${esc(q.img)}" alt="Diagram for this question" loading="lazy">` : '');
+    const prevQ = i > 0 ? list[i - 1] : null, newPsg = q.p && (!prevQ || prevQ.pg !== q.pg);
+    if (newPsg) EX.psgOpen = true; // a new passage always opens, so it is read first
+    const grp = q.p ? list.filter(x => x.pg === q.pg) : [];
+    $('exQ').innerHTML = (q.p ? `<details class="psg" ${EX.psgOpen !== false ? 'open' : ''}><summary><b>${/cloze/i.test(q.t) ? 'Cloze passage' : 'Read the passage'}</b><span>${grp.length > 1 ? `Questions ${list.indexOf(grp[0]) + 1}–${list.indexOf(grp[grp.length - 1]) + 1}` : ''}</span><em class="psg-t">${EX.psgOpen !== false ? 'Hide' : 'Show'}</em></summary><div class="psg-b">${psgHtml(q.p)}</div></details>` : '') +
+      `<div class="qtx">${esc(q.q).replace(/\n/g, '<br>')}</div>` + (q.img ? `<img class="qimg" src="${esc(q.img)}" alt="Diagram for this question" loading="lazy">` : '');
+    const pd = $('exQ').querySelector('.psg');
+    if (pd) pd.addEventListener('toggle', () => { EX.psgOpen = pd.open; pd.querySelector('.psg-t').textContent = pd.open ? 'Hide' : 'Show'; });
     $('exOpts').innerHTML = q.o.map((o, j) => {
       let cls = mine === j ? 'on' : '';
       if (reveal) cls = j === q.a ? 'right' : j === mine ? 'wrong' : 'dim';
@@ -1564,7 +1579,7 @@
   function reviewHtml(list, skipUnanswered) {
     return list.filter(q => !(skipUnanswered && q.mine === undefined)).map((q, i) => {
       const a = q.mine, ok = a === q.a;
-      return `<div class="ri ${ok ? 'ok' : 'x'}"><div class="rh"><span class="rn">${i + 1}</span><span class="rs">${esc(q.s)}</span><span class="rv ${ok ? 'ok' : 'no'}">${ok ? 'Correct' : a === undefined || a === null ? 'Skipped' : 'Wrong'}</span></div><div class="q">${esc(q.q)}</div>${q.img ? `<img class="qimg" src="${esc(q.img)}" alt="" loading="lazy">` : ''}<div class="a"><div><span>Your answer</span><b class="${ok ? 'ok' : 'no'}">${a === undefined || a === null ? 'Not answered' : OPT[a] + '. ' + esc(q.o[a])}</b></div>${ok ? '' : `<div><span>Correct answer</span><b class="ok">${OPT[q.a]}. ${esc(q.o[q.a])}</b></div>`}</div>${q.e ? `<div class="e">${fmtExpl(q.e)}</div>` : ''}</div>`;
+      return `<div class="ri ${ok ? 'ok' : 'x'}"><div class="rh"><span class="rn">${i + 1}</span><span class="rs">${esc(q.s)}</span><span class="rv ${ok ? 'ok' : 'no'}">${ok ? 'Correct' : a === undefined || a === null ? 'Skipped' : 'Wrong'}</span></div>${q.p ? `<details class="psg sm"><summary><b>Passage</b><em class="psg-t">Show</em></summary><div class="psg-b">${psgHtml(q.p)}</div></details>` : ''}<div class="q">${esc(q.q)}</div>${q.img ? `<img class="qimg" src="${esc(q.img)}" alt="" loading="lazy">` : ''}<div class="a"><div><span>Your answer</span><b class="${ok ? 'ok' : 'no'}">${a === undefined || a === null ? 'Not answered' : OPT[a] + '. ' + esc(q.o[a])}</b></div>${ok ? '' : `<div><span>Correct answer</span><b class="ok">${OPT[q.a]}. ${esc(q.o[q.a])}</b></div>`}</div>${q.e ? `<div class="e">${fmtExpl(q.e)}</div>` : ''}</div>`;
     }).join('');
   }
   $('exTabs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (b) { EX.cur = { s: b.dataset.s, i: 0 }; drawExam(); } });

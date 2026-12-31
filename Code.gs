@@ -18,7 +18,7 @@ const TABS = {
   Roles: ['Role', 'Name', 'Perms'],
   Sessions: ['SessionID', 'Date', 'Subject', 'Slot', 'Code', 'StaffID', 'StartedAt', 'ClosesAt'],
   Attendance: ['Time', 'MemberID', 'Name', 'Subject', 'SessionID', 'Date', 'Slot'],
-  Questions: ['QID', 'Subject', 'Topic', 'Level', 'Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image', 'Status'],
+  Questions: ['QID', 'Subject', 'Topic', 'Level', 'Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image', 'Status', 'Passage'],
   Mocks: ['MockID', 'Title', 'Opens', 'Closes', 'ResultsAt', 'PerSubject', 'Minutes', 'Audience', 'Deadline'],
   MockQuestions: ['MockID', 'QID', 'Subject', 'Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image', 'StaffID', 'Updated', 'Topic'],
   Attempts: ['MockID', 'MemberID', 'Name', 'Subjects', 'StartedAt', 'EndsAt', 'SubmittedAt', 'Paper', 'Answers', 'Scores', 'Total'],
@@ -562,7 +562,7 @@ const MEMBER_API = {
   rapid(b, m) {
     if (!canStudy_(m)) return { ok: false, locked: true, msg: 'The rapid-fire quiz is part of App Access.' };
     const subj = String(b.subject || 'Mixed'), subs = SUBJECTS.indexOf(subj) >= 0 ? [subj] : String(m.Subjects || '').split(',').map(x => x.trim()).filter(x => SUBJECTS.indexOf(x) >= 0);
-    const pool = tab_('Questions').rows.filter(r => String(r.Status).toUpperCase() !== 'OFF' && !String(r.Image) && String(r.Question).length <= 220 && [r.A, r.B, r.C, r.D].every(o => String(o).length <= 60) && (subs.length ? subs.indexOf(String(r.Subject)) >= 0 : true) && String(r.Topic) !== 'Comprehension' && String(r.Topic) !== 'Cloze test');
+    const pool = tab_('Questions').rows.filter(r => String(r.Status).toUpperCase() !== 'OFF' && !String(r.Image) && !String(r.Passage || '') && String(r.Question).length <= 220 && [r.A, r.B, r.C, r.D].every(o => String(o).length <= 60) && (subs.length ? subs.indexOf(String(r.Subject)) >= 0 : true) && String(r.Topic) !== 'Comprehension' && String(r.Topic) !== 'Cloze test');
     for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
     return { ok: true, questions: pool.slice(0, 60).map(qView_) };
   },
@@ -618,9 +618,22 @@ const MEMBER_API = {
       const half = String(b.size) === 'half';
       const need = sj === 'English' ? (half ? 30 : 60) : (half ? 20 : 40);
       const pool = all.filter(r => String(r.Subject) === sj);
-      const fresh = shuffle_(pool.filter(r => !seen[String(r.QID)]));
-      const old = shuffle_(pool.filter(r => seen[String(r.QID)]));
-      out = out.concat(fresh.concat(old).slice(0, need).map(qView_));
+      // a passage and its questions count as one unit, so they are never split up or scattered
+      const units = qUnits_(pool), isNew = u => u.some(r => !seen[String(r.QID)]);
+      const order = shuffle_(units.filter(isNew)).concat(shuffle_(units.filter(u => !isNew(u))));
+      const pick = []; let got = 0;
+      if (sj === 'English') {
+        // like the real paper: passages first (full: 2 comprehension/summary + 1 cloze; half: 1 comprehension/summary)
+        const multi = order.filter(u => u.length > 1), want = half ? [['Comprehension', 'Summary'], 1, ['Cloze test'], 0] : [['Comprehension', 'Summary'], 2, ['Cloze test'], 1];
+        for (let w = 0; w < want.length; w += 2) multi.filter(u => want[w].indexOf(String(u[0].Topic)) >= 0).slice(0, want[w + 1]).forEach(u => { if (got + u.length <= need) { pick.push(u); got += u.length; } });
+        order.filter(u => u.length === 1).forEach(u => { if (got < need) { pick.push(u); got += u.length; } });
+      } else {
+        order.forEach(u => { if (got >= need) return; if (u.length > 1 && got + u.length > need + 2) return; pick.push(u); got += u.length; });
+      }
+      if (got < need) order.forEach(u => { if (got < need && pick.indexOf(u) < 0 && got + u.length <= need + 2) { pick.push(u); got += u.length; } });
+      // passages first, as in the real exam, then the single questions
+      const multi = pick.filter(u => u.length > 1), single = pick.filter(u => u.length === 1);
+      out = out.concat([].concat.apply([], multi.concat(single)).map(qView_));
     });
     return { ok: true, questions: out };
   },
@@ -744,7 +757,19 @@ const MEMBER_API = {
 };
 
 function qView_(r) {
-  return { id: String(r.QID), s: String(r.Subject), t: String(r.Topic), l: Number(r.Level) || 2, q: String(r.Question), o: [r.A, r.B, r.C, r.D].map(String), a: Math.max(0, 'ABCD'.indexOf(String(r.Answer).trim().toUpperCase())), e: String(r.Explanation || ''), img: String(r.Image || '') };
+  const v = { id: String(r.QID), s: String(r.Subject), t: String(r.Topic), l: Number(r.Level) || 2, q: String(r.Question), o: [r.A, r.B, r.C, r.D].map(String), a: Math.max(0, 'ABCD'.indexOf(String(r.Answer).trim().toUpperCase())), e: String(r.Explanation || ''), img: String(r.Image || '') };
+  const ps = String(r.Passage || '');
+  if (ps) { v.p = ps; v.pg = psgKey_(ps); }
+  return v;
+}
+/** Questions that share a passage (Comprehension, Cloze, Summary) get the same short key, so the app keeps them together. */
+function psgKey_(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return 'P' + (h >>> 0).toString(36); }
+/** Groups rows into units: a passage and all its questions stay together, in QID order. */
+function qUnits_(rows) {
+  const by = {}, units = [];
+  rows.forEach(r => { const ps = String(r.Passage || ''); if (!ps) { units.push([r]); return; } const k = psgKey_(ps); if (!by[k]) { by[k] = []; units.push(by[k]); } by[k].push(r); });
+  units.forEach(u => u.sort((a, b) => String(a.QID) < String(b.QID) ? -1 : 1));
+  return units;
 }
 
 function topicCounts_() {
@@ -1167,8 +1192,9 @@ const STAFF_API = {
   adminUpload(b) {
     // Adds new questions; a QID already in the bank is UPDATED in place (its Status, e.g. OFF, is kept).
     const rows = b.rows || [];
+    ensureCols_('Questions');
     const t = tab_('Questions');
-    textCols_('Questions', ['QID', 'Topic', 'Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image']);
+    textCols_('Questions', ['QID', 'Topic', 'Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image', 'Passage']);
     const at = {}; t.rows.forEach(r => at[String(r.QID)] = r);
     const out = [], upd = []; let skipped = 0, same = 0;
     rows.forEach(r => {
@@ -1177,17 +1203,18 @@ const STAFF_API = {
       if (!subj || !r.Topic || !r.Question || !r.A || !r.B || !r.C || !r.D || 'ABCD'.indexOf(ans) < 0 || ans.length !== 1) { skipped++; return; }
       const qid = String(r.QID || '').trim() || newId_('P');
       const vals = [qid, subj, clean_(r.Topic, 120), Math.min(3, Math.max(1, Number(r.Level) || 2)), clean_(r.Question, 3000), clean_(r.A, 600), clean_(r.B, 600), clean_(r.C, 600), clean_(r.D, 600), ans, clean_(r.Explanation, 2000), img_(r.Image)];
+      const psg = clean_(r.Passage, 8000);
       const ex = at[qid];
       if (ex) {
         if (ex._new) { skipped++; return; } // same QID twice in one file
-        const cur = TABS.Questions.slice(0, 12).map(h => String(ex[h]));
-        if (cur.join('\u0001') === vals.map(String).join('\u0001')) { same++; return; }
-        upd.push({ r: ex._r, vals: vals.concat([ex.Status || 'LIVE']) });
-        TABS.Questions.slice(0, 12).forEach((h, j) => ex[h] = vals[j]);
+        const cur = TABS.Questions.slice(0, 12).map(h => String(ex[h])).concat([String(ex.Passage || '')]);
+        if (cur.join('\u0001') === vals.map(String).concat([psg]).join('\u0001')) { same++; return; }
+        upd.push({ r: ex._r, vals: vals.concat([ex.Status || 'LIVE', psg]) });
+        TABS.Questions.slice(0, 12).forEach((h, j) => ex[h] = vals[j]); ex.Passage = psg;
         return;
       }
       at[qid] = { _new: true };
-      out.push(vals.concat(['LIVE']));
+      out.push(vals.concat(['LIVE', psg]));
     });
     upd.forEach(u => t.sh.getRange(u.r, 1, 1, u.vals.length).setValues([u.vals]));
     if (out.length) { const r0 = nextRow_(t.sh); room_(t.sh, r0 + out.length + 50); t.sh.getRange(r0, 1, out.length, out[0].length).setValues(out); }
@@ -1874,7 +1901,7 @@ function dateNews_() {
 function qod_() {
   const today = today_(), cache = CacheService.getScriptCache(), hit = cache.get('qod_' + today);
   if (hit) return JSON.parse(hit);
-  const rows = tab_('Questions').rows.filter(r => String(r.Status).toUpperCase() !== 'OFF' && !String(r.Image) && (Number(r.Level) || 2) <= 2 && String(r.Question).length <= 300);
+  const rows = tab_('Questions').rows.filter(r => String(r.Status).toUpperCase() !== 'OFF' && !String(r.Image) && !String(r.Passage || '') && (Number(r.Level) || 2) <= 2 && String(r.Question).length <= 300);
   if (!rows.length) return null;
   const day = Math.floor(new Date(today + 'T12:00:00Z').getTime() / 86400000);
   let pool = rows.filter(r => String(r.Subject) === SUBJECTS[day % SUBJECTS.length]);

@@ -1715,3 +1715,17 @@ html[data-theme="dark"] .bk5-steps .ok{color:#4ade80}
 .bk5-in .btn-line{min-height:32px;font-size:12px;padding:0 10px;border-radius:9px;cursor:pointer}
 .bk5-in .lnk{background:none;border:0;min-height:0;padding:0;color:var(--or);font-size:12px;font-weight:700}
 .topic .r5-rt{white-space:normal}.r5-ch{flex:0 0 auto}
+
+/* passages (Comprehension, Cloze, Summary) */
+.psg{background:var(--surf2);border:1px solid var(--line);border-radius:14px;margin:0 0 14px;overflow:hidden}
+.psg summary{list-style:none;display:flex;align-items:center;gap:8px;padding:11px 14px;cursor:pointer;font-size:13.5px;color:var(--head)}
+.psg summary::-webkit-details-marker{display:none}
+.psg summary span{flex:1;font-size:12px;color:var(--mut)}
+.psg summary em{font-style:normal;font-size:12px;font-weight:700;color:var(--or);border:1px solid var(--or);border-radius:999px;padding:2px 10px}
+.psg-b{max-height:46vh;overflow:auto;padding:2px 14px 12px;font:400 14.5px/1.65 Poppins,sans-serif;color:var(--txt);border-top:1px solid var(--line)}
+.psg-b p{margin:10px 0 0}
+.psg-b .gap{color:var(--or);font-weight:800}
+.psg.sm summary{padding:8px 12px;font-size:12.5px}
+.psg.sm .psg-b{max-height:32vh;font-size:13.5px}
+.qtx{font-weight:600}
+.psg.sm[open] .psg-t{display:none}
