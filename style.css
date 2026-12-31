@@ -1324,3 +1324,30 @@ body.dr-lock{overflow:hidden}
   .dr-nav a,.dr-row{font-size:13.5px;padding:6px 8px}
   .dr-nav .mic,.dr-row .mic{width:30px;height:30px}
 }
+
+/* ===================== v8: new countdown card + PSA word strip ===================== */
+.d5-hero{display:none}
+.d6-hero{background:#13235a;border:1px solid #24398a;border-radius:20px;padding:16px;color:#fff;position:relative;overflow:hidden}
+.d6-hero::after{content:"";position:absolute;right:-30px;top:-30px;width:120px;height:120px;border:18px solid rgba(255,255,255,.04);border-radius:50%}
+.d6-top{display:flex;gap:14px;align-items:center;position:relative;z-index:1}
+.d6-flip{flex:none;width:84px;height:92px;border-radius:14px;background:var(--or);display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;box-shadow:0 4px 0 #b83d06}
+.d6-flip::before{content:"";position:absolute;left:0;right:0;top:44%;height:2px;background:rgba(0,0,0,.18)}
+.d6-flip::after{content:"";position:absolute;left:-3px;right:-3px;top:calc(44% - 3px);height:8px;background:linear-gradient(90deg,#13235a 4px,transparent 4px,transparent calc(100% - 4px),#13235a calc(100% - 4px))}
+.d6-flip b{font:800 40px/1 Poppins,sans-serif;letter-spacing:-1px}.d6-flip b.sm{font-size:30px}
+.d6-flip small{font:700 10.5px Poppins,sans-serif;letter-spacing:2px;margin-top:4px;opacity:.95}
+.d6-tx{flex:1;min-width:0}
+.d6-tx>small{display:block;font-size:11.5px;font-weight:600;color:#9fb6e6;text-transform:uppercase;letter-spacing:.8px}
+.d6-tx>b{display:block;font:700 16px/1.25 Poppins,sans-serif;margin:2px 0 10px}
+.d6-goal{display:flex;justify-content:space-between;align-items:baseline;text-decoration:none;color:#c9d6f2;font-size:12px;margin-bottom:5px}
+.d6-goal em{font-style:normal;font-weight:700;color:#fff}
+.d6-segs{display:grid;grid-template-columns:repeat(10,1fr);gap:3px}
+.d6-segs i{height:7px;border-radius:2px;background:#2a3f86}.d6-segs i.on{background:#ffb21a}
+.d6-word{display:flex;gap:11px;align-items:flex-start;margin-top:10px;padding:11px 13px;border-radius:16px;background:var(--surf);border:1px solid var(--line);border-left:4px solid #ffb21a}
+.d6-mg{flex:none;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:rgba(255,178,26,.14);color:#ffb21a}
+.d6-mg svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.d6-word p{margin:0;font-size:13px;line-height:1.45;color:var(--ink)}
+.d6-word small{display:block;font:700 11px Poppins,sans-serif;color:#ffb21a;text-transform:uppercase;letter-spacing:.8px;margin-bottom:1px}
+html:not([data-theme="dark"]) .d6-word{background:#fff8e6}
+@media (max-width:600px){.d6-hero{padding:14px}.d6-flip{width:76px;height:84px}.d6-flip b{font-size:36px}.d6-tx>b{font-size:15px}}
+.d6-flip b{position:relative;z-index:2}
+.d6-flip::before{background:rgba(0,0,0,.12);height:1px;z-index:1}

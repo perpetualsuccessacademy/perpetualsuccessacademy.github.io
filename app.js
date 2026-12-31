@@ -502,12 +502,21 @@
   function todayCount() { const t = store.get('todayQ', { d: '', n: 0 }); return t.d === lagosYmd() ? t.n : 0; }
   function heroHtml() {
     const st = settings(), d = daysTo(st.utmeStart), m = todayMessage();
-    const big = d > 0 ? `${d} day${d > 1 ? 's' : ''} left` : lagosYmd() <= st.utmeEnd ? 'UTME is on!' : 'UTME is done';
-    const n = todayCount(), pct = Math.min(100, Math.round(n / GOAL * 100)), C2 = 2 * Math.PI * 26;
-    const goal = n >= GOAL ? `Goal done today: ${n} questions 🔥` : `Today's goal: ${n} of ${GOAL} questions`;
-    return `<div class="d5-hero"><div class="d5-hl"><small>UTME 2027</small><b>${esc(big)}</b><span>${esc(goal)}</span></div>
-      <svg class="d5-ring" viewBox="0 0 64 64" aria-label="${pct}% of today's goal"><circle cx="32" cy="32" r="26"/><circle class="v${pct ? '' : ' z'}" cx="32" cy="32" r="26" stroke-dasharray="${(C2 * pct / 100).toFixed(1)} ${C2.toFixed(1)}" transform="rotate(-90 32 32)"/><text x="32" y="37" text-anchor="middle">${pct}%</text></svg>
-      <p class="d5-word"><span>${m.kind === 'greet' ? 'From all of us at PSA' : "Today's word"}</span>${esc(m.text)}</p></div>`;
+    let when = ''; try { when = new Date(st.utmeStart + 'T00:00:00').toLocaleDateString('en-NG', { weekday: 'short', day: 'numeric', month: 'short' }); } catch (e) { }
+    const live = d <= 0 && lagosYmd() <= st.utmeEnd, done = d <= 0 && !live;
+    const num = d > 0 ? String(d) : live ? 'ON' : '✓', unit = d > 0 ? (d > 1 ? 'DAYS' : 'DAY') : live ? 'NOW' : 'DONE';
+    const head = d > 0 ? 'to UTME 2027' : live ? 'UTME is on' : 'UTME is done';
+    const sub = d > 0 ? (when ? 'Exam starts ' + when : 'Keep pushing') : live ? 'Stay calm. You are ready.' : 'Well done. Check your result.';
+    const n = todayCount(), segs = 10, fill = Math.min(segs, Math.floor(n / GOAL * segs));
+    const goal = n >= GOAL ? 'Goal done today 🔥' : "Today's goal";
+    const word = String(m.text || '').replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '');
+    return `<div class="d6-hero"><div class="d6-top">
+        <div class="d6-flip" aria-label="${esc(num + ' ' + unit)}"><b class="${num.length > 2 ? 'sm' : ''}">${esc(num)}</b><small>${esc(unit)}</small></div>
+        <div class="d6-tx"><small>${esc(head)}</small><b>${esc(sub)}</b>
+          <a class="d6-goal" href="#practice"><span>${esc(goal)}</span><em>${n}/${GOAL}</em></a>
+          <div class="d6-segs" aria-label="${n} of ${GOAL} questions today">${Array.from({ length: segs }, (_, i) => `<i class="${i < fill ? 'on' : ''}"></i>`).join('')}</div>
+        </div></div></div>
+      ${word ? `<div class="d6-word"><span class="d6-mg"><svg viewBox="0 0 24 24"><path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M16 9a3.5 3.5 0 0 1 0 6"/><path d="M18.5 6.5a7 7 0 0 1 0 11"/></svg></span><p><small>${m.kind === 'greet' ? 'From all of us at PSA' : "Today's word"}</small>${esc(word)}</p></div>` : ''}`;
   }
   function statChips() {
     const ts = store.get('tstat', {}), answered = Object.values(ts).reduce((a, v) => a + (v.n || 0), 0), right = Object.values(ts).reduce((a, v) => a + (v.c || 0), 0);
