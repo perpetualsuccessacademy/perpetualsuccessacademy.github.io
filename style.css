@@ -1695,7 +1695,7 @@ html[data-theme="dark"] .bk5-steps .ok{color:#4ade80}
 .bk7-art small{font:800 5cqw Poppins,sans-serif;letter-spacing:.12em;margin-top:3cqw;background:#0a1233;padding:1.2cqw 3cqw}
 .bk7-art b{font:400 var(--fs,17cqw)/1 Anton,Impact,sans-serif;letter-spacing:.03em;margin-top:6cqw;text-shadow:1.2cqw 1.2cqw 0 rgba(0,0,0,.45);overflow-wrap:normal;word-break:normal}
 .bk7-art em{font:900 7cqw Poppins,sans-serif;font-style:normal;letter-spacing:.1em;color:#0a1233;background:#ffb21a;padding:1cqw 5cqw;transform:rotate(-3deg);margin-top:4cqw}
-.bk7-n{position:absolute;right:8px;top:8px;min-width:26px;height:26px;border-radius:13px;background:#f7580e;color:#fff;font:800 12px/26px Poppins,sans-serif;font-style:normal;text-align:center;padding:0 7px;z-index:2}
+.bk7-n{position:absolute;right:8px;bottom:8px;min-width:26px;height:26px;border-radius:13px;background:#f7580e;color:#fff;font:800 12px/26px Poppins,sans-serif;font-style:normal;text-align:center;padding:0 7px;z-index:2}
 .bk7>b{font:700 14px/1.3 Poppins,sans-serif;color:var(--head);padding:10px 11px 2px}
 .bk7>small{font-size:11.5px;color:var(--mut);padding:0 11px 11px}
 .bk7-ban{display:flex;gap:14px;align-items:center;background:var(--surf);border:1px solid var(--line);border-radius:18px;padding:12px;margin:2px 0 12px}
