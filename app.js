@@ -2309,18 +2309,20 @@
     form.querySelectorAll('input,select,button,textarea').forEach(x => x.disabled = true);
     try {
       st.textContent = 'Reading the file…';
+      let pages = 0;
+      if (kind === 'full') { try { const lib = await pdfLib(); const doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise; pages = doc.numPages; doc.destroy(); } catch (e) { pages = 0; } }
       const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(new Error('Could not read the file.')); r.readAsDataURL(f); });
       const CH = 2400000, n = Math.ceil(b64.length / CH), up = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       let r;
       for (let i = 0; i < n; i++) {
         st.textContent = `Uploading… ${Math.round(i / n * 100)}% (don't close the app)`;
         for (let tries = 0; ; tries++) {
-          try { r = await api('adminBookChunk', { id: form.dataset.bkl, kind, up, i, n, data: b64.slice(i * CH, (i + 1) * CH) }, 'staff'); break; }
+          try { r = await api('adminBookChunk', { id: form.dataset.bkl, kind, up, i, n, pages: i === n - 1 ? pages : 0, data: b64.slice(i * CH, (i + 1) * CH) }, 'staff'); break; }
           catch (err) { if (tries >= 2) throw err; await new Promise(z => setTimeout(z, 2000)); }
         }
         if (!r.ok) throw new Error(r.msg);
       }
-      st.innerHTML = `✅ Uploaded (${(r.size / 1048576).toFixed(1)} MB).`;
+      st.innerHTML = `✅ Uploaded (${(r.size / 1048576).toFixed(1)} MB${r.pages ? ` · ${r.pages} pages, counted automatically` : ''}).`;
       loadPub(); if (PN.tab === 'books') setTimeout(pBooks, 900);
     } catch (err) { st.innerHTML = `<span class="err">${esc(err.message || errMsg(err))} Pick the file again to retry.</span>`; }
     form.querySelectorAll('input,select,button,textarea').forEach(x => x.disabled = false); inp.value = '';
@@ -2339,8 +2341,7 @@
     return `<label class="f">Title</label><input name="title" required maxlength="150" value="${esc(b.title || '')}" placeholder="e.g. Motion and Projectiles">
       <div class="bk5-two"><div><label class="f">Series</label><select name="series">${BK_SERIES.map(x => opt(x, b.series || 'Perpetual Materials')).join('')}</select></div>
       <div><label class="f">Category</label><select name="subject">${BK_CATS.concat(b.subject && !BK_CATS.includes(b.subject) ? [b.subject] : []).map(x => opt(x, b.subject || BK_CATS[0])).join('')}</select></div></div>
-      <div class="bk5-two"><div><label class="f">Book number</label><input name="no" maxlength="6" value="${esc(b.no || '')}" placeholder="e.g. 1"></div>
-      <div><label class="f">Pages</label><input name="pages" type="number" min="0" max="2000" value="${b.pages || ''}" placeholder="e.g. 42"></div></div>
+      <label class="f">Book number</label><input name="no" maxlength="6" value="${esc(b.no || '')}" placeholder="e.g. 1" style="max-width:160px">
       <label class="f">Short description</label><textarea name="desc" rows="3" maxlength="600" placeholder="What the book covers, in one or two sentences">${esc(b.desc || '')}</textarea>
       <label class="f">Cover picture link (optional)</label><input name="cover" maxlength="400" value="${esc(b.cover || '')}" placeholder="Leave empty to use the PSA cover design">
       <label class="f">Status</label><select name="status"><option value="SOON" ${b.status !== 'LIVE' && b.status !== 'HIDDEN' ? 'selected' : ''}>Coming soon (students see it, can't buy)</option><option value="LIVE" ${b.status === 'LIVE' ? 'selected' : ''}>On sale</option><option value="HIDDEN" ${b.status === 'HIDDEN' ? 'selected' : ''}>Hidden (students don't see it)</option></select>`;
@@ -2424,8 +2425,9 @@
       <div class="grid2" style="align-items:start"><div class="card"><h3 class="h3">Upload questions</h3>
       <p>Pick the question file (.csv) Claude sends each week. The questions go live for students immediately.</p>
       <input type="file" id="csvIn" accept=".csv,text/csv"><div id="csvOut" style="margin-top:12px"></div></div>
-      ${PN.role === 'OWNER' ? `<div class="card"><h3 class="h3">Retire old questions</h3><p class="note">Use this once per subject, after uploading the new PSA questions for it. Every old question in that subject is hidden from students. The new questions (IDs like PHY1-0001) stay. Nothing is deleted, and you can show any old question again from "Find and fix".</p>
-      <div class="accrow"><select id="rtSub" style="max-width:170px"><option value="">Pick a subject</option>${SUBJECTS.map(x => `<option>${esc(x)}</option>`).join('')}</select><button type="button" class="btn-line sm" id="rtChk">Check</button></div><div id="rtOut" style="margin-top:10px"></div></div>` : ''}
+      ${PN.role === 'OWNER' ? `<div class="card"><h3 class="h3">Hide all old questions</h3><p>This hides <b>every</b> old question in the app, in all subjects. Students will only see the new PSA questions (IDs like PHY1-0001).</p>
+      <p class="note">Nothing is deleted. The new question files you upload stay visible, before or after you do this. Any subject with no new questions yet will show "being written" until you upload its file.</p>
+      <button type="button" class="btn-line sm" id="rtChk">Step 1: Check how many</button><div id="rtOut" style="margin-top:10px"></div></div>` : ''}
       <div class="card"><h3 class="h3">File format</h3><p class="note">Columns: QID, Subject, Topic, Level, Question, A, B, C, D, Answer, Explanation, Image. Level is 1, 2 or 3. Answer is A, B, C or D. If a QID is already in the bank, that question is updated with the new version, so uploading a corrected file replaces the old questions. Uploading the same file twice is safe.</p><a class="btn btn-line" href="questions-template.csv" download>Download the template</a></div></div>`;
     const qfFind = async () => {
       const out = $('qfOut'); out.innerHTML = '<p class="note">Searching…</p>';
@@ -2454,23 +2456,20 @@
     };
     if ($('rtChk')) {
       const rtOut = $('rtOut');
-      $('rtSub').onchange = () => { rtOut.innerHTML = ''; };
       $('rtChk').onclick = async () => {
-        const s = $('rtSub').value; if (!s) { toast('Pick a subject first.'); return; }
         rtOut.innerHTML = '<p class="note">Checking…</p>';
         try {
-          const r = await api('adminRetireBank', { subject: s, check: 1 }, 'staff');
+          const r = await api('adminRetireBank', { check: 1 }, 'staff');
           if (!r.ok) { rtOut.innerHTML = `<p class="err">${esc(r.msg)}</p>`; return; }
-          if (!r.keep) { rtOut.innerHTML = `<p class="err">No new ${esc(s)} questions yet. Upload the new file first, then come back.</p>`; return; }
-          if (!r.old) { rtOut.innerHTML = `<p class="note">✅ ${esc(s)} is clean: ${r.keep} new questions, no old ones showing.</p>`; return; }
-          rtOut.innerHTML = `<p><b>${r.old}</b> old ${esc(s)} questions will be hidden. <b>${r.keep}</b> new ones stay.</p><button type="button" class="btn-or sm" id="rtGo">Hide the ${r.old} old questions</button>`;
+          if (!r.old) { rtOut.innerHTML = `<p>✅ All clean. No old questions are showing. ${r.keep} new PSA question${r.keep === 1 ? ' is' : 's are'} live.</p>`; return; }
+          rtOut.innerHTML = `<p><b>${r.old}</b> old questions are still showing to students. <b>${r.keep}</b> new PSA question${r.keep === 1 ? '' : 's'} will stay.</p><button type="button" class="btn-or sm" id="rtGo">Step 2: Hide all ${r.old} old questions</button>`;
           $('rtGo').onclick = async () => {
             const b = $('rtGo');
-            if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to confirm'; return; }
+            if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Step 3: Tap again to confirm'; return; }
             b.disabled = true; b.textContent = 'Hiding…';
             try {
-              const x = await api('adminRetireBank', { subject: s }, 'staff');
-              rtOut.innerHTML = x.ok ? `<p>✅ Done. ${x.retired} old ${esc(s)} questions hidden. Students now see the ${x.keep} new ones.</p>` : `<p class="err">${esc(x.msg)}</p>`;
+              const x = await api('adminRetireBank', {}, 'staff');
+              rtOut.innerHTML = x.ok ? `<p>✅ Done. ${x.retired} old questions are now hidden. Students see only the ${x.keep} new PSA question${x.keep === 1 ? '' : 's'}.</p>` : `<p class="err">${esc(x.msg)}</p>`;
               if (x.ok) loadPub();
             } catch (err) { rtOut.innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; }
           };

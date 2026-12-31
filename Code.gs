@@ -409,14 +409,14 @@ function handle_(b) {
       if (tok.pv !== pinMark_(st.PIN)) return json_({ ok: false, auth: false, msg: 'Your PIN was changed. Please log in again.' }); // a new PIN logs out every old session
       const staff = staffView_(st);
       if (b.asStudent && MEMBER_API[a]) return json_(previewApi_(a, b, staff));
-      if (!STAFF_API[a]) return json_({ ok: false, msg: 'Unknown request' });
+      if (!STAFF_API[a]) return json_({ ok: false, msg: 'This button needs the newest Code.gs. Upload the latest Code.gs to GitHub, wait 2 minutes, then reopen the app.' });
       if (!canDo_(staff, a)) return json_({ ok: false, msg: "Your staff role can't do this. Ask the owner." });
       return json_(STAFF_API[a](b, staff));
     }
     const mt = tab_('Members');
     const m = mt.rows.find(r => String(r.ID) === tok.k);
     if (!m || blocked_(m)) return json_({ ok: false, auth: false, msg: 'Your account is not active. Please contact PSA.' });
-    if (!MEMBER_API[a]) return json_({ ok: false, msg: 'Unknown request' });
+    if (!MEMBER_API[a]) return json_({ ok: false, msg: 'This button needs the newest Code.gs. Upload the latest Code.gs to GitHub, wait 2 minutes, then reopen the app.' });
     return json_(MEMBER_API[a](b, m, mt));
   } catch (err) {
     return json_({ ok: false, msg: 'Server error: ' + err.message });
@@ -1196,20 +1196,15 @@ const STAFF_API = {
   },
 
   adminRetireBank(b) {
-    // Owner only. Hides (Status OFF) every OLD question of one subject, so only the new PSA bank shows.
+    // Owner only. Hides (Status OFF) EVERY old question in the bank, all subjects, so only the new PSA bank shows.
     // New-bank questions have IDs like PHY1-0001, CHM2-0450 and are never touched. Nothing is deleted.
-    const subj = SUBJECTS.find(s => s.toLowerCase() === String(b.subject || '').trim().toLowerCase());
-    if (!subj) return { ok: false, msg: 'Pick a subject.' };
     const t = tab_('Questions'), col = TABS.Questions.indexOf('Status') + 1;
-    const mine = t.rows.filter(r => String(r.Subject) === subj);
-    const old = mine.filter(r => !NEW_QID_.test(String(r.QID)));
-    const keep = mine.length - old.length;
-    if (b.check) return { ok: true, old: old.filter(r => String(r.Status).toUpperCase() !== 'OFF').length, keep };
-    if (!keep) return { ok: false, msg: 'Upload the new ' + subj + ' questions first, so students are never left with an empty bank.' };
-    let n = 0;
-    old.forEach(r => { if (String(r.Status).toUpperCase() !== 'OFF') { t.sh.getRange(r._r, col).setValue('OFF'); n++; } });
+    const old = t.rows.filter(r => String(r.QID) && !NEW_QID_.test(String(r.QID)) && String(r.Status).toUpperCase() !== 'OFF');
+    const keep = t.rows.filter(r => NEW_QID_.test(String(r.QID))).length;
+    if (b.check) return { ok: true, old: old.length, keep };
+    old.forEach(r => t.sh.getRange(r._r, col).setValue('OFF'));
     CacheService.getScriptCache().remove('topics');
-    return { ok: true, retired: n, keep };
+    return { ok: true, retired: old.length, keep };
   },
 
   adminPost(b) { // videos, news, messages
@@ -1348,8 +1343,10 @@ const STAFF_API = {
     const old = String(row[col] || '');
     const file = folder.createFile(Utilities.newBlob(bytes, 'application/pdf', id + '-' + kind + '.pdf'));
     setCell_(t, row, col, file.getId());
+    const pages = Math.round(Number(b.pages) || 0);
+    if (kind === 'full' && pages > 0 && pages <= 5000) setCell_(t, row, 'Pages', pages);
     if (old) { try { DriveApp.getFileById(old).setTrashed(true); } catch (e) { } }
-    return { ok: true, done: true, size: bytes.length };
+    return { ok: true, done: true, size: bytes.length, pages: kind === 'full' && pages > 0 ? pages : 0 };
   },
 
   adminStaffList(b, staff) {
@@ -1680,8 +1677,8 @@ const STAFF_API = {
     const title = clean_(b.title, 150).trim();
     if (!title) return { ok: false, msg: 'Give the book a title.' };
     const st = String(b.status || 'SOON').toUpperCase(), status = ['LIVE', 'SOON', 'HIDDEN'].indexOf(st) >= 0 ? st : 'SOON';
-    const no = String(b.no || '').replace(/[^\w.-]/g, '').slice(0, 6), pages = Math.max(0, Math.min(2000, Math.round(Number(b.pages) || 0)));
-    const vals = { Title: title, Description: clean_(b.desc, 600), Cover: clean_(b.cover, 400), Series: clean_(b.series, 60).trim() || 'Perpetual Materials', Subject: clean_(b.subject, 40).trim(), BookNo: no, Pages: pages || '', Status: status, Updated: new Date() };
+    const no = String(b.no || '').replace(/[^\w.-]/g, '').slice(0, 6);
+    const vals = { Title: title, Description: clean_(b.desc, 600), Cover: clean_(b.cover, 400), Series: clean_(b.series, 60).trim() || 'Perpetual Materials', Subject: clean_(b.subject, 40).trim(), BookNo: no, Status: status, Updated: new Date() };
     const t = tab_('Books');
     if (!b.id) {
       const id = newId_('B');
