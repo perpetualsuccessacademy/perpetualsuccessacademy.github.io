@@ -118,6 +118,7 @@
 
   // ---------- router ----------
   const PAGES = ['home', 'login', 'join', 'dash', 'practice', 'full', 'free', 'exam', 'result', 'mock', 'tracker', 'books', 'videos', 'news', 'champions', 'staff', 'panel', 'me', 'library', 'notes', 'note', 'rapid', 'timetable', 'terms'];
+  const APP5 = ['practice', 'full', 'mock', 'me', 'tracker', 'result', 'library'];
   const NEED_MEMBER = ['dash', 'practice', 'full', 'mock', 'me', 'library', 'notes', 'note', 'rapid'];
   function route() {
     let p = (location.hash || '#home').slice(1).split('?')[0];
@@ -131,7 +132,7 @@
     if (p === 'staff' && S.stok) { p = 'panel'; history.replaceState(null, '', '#panel'); }
     PAGES.forEach(x => $('p-' + x).classList.toggle('hide', x !== p));
     markNav(); markTabs(p);
-    document.body.classList.toggle('on-dash', p === 'dash'); document.body.classList.toggle('on-note', p === 'note'); document.body.classList.toggle('on-home', p === 'home');
+    document.body.classList.toggle('on-dash', p === 'dash'); document.body.classList.toggle('on-app', APP5.includes(p)); document.body.classList.toggle('on-exam', p === 'exam'); document.body.classList.toggle('on-note', p === 'note'); document.body.classList.toggle('on-home', p === 'home');
     $('topLogin').classList.toggle('hide', !!S.tok || !!S.stok || p === 'login' || p === 'staff' || p === 'panel');
     $('nav').classList.remove('open'); $('menuBtn').setAttribute('aria-expanded', 'false');
     $('timer').classList.toggle('hide', !(p === 'exam' && EX && EX.end));
@@ -181,7 +182,7 @@
     if (p !== 'exam') {
       const v = S.pub && S.pub.videos && S.pub.videos[0];
       const seen = store.get('vidSeen', '');
-      if (v && p !== 'dash' && Date.now() - v.time < 3 * 86400000 && seen !== v.url) out.push(`<div class="banner red"><span>🔴 <b>New video:</b> ${esc(v.title)}</span><span><a class="btn btn-cr sm" href="${esc(v.url)}" target="_blank" rel="noopener" data-vid="${esc(v.url)}">Watch</a><button class="x" type="button" data-vid="${esc(v.url)}" aria-label="Dismiss">×</button></span></div>`);
+      if (v && p !== 'dash' && !APP5.includes(p) && Date.now() - v.time < 3 * 86400000 && seen !== v.url) out.push(`<div class="banner red"><span>🔴 <b>New video:</b> ${esc(v.title)}</span><span><a class="btn btn-cr sm" href="${esc(v.url)}" target="_blank" rel="noopener" data-vid="${esc(v.url)}">Watch</a><button class="x" type="button" data-vid="${esc(v.url)}" aria-label="Dismiss">×</button></span></div>`);
       const me = meV();
       const h = lagosHour(), mi = lagosMin();
       if (me && me.classActive && ((h === 22 && mi >= 45) || h === 23)) out.push(`<div class="banner nv"><span>🔥 <b>Don't forget your night study tonight.</b> Quiet hours are golden hours.</span></div>`);
@@ -463,6 +464,7 @@
     chat: '<path d="M4 5h16v11H9l-5 4z"/>',
     out: '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/>',
     pen: '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>',
+    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
     cal: '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
     note: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 11h7M9 14.5h7M9 18h4"/>',
     bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
@@ -544,6 +546,7 @@
   function drawMe() {
     const me = meV(); if (!me) return;
     $('dCard').innerHTML = idCard(me);
+    $('meStats').innerHTML = statChips().replace(/class="d5-stat"/g, 'class="r5-stat"');
     const plan = me.type === 'PREMIUM' ? (me.classActive ? 'Premium Class till ' + fmtD(me.classExpiry) : 'Premium Class expired') + (me.appExpiry ? ' · App till ' + fmtD(me.appExpiry) : '') : me.type === 'APP' ? (me.appActive ? 'App Access till ' + fmtD(me.appExpiry) : 'App Access expired') : 'Free account';
     const renew = me.type === 'PREMIUM' ? 'CLASS' : 'APP';
     const sv = store.get('saved', []).length, nw = store.get('wrongs', []).length;
@@ -1033,7 +1036,7 @@
       const plan = me.appActive ? 'Premium + App' : 'Premium Class';
       const act = me.classActive;
       return `<div class="idcard ${act ? '' : 'expired'}">
-        <div class="idtop"><img src="logo-white.png" alt=""><span>STUDENT ID · UTME 2027</span></div>
+        <div class="idtop"><img src="logo-white.png" alt=""><span>STUDENT ID</span></div>
         <div class="idbody">
           <button type="button" class="idav" data-avatar aria-label="Change avatar">${avatarSvg(me.avatar, me.name, 76)}<em>Change</em></button>
           <div class="idinfo"><h3>${esc(me.name)}</h3>
@@ -1237,24 +1240,44 @@
   function topicCounts() { return (S.pub && S.pub.topics) || {}; }
   function drawPractice() {
     const me = meV(); if (!me) return;
-    $('prLock').innerHTML = me.appActive ? '' : `<div class="alert warn"><span><b>🔒 Topic practice is part of App Access.</b> You can see every topic, but you need App Access to practise.</span><a class="btn btn-nv sm" href="#join" data-renew="${appItem()}">Get App Access</a></div>`;
-    $('prSubs').innerHTML = SUBJECTS.map(s => `<button type="button" class="tab ${s === prSub ? 'on' : ''}" data-s="${esc(s)}">${esc(s)}</button>`).join('');
-    const counts = topicCounts();
+    $('prLock').innerHTML = me.appActive ? '' : `<div class="r5-lock"><span class="mic c-or">${icon('lock')}</span><span><b>Topic practice is part of App Access</b><small>You can see every topic. Get App Access to practise them.</small></span><a class="btn btn-or sm" href="#join" data-renew="${appItem()}">Get access</a></div>`;
+    const counts = topicCounts(), stats = store.get('tstat', {});
+    $('prSubs').innerHTML = SUBJECTS.map(s => {
+      const n = Object.keys(counts).filter(k => k.startsWith(s + '|')).reduce((a, k) => a + counts[k], 0);
+      return `<button type="button" role="tab" aria-selected="${s === prSub}" class="tab ${s === prSub ? 'on' : ''}" data-s="${esc(s)}">${esc(s)}${n ? `<em>${n}</em>` : ''}</button>`;
+    }).join('');
     const extra = Object.keys(counts).filter(k => k.startsWith(prSub + '|')).map(k => k.split('|')[1]).filter(t => !window.SYLLABUS[prSub].includes(t));
-    const saved = store.get('saved', []);
-    const stats = store.get('tstat', {});
-    const wrongs = store.get('wrongs', []), weakN = weakTopics(3).length;
-    $('prTopics').innerHTML = (wrongs.length ? `<button type="button" class="topic redo" data-redo="1">❌ Redo my mistakes<span>${wrongs.length} to fix</span></button>` : '') +
-      (weakN ? `<button type="button" class="topic redo" data-weak="1">🎯 Practise my weak topics<span>${weakN} topic${weakN > 1 ? 's' : ''}</span></button>` : '') +
-      (saved.length ? `<button type="button" class="topic saved" data-saved="1">⭐ My saved questions<span>${saved.length} saved</span></button>` : '') +
-      window.SYLLABUS[prSub].concat(extra).map(t => {
-        const n = counts[prSub + '|' + t] || 0, st = stats[prSub + '|' + t];
-        return `<div class="tp"><button type="button" class="topic" data-t="${esc(t)}" ${n ? '' : 'disabled'}><span class="tn">${esc(t)}${st && st.n ? `<small>${Math.round(st.c / st.n * 100)}% of ${st.n} answered</small>` : ''}</span><span>${n ? n + ' questions' : 'Coming soon'}</span></button>${prOpen === t ? '<div class="lv" id="lvBox"><p class="note">Loading…</p></div>' : ''}</div>`;
-      }).join('');
-    if (prOpen) loadTopic(prOpen);
+    const all = window.SYLLABUS[prSub].concat(extra);
+    const live = all.filter(t => counts[prSub + '|' + t]), soon = all.filter(t => !counts[prSub + '|' + t]);
+    const qTot = live.reduce((a, t) => a + counts[prSub + '|' + t], 0);
+    const st = live.map(t => stats[prSub + '|' + t]).filter(Boolean), ans = st.reduce((a, x) => a + x.n, 0), cor = st.reduce((a, x) => a + x.c, 0);
+    $('prSum').innerHTML = `<div class="r5-sum"><div><b>${live.length}</b><small>topics ready</small></div><div><b>${qTot.toLocaleString('en-NG')}</b><small>questions</small></div><div><b>${ans ? Math.round(cor / ans * 100) + '%' : '–'}</b><small>your accuracy</small></div></div>`;
+    const saved = store.get('saved', []), wrongs = store.get('wrongs', []), weakN = weakTopics(3).length;
+    const qt = (k, ic, c, t, d) => `<button type="button" class="r5-qt" data-q="${k}"><span class="mic ${c}">${icon(ic)}</span><b>${t}</b><small>${d}</small></button>`;
+    $('prQuick').innerHTML = qt('redo', 'redo', 'c-rd', 'Mistakes', wrongs.length ? wrongs.length + ' to fix' : 'None yet') + qt('weak', 'target', 'c-bl', 'Weak topics', weakN ? weakN + ' topic' + (weakN > 1 ? 's' : '') : 'None yet') + qt('saved', 'star', 'c-yl', 'Saved', saved.length + ' saved') + qt('rapid', 'bolt', 'c-pu', 'Rapid fire', '60 seconds');
+    const qv = ($('prQ').value || '').trim().toLowerCase(), match = t => !qv || t.toLowerCase().includes(qv);
+    const row = (t, k) => {
+      const n = counts[prSub + '|' + t] || 0, x = stats[prSub + '|' + t], p = x && x.n ? Math.round(x.c / x.n * 100) : null;
+      const ring = p == null ? `<span class="r5-no">${k + 1}</span>` : `<span class="r5-pr ${p >= 70 ? 'g' : p >= 50 ? 'o' : 'r'}" style="--p:${p}"><i>${p}%</i></span>`;
+      return `<div class="tp${prOpen === t ? ' open' : ''}"><button type="button" class="topic r5-row" data-t="${esc(t)}" aria-expanded="${prOpen === t}">${ring}<span class="r5-rt"><b>${esc(t)}</b><small>${n} question${n > 1 ? 's' : ''}${x && x.n ? ` · ${x.n} answered` : ''}</small></span><i class="r5-ch">›</i></button>${prOpen === t ? '<div class="lv" id="lvBox"><p class="note">Loading…</p></div>' : ''}</div>`;
+    };
+    const liveF = live.filter(match), soonF = soon.filter(match);
+    $('prCount').textContent = live.length + ' of ' + all.length + ' ready';
+    $('prTopics').innerHTML = (liveF.length ? `<div class="r5-list">${liveF.map((t) => row(t, all.indexOf(t))).join('')}</div>` : (qv ? '' : '<div class="r5-empty">Questions for this subject are being written. Check back soon.</div>')) +
+      (soonF.length ? `<details class="r5-soon" ${qv ? 'open' : ''}><summary>Coming soon <span>${soonF.length} topic${soonF.length > 1 ? 's' : ''}</span></summary><div class="r5-soonl">${soonF.map(t => `<span>${esc(t)}</span>`).join('')}</div></details>` : '') +
+      (qv && !liveF.length && !soonF.length ? '<div class="r5-empty">No topic matches your search.</div>' : '');
+    if (prOpen && live.includes(prOpen)) loadTopic(prOpen);
   }
+  $('prQ').addEventListener('input', () => { prOpen = null; drawPractice(); });
+  $('prQuick').addEventListener('click', e => {
+    const b = e.target.closest('[data-q]'); if (!b) return;
+    const k = b.dataset.q;
+    if (k === 'rapid') { location.hash = '#rapid'; return; }
+    if (!meV().appActive) { S.plan = appItem(); S.joinItem = null; location.hash = '#join'; return; }
+    if (k === 'saved') practiceSaved(); else if (k === 'redo') practiceMistakes(); else if (k === 'weak') practiceWeak();
+  });
   $('prLock').addEventListener('click', e => { const a = e.target.closest('[data-renew]'); if (a) { S.plan = a.dataset.renew; S.joinItem = null; } });
-  $('prSubs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (b) { prSub = b.dataset.s; prOpen = null; drawPractice(); } });
+  $('prSubs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (b) { prSub = b.dataset.s; prOpen = null; $('prQ').value = ''; drawPractice(); } });
   $('prTopics').addEventListener('click', e => {
     if (e.target.closest('[data-saved]')) { practiceSaved(); return; }
     if (e.target.closest('[data-redo]')) { practiceMistakes(); return; }
@@ -1274,9 +1297,9 @@
       topicQs = d.questions;
       const seen = store.get('seen', {});
       const fresh = topicQs.filter(q => !seen[q.id]).length;
-      box.innerHTML = `<p class="note">${topicQs.length} questions · ${fresh} you haven't tried. They come mixed and shuffled, a new order every time.</p><div class="lvb">
-        <button type="button" class="btn-or" data-lv="all">Start practice (${topicQs.length} questions)</button>
-        ${fresh && fresh < topicQs.length ? `<button type="button" class="btn-line" data-lv="new">Only ones I haven't tried (${fresh})</button>` : ''}
+      box.innerHTML = `<p class="note">${topicQs.length} questions · ${fresh} you haven't tried yet. Shuffled into a new order every time, with the answer and explanation after each one.</p><div class="lvb">
+        <button type="button" class="btn-or" data-lv="all">Start · all ${topicQs.length}</button>
+        ${fresh && fresh < topicQs.length ? `<button type="button" class="btn-line" data-lv="new">New only (${fresh})</button>` : ''}
       </div>`;
     } catch (err) { const box = $('lvBox'); if (box) box.innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; }
   }
@@ -1296,16 +1319,22 @@
   }
 
   // ---------- full CBT ----------
-  let fullPicked = ['English'];
+  let fullPicked = ['English'], fullMode = 'full';
   function drawFull() {
     const me = meV(); if (!me) return;
     if (me.subjects && me.subjects.length === 4 && fullPicked.length === 1) fullPicked = me.subjects.slice();
-    $('fullLock').innerHTML = me.appActive ? '' : `<div class="alert warn"><span><b>🔒 Full CBT mocks are part of App Access.</b></span><a class="btn btn-nv sm" href="#join" data-renew="${appItem()}">Get App Access</a></div>`;
+    $('fullLock').innerHTML = me.appActive ? '' : `<div class="r5-lock"><span class="mic c-or">${icon('lock')}</span><span><b>CBT mocks are part of App Access</b><small>Practise under real exam conditions as often as you like.</small></span><a class="btn btn-or sm" href="#join" data-renew="${appItem()}">Get access</a></div>`;
+    const md = (k, t, q, tm) => `<button type="button" class="r5-mode ${fullMode === k ? 'on' : ''}" data-mode="${k}" aria-pressed="${fullMode === k}"><span class="r5-rad"></span><b>${t}</b><span class="r5-mq"><em>${q}</em> questions</span><span class="r5-mt">${tm}</span></button>`;
+    $('fullModes').innerHTML = md('full', 'Full mock', 180, '2 hours') + md('half', 'Half mock', 90, '1 hour');
     drawSubs($('fullSubs'), fullPicked);
+    $('fullGo').textContent = fullMode === 'half' ? 'Start half mock · 1 hour' : 'Start full mock · 2 hours';
+    const hist = store.get('history', []).filter(h => h.mode === 'full' && h.total != null).slice(0, 5);
+    $('fullHist').innerHTML = hist.length ? `<div class="r5-sech"><h4 class="mhd">Your recent mocks</h4><span>Best ${Math.max(...hist.map(h => h.total))}</span></div><div class="r5-list">${hist.map(h => `<div class="r5-row r5-hrow"><span class="r5-sc ${h.total >= 300 ? 'g' : h.total >= 200 ? 'o' : 'r'}">${h.total}</span><span class="r5-rt"><b>${esc(h.title)}</b><small>${esc(fmtD(h.at))} · ${Object.entries(h.per || {}).map(([k, v]) => esc(k.slice(0, 3)) + ' ' + v).join(' · ')}</small></span></div>`).join('')}</div>` : '';
   }
+  $('fullModes').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) { fullMode = b.dataset.mode; drawFull(); } });
   $('fullLock').addEventListener('click', e => { const a = e.target.closest('[data-renew]'); if (a) { S.plan = a.dataset.renew; S.joinItem = null; } });
   subClick($('fullSubs'), $('fullErr'), () => fullPicked, v => fullPicked = v);
-  $('fullGo').onclick = () => startFull(false);
+  $('fullGo').onclick = () => startFull(fullMode === 'half');
   $('halfGo').onclick = () => startFull(true);
   async function startFull(half) {
     const me = meV();
@@ -1348,6 +1377,7 @@
     EX.bySub = {}; subs.forEach(s => EX.bySub[s] = cfg.questions.filter(q => q.s === s));
     $('exSubmit').textContent = cfg.mode === 'practice' ? 'Finish' : 'Submit';
     $('exMapNote').textContent = cfg.instant ? 'Green: right · red: wrong.' : 'Green: answered.';
+    $('exSheet').classList.add('hide'); $('calc').classList.add('hide');
     location.hash = '#exam'; drawExam(); runTimer();
     clearInterval(autosave);
     clearInterval(startExam.keep);
@@ -1362,8 +1392,18 @@
     if (!EX) return;
     const { s, i } = EX.cur, list = EX.bySub[s], q = list[i], mine = EX.ans[key(s, i)];
     const reveal = EX.instant && mine !== undefined;
-    $('exTabs').innerHTML = EX.subjects.length > 1 ? EX.subjects.map(x => `<button type="button" class="tab ${x === s ? 'on' : ''}" data-s="${esc(x)}">${esc(x)}</button>`).join('') : `<span class="block nv" style="font-size:20px">${esc(EX.title)}</span>`;
-    $('exNo').textContent = `${s} · Question ${i + 1} of ${list.length}`;
+    const doneN = Object.keys(EX.ans).length, totN = EX.questions.length;
+    $('exTitle').textContent = EX.title;
+    $('exNo').textContent = EX.subjects.length > 1 ? `${s} · ${i + 1} of ${list.length}` : `Question ${i + 1} of ${list.length}`;
+    $('exTabs').innerHTML = EX.subjects.length > 1 ? EX.subjects.map(x => { const n = EX.bySub[x].length, d = EX.bySub[x].filter((_, j) => EX.ans[key(x, j)] !== undefined).length; return `<button type="button" class="tab ${x === s ? 'on' : ''}" data-s="${esc(x)}">${esc(x)}<em>${d}/${n}</em></button>`; }).join('') : '';
+    $('exTabs').classList.toggle('hide', EX.subjects.length < 2);
+    $('exQn').innerHTML = `<span>Question ${i + 1}</span>${EX.instant ? '' : `<span class="ex5-flag">${mine !== undefined ? 'Answered' : 'Not answered'}</span>`}`;
+    $('exProg').style.width = (totN ? Math.round(doneN / totN * 100) : 0) + '%';
+    $('exDone').textContent = doneN + '/' + totN;
+    $('exPrev').disabled = EX.subjects.indexOf(s) === 0 && i === 0;
+    const lastQ = EX.subjects.indexOf(s) === EX.subjects.length - 1 && i === list.length - 1;
+    $('exNext').textContent = lastQ ? (EX.mode === 'practice' ? 'Finish' : 'Review ›') : 'Next ›';
+    $('exNext').dataset.last = lastQ ? '1' : '';
     $('exQ').innerHTML = esc(q.q).replace(/\n/g, '<br>') + (q.img ? `<img class="qimg" src="${esc(q.img)}" alt="Diagram for this question" loading="lazy">` : '');
     $('exOpts').innerHTML = q.o.map((o, j) => {
       let cls = mine === j ? 'on' : '';
@@ -1372,7 +1412,7 @@
     }).join('');
     if (reveal) {
       const saved = store.get('saved', []).some(x => x.id === q.id);
-      $('exFeed').innerHTML = `<div class="feed ${mine === q.a ? 'ok' : 'no'}"><b>${mine === q.a ? '✅ Correct!' : '❌ Not quite. The answer is ' + OPT[q.a] + '.'}</b>${q.e ? `<div class="ex">${fmtExpl(q.e)}</div>` : ''}<div class="fb"><button type="button" class="btn-line sm" id="exSave">${saved ? '★ Saved' : '☆ Save'}</button><button type="button" class="btn-line sm" id="exReport">Report a mistake</button></div></div>`;
+      $('exFeed').innerHTML = `<div class="feed ${mine === q.a ? 'ok' : 'no'}"><b>${mine === q.a ? 'Correct!' : 'Not quite. The answer is ' + OPT[q.a] + '.'}</b>${q.e ? `<div class="ex">${fmtExpl(q.e)}</div>` : ''}<div class="fb"><button type="button" class="btn-line sm" id="exSave">${saved ? '★ Saved' : '☆ Save'}</button><button type="button" class="btn-line sm" id="exReport">Report a mistake</button></div></div>`;
     } else $('exFeed').innerHTML = '';
     $('exMap').innerHTML = list.map((qq, j) => {
       const a = EX.ans[key(s, j)];
@@ -1486,36 +1526,54 @@
     if (S.tok && EX.mode !== 'free') api('result', { mode: EX.mode, title: EX.title, subjects: EX.subjects.join(', '), scores: EX.subjects.map(s => s + ' ' + per[s].pct).join(', '), total: total == null ? per[EX.subjects[0]].pct + '%' : total }, 'member').catch(() => { });
     EX = null; location.hash = '#result'; drawResult();
   }
+  function ringSvg(pct, cls) {
+    const C2 = 2 * Math.PI * 52;
+    return `<svg viewBox="0 0 120 120" class="${cls || ''}" aria-hidden="true"><circle cx="60" cy="60" r="52" class="bg"/>${pct > 0 ? '' : '<!--'}<circle cx="60" cy="60" r="52" class="fg" stroke-dasharray="${(C2 * Math.max(0, Math.min(100, pct)) / 100).toFixed(1)} ${C2.toFixed(1)}" transform="rotate(-90 60 60)"/>${pct > 0 ? '' : '-->'}</svg>`;
+  }
   function drawResult() {
     const { ex, per, total } = RES;
-    const name = ex.name || 'Student';
+    const name = (ex.name || 'Student').split(' ')[0];
+    let pct, big, lab;
     if (total != null) {
-      const max = 400;
-      $('resTot').innerHTML = `${total}<small>/${max}</small>`;
-      $('resMsg').textContent = max === 400 ? (total >= 300 ? `Excellent, ${name}! That is a 300+ score.` : total >= 250 ? `Good work, ${name}. A little more and you hit 300.` : total >= 200 ? `Fair attempt, ${name}. Study the corrections and try again.` : `Don't give up, ${name}. Go through the corrections below.`) : `Well done, ${name}.`;
+      pct = total / 4; big = `${total}<small>/400</small>`; lab = Math.round(pct) + '%';
+      $('resMsg').textContent = total >= 300 ? `Excellent, ${name}! That is a 300+ score.` : total >= 250 ? `Good work, ${name}. A little more and you hit 300.` : total >= 200 ? `Fair attempt, ${name}. Study the corrections and try again.` : `Don't give up, ${name}. Go through the corrections below.`;
     } else {
-      const s0 = per[ex.subjects[0]], c = Object.values(per).reduce((a, x) => a + x.c, 0), n = Object.values(per).reduce((a, x) => a + x.n, 0), p = n ? Math.round(c / n * 100) : 0;
-      $('resTot').innerHTML = `${p}<small>%</small>`;
-      $('resMsg').textContent = `${c} right out of ${n} answered. ` + (p >= 80 ? `Strong, ${name}! You know this.` : p >= 50 ? `Getting there, ${name}. Read the explanations below.` : `This needs more work, ${name}. Study the corrections.`);
-      void s0;
+      const c = Object.values(per).reduce((a, x) => a + x.c, 0), n = Object.values(per).reduce((a, x) => a + x.n, 0);
+      pct = n ? Math.round(c / n * 100) : 0; big = `${pct}<small>%</small>`; lab = c + '/' + n;
+      $('resMsg').textContent = `${c} right out of ${n} answered. ` + (pct >= 80 ? `Strong, ${name}! You know this.` : pct >= 50 ? `Getting there, ${name}. Read the explanations below.` : `This needs more work, ${name}. Study the corrections.`);
     }
-    $('resBars').innerHTML = ex.subjects.map(s => `<div class="bar"><div class="l"><span>${esc(s)}</span><span>${per[s].pct}${total != null ? '/100' : '%'} · ${per[s].c} of ${per[s].n}</span></div><div class="t"><i style="width:${per[s].pct}%"></i></div></div>`).join('');
-    $('resActs').innerHTML = `<a class="btn btn-or" href="${esc(ex.back || '#dash')}">${ex.mode === 'practice' ? 'More practice' : 'Take another test'}</a><button class="btn-nv" id="resCopy" type="button">Copy my result</button>${ex.mode === 'free' ? '<a class="btn btn-line" href="#join">Get every topic</a>' : ''}`;
+    const lv = pct >= 70 ? 'g' : pct >= 50 ? 'o' : 'r';
+    $('resSub').textContent = ex.title;
+    $('resRing').className = 'rs5-ring ' + lv;
+    $('resRing').innerHTML = ringSvg(pct) + `<span>${lab}</span>`;
+    $('resTot').innerHTML = big;
+    $('resBars').innerHTML = ex.subjects.map(s => { const p = per[s].pct, c = p >= 70 ? 'g' : p >= 50 ? 'o' : 'r'; return `<div class="rs5-bar"><div class="l"><b>${esc(s)}</b><span><em class="${c}">${p}${total != null ? '/100' : '%'}</em> · ${per[s].c} of ${per[s].n}</span></div><div class="t"><i class="${c}" style="width:${Math.max(2, p)}%"></i></div></div>`; }).join('');
+    $('resActs').innerHTML = `<a class="btn btn-or" href="${esc(ex.back || '#dash')}">${ex.mode === 'practice' ? 'More practice' : 'Take another test'}</a><button class="btn-line" id="resCopy" type="button">Copy result</button>${ex.mode === 'free' ? '<a class="btn btn-line" href="#join">Get every topic</a>' : ''}`;
     $('resCopy').onclick = async () => {
       const txt = `PSA result (${ex.title})\nName: ${ex.name}\n` + ex.subjects.map(s => `${s}: ${per[s].pct}${total != null ? '/100' : '%'}`).join('\n') + (total != null ? `\nTotal: ${total}/400` : '');
       try { await navigator.clipboard.writeText(txt); toast('Copied. Paste it in your class group.'); } catch (e) { toast(txt); }
     };
-    $('resReview').innerHTML = reviewHtml(ex.subjects.flatMap(s => ex.bySub[s].map((q, i) => Object.assign({}, q, { mine: ex.ans[key(s, i)] }))), ex.mode === 'practice');
+    const list = ex.subjects.flatMap(s => ex.bySub[s].map((q, i) => Object.assign({}, q, { mine: ex.ans[key(s, i)] }))).filter(q => !(ex.mode === 'practice' && q.mine === undefined));
+    const wrongN = list.filter(q => q.mine !== q.a).length;
+    $('resRevN').textContent = `${list.length - wrongN} right · ${wrongN} wrong`;
+    $('resFilt').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.f === 'all'));
+    $('resReview').className = '';
+    $('resReview').innerHTML = reviewHtml(list, false);
   }
+  $('resFilt').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; $('resFilt').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); $('resReview').className = b.dataset.f === 'all' ? '' : 'f-' + b.dataset.f; });
   function reviewHtml(list, skipUnanswered) {
     return list.filter(q => !(skipUnanswered && q.mine === undefined)).map((q, i) => {
       const a = q.mine, ok = a === q.a;
-      return `<div class="ri ${ok ? '' : 'x'}"><div class="q">${esc(q.s)} ${i + 1}. ${esc(q.q)}</div>${q.img ? `<img class="qimg" src="${esc(q.img)}" alt="" loading="lazy">` : ''}<div class="a">Your answer: <b class="${ok ? 'ok' : 'no'}">${a === undefined || a === null ? 'Not answered' : OPT[a] + '. ' + esc(q.o[a])}</b>${ok ? '' : ` · Correct: <b class="ok">${OPT[q.a]}. ${esc(q.o[q.a])}</b>`}</div>${q.e ? `<div class="e">${fmtExpl(q.e)}</div>` : ''}</div>`;
+      return `<div class="ri ${ok ? 'ok' : 'x'}"><div class="rh"><span class="rn">${i + 1}</span><span class="rs">${esc(q.s)}</span><span class="rv ${ok ? 'ok' : 'no'}">${ok ? 'Correct' : a === undefined || a === null ? 'Skipped' : 'Wrong'}</span></div><div class="q">${esc(q.q)}</div>${q.img ? `<img class="qimg" src="${esc(q.img)}" alt="" loading="lazy">` : ''}<div class="a"><div><span>Your answer</span><b class="${ok ? 'ok' : 'no'}">${a === undefined || a === null ? 'Not answered' : OPT[a] + '. ' + esc(q.o[a])}</b></div>${ok ? '' : `<div><span>Correct answer</span><b class="ok">${OPT[q.a]}. ${esc(q.o[q.a])}</b></div>`}</div>${q.e ? `<div class="e">${fmtExpl(q.e)}</div>` : ''}</div>`;
     }).join('');
   }
   $('exTabs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (b) { EX.cur = { s: b.dataset.s, i: 0 }; drawExam(); } });
   $('exOpts').addEventListener('click', e => { const b = e.target.closest('.opt'); if (b && !b.disabled) pick(+b.dataset.j); });
-  $('exMap').addEventListener('click', e => { const b = e.target.closest('.n'); if (b) { EX.cur.i = +b.dataset.i; drawExam(); } });
+  $('exMap').addEventListener('click', e => { const b = e.target.closest('.n'); if (b) { EX.cur.i = +b.dataset.i; drawExam(); $('exSheet').classList.add('hide'); scrollTo(0, 0); } });
+  $('exMapBtn').onclick = () => $('exSheet').classList.remove('hide');
+  $('exSheetX').onclick = () => $('exSheet').classList.add('hide');
+  $('exSheet').addEventListener('click', e => { if (e.target.id === 'exSheet') $('exSheet').classList.add('hide'); });
+  $('exQuit').onclick = () => askSubmit();
   $('exFeed').addEventListener('click', e => {
     if (!EX) return;
     const q = EX.bySub[EX.cur.s][EX.cur.i];
@@ -1532,7 +1590,7 @@
       setTimeout(() => $('repNote') && $('repNote').focus(), 50);
     }
   });
-  $('exPrev').onclick = () => move(-1); $('exNext').onclick = () => move(1);
+  $('exPrev').onclick = () => { move(-1); scrollTo(0, 0); }; $('exNext').onclick = () => { if ($('exNext').dataset.last) { if (EX.mode === 'practice') askSubmit(); else $('exSheet').classList.remove('hide'); return; } move(1); scrollTo(0, 0); };
   $('exSubmit').onclick = askSubmit;
   resetModal();
   addEventListener('keydown', e => {
@@ -1575,18 +1633,21 @@
       return drawMock();
     }
     if (pend && (!mk || mk.id !== pend.mockId || mk.attempt === 'submitted')) store.set('pendingSubmit', null);
-    if (!mk) { box.innerHTML = `<h1 class="h1">PSA Mock</h1><div class="card"><p>No mock is scheduled right now. The next biweekly mock will show here.</p>${S.me && S.me.lastMock ? `<button class="btn-or" type="button" data-res="${esc(S.me.lastMock.id)}">See my last result</button>` : ''}</div>`; return; }
-    const info = `<div class="mockinfo"><div><b>${esc(fmtD(mk.opens))}</b><span>date</span></div><div><b>${esc(fmtHM(mk.opens))} – ${esc(fmtHM(mk.closes))}</b><span>start any time in this window</span></div><div><b>${esc(mk.perSubject * 4)} questions</b><span>${esc(mk.perSubject)} per subject</span></div><div><b>${esc(mk.minutes)} minutes</b><span>once you start</span></div><div><b>${esc(resWhen(mk))}</b><span>results for everyone</span></div></div>`;
+    if (!mk) { box.innerHTML = `<div class="mk5-hero"><span class="mk5-pill">No mock scheduled</span><h2>The next mock will show here</h2><p>PSA Mocks hold every 2 weeks. You'll get a notification when the next one is set.</p></div>${S.me && S.me.lastMock ? `<button class="btn-or r5-go" type="button" data-res="${esc(S.me.lastMock.id)}">See my last result</button>` : ''}`; return; }
+    const ir = (ic, c, t, d) => `<div class="r5-ir"><span class="mic ${c}">${icon(ic)}</span><span class="mtx"><b>${t}</b><small>${d}</small></span></div>`;
+    const info = `<div class="mgroup mk5-info">${ir('cal', 'c-or', esc(fmtHM(mk.opens)) + ' – ' + esc(fmtHM(mk.closes)), 'Start any time in this window')}${ir('doc', 'c-bl', esc(mk.perSubject * 4) + ' questions', esc(mk.perSubject) + ' per subject, English + 3')}${ir('clock', 'c-gr', esc(mk.minutes) + ' minutes', 'Your timer starts when you begin')}${ir('trophy', 'c-pu', 'Results at ' + esc(resWhen(mk)), 'Ranked with every PSA student')}</div>`;
+    const stTxt = !mk.allowed ? 'Not open to you' : mk.status === 'soon' ? 'Coming up' : mk.status === 'open' && mk.attempt !== 'submitted' && mk.attempt !== 'timeup' ? 'Open now' : mk.status === 'results' ? 'Results out' : mk.attempt === 'none' ? 'Closed' : 'Submitted';
+    const stCls = stTxt === 'Open now' ? 'live' : stTxt === 'Results out' ? 'res' : '';
     let act = '';
-    if (!mk.allowed) act = `<div class="alert warn"><span>${esc(mk.why)}</span>${me.type !== 'PREMIUM' ? '<a class="btn btn-nv sm" href="#join" data-renew="CLASS">Join the Premium Class</a>' : '<a class="btn btn-nv sm" href="#join" data-renew="CLASS">Renew</a>'}</div>`;
-    else if (mk.status === 'soon') act = `<div class="bigcount" data-to="${mk.opens}"></div><p>Opens <b>${esc(fmtT(mk.opens))}</b>. 9pm is a hard close, so start early to get your full ${esc(mk.minutes)} minutes.</p>`;
+    if (!mk.allowed) act = `<div class="r5-lock"><span class="mic c-or">${icon('lock')}</span><span><b>${esc(mk.why)}</b><small>PSA Mocks are for Premium Class students.</small></span>${me.type !== 'PREMIUM' ? '<a class="btn btn-or sm" href="#join" data-renew="CLASS">Join</a>' : '<a class="btn btn-or sm" href="#join" data-renew="CLASS">Renew</a>'}</div>`;
+    else if (mk.status === 'soon') act = `<div class="mk5-count"><small>Opens in</small><div class="bigcount" data-to="${mk.opens}"></div><p>${esc(fmtT(mk.opens))}. The window closes at ${esc(fmtHM(mk.closes))} sharp, so start early to get your full ${esc(mk.minutes)} minutes.</p></div>`;
     else if (mk.status === 'open' && mk.attempt !== 'submitted' && mk.attempt !== 'timeup') {
-      act = `<p><b>The mock is open.</b> It closes at ${esc(fmtHM(mk.closes))} sharp. <span class="bigcount inline" data-to="${mk.closes}"></span> left.</p>`;
+      act = `<div class="mk5-count live"><small>Closes in</small><div class="bigcount" data-to="${mk.closes}"></div><p>The window shuts at ${esc(fmtHM(mk.closes))} sharp.</p></div>`;
       if (mk.attempt === 'none' && mk.needSubjects) act += `<label class="f">Pick your subjects</label><div class="subs" id="mkSubs"></div><div class="err" id="mkErr"></div>`;
-      act += `<button class="btn-or big" type="button" id="mkStart">${mk.attempt === 'running' ? 'Continue my mock' : 'Start the mock'}</button>`;
-    } else if (mk.status !== 'results') act = `<div class="okbox"><b>✅ ${mk.attempt === 'none' ? 'This mock has closed.' : 'Submitted.'}</b> Results drop for everyone ${lagosYmd(mk.resultsAt) === lagosYmd(mk.opens) ? 'at ' : ''}${esc(resWhen(mk))}.</div><div class="bigcount" data-to="${mk.resultsAt}"></div>`;
-    else act = mk.attempt !== 'none' ? `<button class="btn-or big" type="button" data-res="${esc(mk.id)}">See my result</button>` : '<p>Results are out. You did not sit this mock.</p>';
-    box.innerHTML = `<p class="kalam" style="font-size:22px;margin:0;color:var(--or)">Every 2 weeks · ${esc(new Date(mk.opens).toLocaleDateString('en-NG', { timeZone: LAGOS, weekday: 'long' }))}</p><h1 class="h1">${esc(mk.title)}</h1>${info}<div class="card" style="margin-top:16px">${act}</div>${S.me.lastMock && S.me.lastMock.id !== mk.id ? `<button class="btn-line" type="button" data-res="${esc(S.me.lastMock.id)}" style="margin-top:14px">My last result: ${esc(S.me.lastMock.title)}</button>` : ''}`;
+      act += `<button class="btn-or r5-go" type="button" id="mkStart">${mk.attempt === 'running' ? 'Continue my mock' : 'Start the mock'}</button>`;
+    } else if (mk.status !== 'results') act = `<div class="mk5-count"><small>${mk.attempt === 'none' ? 'This mock has closed.' : 'Submitted. Well done.'} Results in</small><div class="bigcount" data-to="${mk.resultsAt}"></div><p>Results drop for everyone ${lagosYmd(mk.resultsAt) === lagosYmd(mk.opens) ? 'at ' : ''}${esc(resWhen(mk))}.</p></div>`;
+    else act = mk.attempt !== 'none' ? `<button class="btn-or r5-go" type="button" data-res="${esc(mk.id)}">See my result</button>` : '<div class="r5-empty">Results are out. You did not sit this mock.</div>';
+    box.innerHTML = `<div class="mk5-hero"><span class="mk5-pill ${stCls}">${stTxt}</span><h2>${esc(mk.title)}</h2><p>${esc(new Date(mk.opens).toLocaleDateString('en-NG', { timeZone: LAGOS, weekday: 'long', day: 'numeric', month: 'long' }))}</p></div>${act}<div class="r5-sech"><h4 class="mhd">How it works</h4></div>${info}${S.me.lastMock && S.me.lastMock.id !== mk.id ? `<button class="btn-line r5-go" type="button" data-res="${esc(S.me.lastMock.id)}">My last result: ${esc(S.me.lastMock.title)}</button>` : ''}`;
     if ($('mkSubs')) { if (me.subjects && me.subjects.length === 4) mockPicked = me.subjects.slice(); drawSubs($('mkSubs'), mockPicked); subClick($('mkSubs'), $('mkErr'), () => mockPicked, v => mockPicked = v); }
     if ($('mkStart')) $('mkStart').onclick = () => {
       if (mk.attempt === 'none') {
@@ -1634,26 +1695,26 @@
   const resWhen = mk => lagosYmd(mk.resultsAt) === lagosYmd(mk.opens) ? fmtHM(mk.resultsAt) : fmtD(mk.resultsAt) + ', ' + fmtHM(mk.resultsAt);
   async function showMockResult(id) {
     const box = $('mockBox');
-    box.innerHTML = '<p class="note">Loading your result…</p>';
+    box.innerHTML = '<div class="r5-empty">Loading your result…</div>';
     try {
       const d = await api('mockResult', { mockId: id }, 'member');
       if (!d.ok) { box.innerHTML = `<div class="card"><p>${esc(d.msg)}</p><a class="btn btn-line" href="#dash">Back</a></div>`; return; }
       const me = meV();
       const ord = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
       const st = d.stats || {}, beat = d.of > 1 ? Math.round((d.of - d.position) / (d.of - 1) * 100) : 100;
-      box.innerHTML = `<p class="kalam" style="font-size:22px;margin:0;color:var(--or)">${esc(fmtD(d.date))}</p><h1 class="h1">${esc(d.title)} result</h1>
-        <div class="resbig"><div class="score"><div class="v">${d.total}<small>/400</small></div><p style="font-weight:700;font-size:20px;margin:6px 0 0">${ord(d.position)} of ${d.of}</p></div>
-        <div class="card rstats">
-          <div><b>${st.avg != null ? st.avg : '–'}</b><span>class average</span></div>
-          <div><b>${st.best != null ? st.best : '–'}</b><span>highest score</span></div>
-          <div><b>${beat}%</b><span>of students you beat</span></div>
-          <div><b>${d.answered != null ? d.answered + '/' + d.review.length : '–'}</b><span>questions answered</span></div>
-        </div></div>
+      box.innerHTML = `<div class="mk5-hero"><span class="mk5-pill res">Result</span><h2>${esc(d.title)}</h2><p>${esc(fmtD(d.date))}</p></div>
+        <div class="rs5-hero"><div class="rs5-ring ${d.total >= 280 ? 'g' : d.total >= 200 ? 'o' : 'r'}">${ringSvg(d.total / 4)}<span>${ord(d.position)}</span></div><div class="rs5-txt"><div class="rs5-v">${d.total}<small>/400</small></div><p>${ord(d.position)} of ${d.of} students</p></div></div>
+        <div class="r5-stats">
+          <div><b>${st.avg != null ? st.avg : '–'}</b><small>class average</small></div>
+          <div><b>${st.best != null ? st.best : '–'}</b><small>highest score</small></div>
+          <div><b>${beat}%</b><small>you beat</small></div>
+          <div><b>${d.answered != null ? d.answered + '/' + d.review.length : '–'}</b><small>answered</small></div>
+        </div>
         ${breakdownHtml(d)}
-        <div class="row" style="margin:18px 0"><button class="btn-or" type="button" id="slipBtn">Get my result slip</button><a class="btn btn-line" href="#dash">Back to My PSA</a></div>
+        <div class="rs5-acts"><button class="btn-or" type="button" id="slipBtn">Get my result slip</button><a class="btn btn-line" href="#mock">Back</a></div>
         <div id="slipOut"></div>
-        <h2 class="h2" style="font-size:34px">Top 10</h2><div class="lb">${d.top.map((r, i) => `<div class="r ${r.name === me.name ? 'me' : ''}"><b>${i + 1}</b><span>${esc(r.name)}</span><span class="s">${r.total}</span></div>`).join('')}</div>
-        <h2 class="h2" style="font-size:34px;margin-top:26px">Corrections</h2>${reviewHtml(d.review.map(q => Object.assign({}, q, { mine: q.mine === null ? undefined : q.mine })))}`;
+        <div class="r5-sech"><h4 class="mhd">Top 10</h4></div><div class="lb">${d.top.map((r, i) => `<div class="r ${r.name === me.name ? 'me' : ''}"><b>${i + 1}</b><span>${esc(r.name)}</span><span class="s">${r.total}</span></div>`).join('')}</div>
+        <div class="r5-sech"><h4 class="mhd">Corrections</h4></div>${reviewHtml(d.review.map(q => Object.assign({}, q, { mine: q.mine === null ? undefined : q.mine })))}`;
       $('slipBtn').onclick = () => makeSlip(d, me, ord(d.position));
     } catch (err) { box.innerHTML = `<div class="card"><p class="err">${esc(errMsg(err))}</p></div>`; }
   }
@@ -1725,7 +1786,7 @@
       g.fillStyle = '#f7580e'; g.fillRect(cx + 330, y - 22, (cw - 470) * d.scores[s].score / 100, 16);
       y += 62;
     });
-    g.fillStyle = '#0c1c46'; g.font = '44px Anton, Impact, sans-serif'; g.fillText('UTME 2027: THE 300+ JOURNEY', 74, 1210);
+    g.fillStyle = '#0c1c46'; g.font = '44px Anton, Impact, sans-serif'; g.fillText('THE 300+ JOURNEY', 74, 1210);
     g.fillStyle = '#fff'; g.font = '600 26px Poppins, sans-serif'; g.fillText('Perpetual Success Academy · perpetualsuccessacademy.github.io', 74, 1262);
     cv.toBlob(blob => {
       const url = URL.createObjectURL(blob);
@@ -1740,20 +1801,23 @@
   // ---------- progress ----------
   function drawTracker() {
     flushPractice();
-    const done = store.get('topics', {}), hist = store.get('history', []), ts = store.get('tstat', {});
+    const done = store.get('topics', {}), hist = store.get('history', []);
     const weak = weakTopics(5), nw = store.get('wrongs', []).length;
-    $('weak').innerHTML = (weak.length ? `<div class="card weak"><h3 class="h3">My weak topics</h3><p class="note">Topics where you score under 70% (at least 5 questions answered). Work on these next.</p>${weak.map(w => `<div class="wk"><span><b>${esc(w.t)}</b><small>${esc(w.s)} · ${w.p}% of ${w.n}</small></span><button class="btn-line sm" type="button" data-wk="${esc(w.k)}">Open</button></div>`).join('')}<button class="btn-or" type="button" id="weakGo" style="width:100%;margin-top:10px">🎯 Practise my weak topics (mixed)</button></div>` : `<div class="card weak"><h3 class="h3">My weak topics</h3><p class="note">Answer at least 5 questions in a topic. Any topic where you score under 70% will show here.</p></div>`) +
-      (nw ? `<div class="card weak"><h3 class="h3">My mistakes</h3><p class="note">${nw} question${nw > 1 ? 's' : ''} you got wrong. Get one right and it leaves the list.</p><button class="btn-nv" type="button" id="redoGo" style="width:100%">❌ Redo my mistakes</button></div>` : '');
-    $('trk').innerHTML = SUBJECTS.map(s => {
+    const rows = SUBJECTS.map(s => {
       const topics = window.SYLLABUS[s], got = topics.filter(t => done[s + '|' + t]).length;
       const cov = Math.round(got / topics.length * 100);
       const recent = hist.filter(h => h.per && h.per[s] != null).slice(0, 3).map(h => h.per[s]);
       const avg = recent.length ? Math.round(recent.reduce((a, b) => a + b, 0) / recent.length) : null;
-      const ready = avg == null ? cov : Math.round(cov * 0.5 + avg * 0.5);
-      return `<details><summary><div><h3>${esc(s)}</h3><span class="note">${got} of ${topics.length} topics covered${avg != null ? ` · recent scores ${avg}%` : ' · take a test to sharpen this'}</span></div><div style="text-align:right"><div class="ready">${ready}%</div><span class="note">ready</span></div></summary>
-        <div class="bar" style="margin:10px 0"><div class="t"><i style="width:${cov}%;background:var(--or)"></i></div></div>
-        ${topics.map(t => `<label class="chk"><input type="checkbox" data-k="${esc(s + '|' + t)}" ${done[s + '|' + t] ? 'checked' : ''}>${esc(t)}</label>`).join('')}</details>`;
-    }).join('');
+      return { s, topics, got, cov, avg, ready: avg == null ? cov : Math.round(cov * 0.5 + avg * 0.5) };
+    });
+    const me = meV(), mine = rows.filter(r => !me || !me.subjects || !me.subjects.length || me.subjects.includes(r.s));
+    const overall = Math.round(mine.reduce((a, r) => a + r.ready, 0) / Math.max(1, mine.length));
+    const lvC = p => p >= 70 ? 'g' : p >= 40 ? 'o' : 'r';
+    $('trkHero').innerHTML = `<div class="tk5-hero"><div class="rs5-ring ${lvC(overall)}">${ringSvg(overall)}<span>${overall}%</span></div><div><small>Overall readiness</small><b>${overall >= 70 ? 'You are getting ready' : overall >= 40 ? 'Good progress, keep going' : 'Just getting started'}</b><p>Half from the topics you tick, half from your last 3 test scores in each subject.</p></div></div>`;
+    $('weak').innerHTML = `<div class="r5-sech"><h4 class="mhd">My weak topics</h4>${weak.length ? `<span>${weak.length} to work on</span>` : ''}</div>` + (weak.length ? `<div class="r5-list">${weak.map(w => `<button type="button" class="r5-row" data-wk="${esc(w.k)}"><span class="r5-pr r" style="--p:${w.p}"><i>${w.p}%</i></span><span class="r5-rt"><b>${esc(w.t)}</b><small>${esc(w.s)} · ${w.n} answered</small></span><i class="r5-ch">›</i></button>`).join('')}</div><button class="btn-or r5-go" type="button" id="weakGo">Practise my weak topics</button>` : `<div class="r5-empty">Answer at least 5 questions in a topic. Any topic where you score under 70% will show here.</div>`) +
+      (nw ? `<button class="btn-line r5-go" type="button" id="redoGo">Redo my mistakes · ${nw}</button>` : '');
+    $('trk').innerHTML = rows.map(r => `<details class="tk5"><summary><span class="r5-pr ${lvC(r.ready)}" style="--p:${r.ready}"><i>${r.ready}%</i></span><span class="r5-rt"><b>${esc(r.s)}</b><small>${r.got} of ${r.topics.length} topics ticked${r.avg != null ? ` · recent scores ${r.avg}%` : ''}</small><span class="tk5-bar"><i style="width:${r.cov}%"></i></span></span><i class="r5-ch">›</i></summary>
+        <div class="tk5-list">${r.topics.map(t => `<label class="chk5"><input type="checkbox" data-k="${esc(r.s + '|' + t)}" ${done[r.s + '|' + t] ? 'checked' : ''}><span>${esc(t)}</span></label>`).join('')}</div></details>`).join('');
   }
   $('weak').addEventListener('click', e => { if (e.target.closest('#weakGo')) { practiceWeak(); return; } if (e.target.closest('#redoGo')) { practiceMistakes(); return; } const b = e.target.closest('[data-wk]'); if (!b) return; const [s, t] = b.dataset.wk.split('|'); prSub = s; prOpen = t; location.hash = '#practice'; });
   $('trk').addEventListener('change', e => {

@@ -19,7 +19,6 @@
 <header class="top">
   <div class="wrap">
     <a href="#home" class="brand" aria-label="Perpetual Success Academy home"><img class="lg-dark" src="logo-dark.png" alt="Perpetual Success Academy"><img class="lg-light" src="logo-white.png" alt=""></a>
-    <span id="timer" class="timer hide">00:00</span>
     <a href="#login" class="top-login" id="topLogin">Log in</a>
     <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="nav" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <nav class="nav" id="nav" aria-label="Main"></nav>
@@ -207,31 +206,35 @@
 
 <!-- PRACTICE -->
 <section class="page hide" id="p-practice">
-  <div class="wrap">
-    <h1 class="h1">Topic practice</h1>
-    <p>PSA Practice Questions, written by PSA. Every level is open: start simple, finish with the hard ones.</p>
+  <div class="wrap narrow r5">
+    <div class="r5-head"><div><h1>Practice</h1><small>Topic by topic, with instant answers</small></div><button class="ibtn" type="button" data-drawer aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>
     <div id="prLock"></div>
-    <div class="tabs" id="prSubs"></div>
-    <div class="topics" id="prTopics"></div>
+    <div class="r5-chips" id="prSubs" role="tablist" aria-label="Subjects"></div>
+    <div id="prSum"></div>
+    <div class="r5-quick" id="prQuick"></div>
+    <div class="r5-sech"><h4 class="mhd">Topics</h4><span id="prCount"></span></div>
+    <div class="n5-search r5-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="prQ" type="search" placeholder="Search topics" aria-label="Search topics"></div>
+    <div id="prTopics"></div>
   </div>
 </section>
 
 <!-- FULL CBT -->
 <section class="page hide" id="p-full">
-  <div class="wrap grid2" style="align-items:start">
-    <div>
-      <h1 class="h1">Full CBT mock</h1>
-      <p>Exactly like JAMB: 180 questions, 2 hours. English 60, plus 40 each in your 3 subjects. Questions are mixed and shuffled.</p>
-      <ul><li>Every attempt brings questions you haven't seen yet, as long as the bank has them.</li><li>Scored out of 400, with corrections at the end.</li><li>Keys: <b>A B C D</b> answer, <b>N</b> next, <b>P</b> previous, <b>S</b> submit.</li></ul>
-      <div id="fullLock"></div>
+  <div class="wrap narrow r5">
+    <div class="r5-head"><div><h1>CBT mock</h1><small>Real JAMB conditions, scored out of 400</small></div><button class="ibtn" type="button" data-drawer aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>
+    <div id="fullLock"></div>
+    <div class="r5-modes" id="fullModes"></div>
+    <div class="r5-sech"><h4 class="mhd">Your subjects</h4><span>English + 3</span></div>
+    <div class="subs r5-subs" id="fullSubs"></div>
+    <div class="err" id="fullErr"></div>
+    <div class="mgroup r5-rules">
+      <div class="r5-ir"><span class="mic c-bl"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 16 0 8 8 0 0 0-16 0zM12 8v4l3 2"/></svg></span><span class="mtx"><b>Timed like the real exam</b><small>It submits itself when time runs out</small></span></div>
+      <div class="r5-ir"><span class="mic c-gr"><svg viewBox="0 0 24 24"><path d="M5 12l4 4L19 6"/></svg></span><span class="mtx"><b>Fresh questions every time</b><small>Ones you haven't seen come first</small></span></div>
+      <div class="r5-ir"><span class="mic c-or"><svg viewBox="0 0 24 24"><path d="M4 19h16M7 16V9M12 16V5M17 16v-4"/></svg></span><span class="mtx"><b>Score out of 400</b><small>Then full corrections with explanations</small></span></div>
     </div>
-    <div class="card">
-      <h2 style="font-size:30px;color:var(--head)">Pick your subjects</h2>
-      <div class="subs" id="fullSubs" style="margin-top:12px"></div>
-      <div class="err" id="fullErr"></div>
-      <button class="btn-or" id="fullGo" type="button" style="width:100%;font-size:18px">Start 2-hour mock</button>
-      <button class="btn-line" id="halfGo" type="button" style="width:100%;margin-top:10px">Short on time? Half mock: 90 questions · 1 hour</button>
-    </div>
+    <button class="btn-or r5-go" id="fullGo" type="button">Start full mock</button>
+    <button id="halfGo" type="button" hidden>Half mock</button>
+    <div id="fullHist"></div>
   </div>
 </section>
 
@@ -258,51 +261,64 @@
 
 <!-- EXAM -->
 <section class="page hide" id="p-exam">
-  <div class="wrap exam">
-    <div>
-      <div class="tabs" id="exTabs"></div>
-      <div class="card">
-        <div class="qno" id="exNo"></div>
-        <div class="qtext" id="exQ"></div>
-        <div class="opts" id="exOpts"></div>
-        <div id="exFeed"></div>
-        <div class="qnav"><button class="btn-line" id="exPrev" type="button">Previous</button><button class="btn-nv" id="exNext" type="button">Next</button></div>
+  <div class="ex5">
+    <div class="ex5-top">
+      <button class="ibtn" type="button" id="exQuit" aria-label="Finish or submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <div class="ex5-t"><b id="exTitle"></b><small id="exNo"></small></div>
+      <span id="timer" class="timer hide">00:00</span>
+      <button class="ex5-sub" id="exSubmit" type="button">Submit</button>
+    </div>
+    <div class="ex5-prog"><i id="exProg"></i></div>
+    <div class="ex5-tabs" id="exTabs"></div>
+    <div class="ex5-card">
+      <div class="ex5-qn" id="exQn"></div>
+      <div class="qtext" id="exQ"></div>
+      <div class="opts" id="exOpts"></div>
+      <div id="exFeed"></div>
+    </div>
+    <div class="ex5-bar">
+      <button type="button" id="exPrev" aria-label="Previous question">‹ Prev</button>
+      <button type="button" id="exMapBtn" class="ex5-mapbtn" aria-label="Question map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg><span id="exDone">0/0</span></button>
+      <button type="button" id="exNext" class="nx" aria-label="Next question">Next ›</button>
+    </div>
+    <div class="ex5-sheet hide" id="exSheet" role="dialog" aria-label="Question map">
+      <div class="ex5-sheet-in">
+        <div class="ex5-sh"><h3>Question map</h3><button class="ibtn" type="button" id="exSheetX" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <p class="note" id="exMapNote">Green: answered.</p>
+        <div class="grid" id="exMap"></div>
+        <button class="btn-line" id="calcBtn" type="button" style="width:100%;margin-top:14px">Calculator</button>
+        <div class="calc hide" id="calc"><output id="calcOut">0</output><div class="keys" id="calcKeys"></div></div>
       </div>
     </div>
-    <aside style="display:grid;gap:14px;align-content:start">
-      <div class="card map"><h3 style="font-size:20px;color:var(--head);margin-bottom:10px">Question map</h3><div class="grid" id="exMap"></div><p class="note" id="exMapNote">Green: answered.</p></div>
-      <button class="btn-nv" id="calcBtn" type="button">Calculator</button>
-      <div class="calc hide" id="calc"><output id="calcOut">0</output><div class="keys" id="calcKeys"></div></div>
-      <button class="btn-or" id="exSubmit" type="button" style="background:var(--bad)">Submit</button>
-    </aside>
   </div>
 </section>
 
 <!-- RESULT -->
 <section class="page hide" id="p-result">
-  <div class="wrap">
-    <div class="resbig">
-      <div class="score"><div class="v" id="resTot"></div><p id="resMsg" style="font-weight:600"></p></div>
-      <div class="card" style="display:grid;gap:14px;align-content:center" id="resBars"></div>
-    </div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;margin:20px 0" id="resActs"></div>
-    <h2 style="font-size:32px;color:var(--head);margin-bottom:12px">Corrections</h2>
+  <div class="wrap narrow r5">
+    <div class="r5-head"><div><h1>Your result</h1><small id="resSub"></small></div><button class="ibtn" type="button" data-drawer aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>
+    <div class="rs5-hero"><div class="rs5-ring" id="resRing"></div><div class="rs5-txt"><div class="rs5-v" id="resTot"></div><p id="resMsg"></p></div></div>
+    <div class="rs5-bars" id="resBars"></div>
+    <div class="rs5-acts" id="resActs"></div>
+    <div class="r5-sech"><h4 class="mhd">Corrections</h4><span id="resRevN"></span></div>
+    <div class="r5-chips sm" id="resFilt"><button type="button" class="on" data-f="all">All</button><button type="button" data-f="x">Wrong</button><button type="button" data-f="ok">Right</button></div>
     <div id="resReview"></div>
   </div>
 </section>
 
 <!-- BIWEEKLY MOCK -->
 <section class="page hide" id="p-mock">
-  <div class="wrap" id="mockBox"></div>
+  <div class="wrap narrow r5"><div class="r5-head"><div><h1>PSA Mock</h1><small>Every 2 weeks, ranked with everyone</small></div><button class="ibtn" type="button" data-drawer aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div><div id="mockBox"></div></div>
 </section>
 
 <!-- PROGRESS -->
 <section class="page hide" id="p-tracker">
-  <div class="wrap">
-    <h1 class="h1">My progress</h1>
+  <div class="wrap narrow r5">
+    <div class="r5-head"><div><h1>My progress</h1><small>Readiness, weak topics and the syllabus</small></div><button class="ibtn" type="button" data-drawer aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>
+    <div id="trkHero"></div>
     <div id="weak"></div>
-    <p>Tick each topic when you have studied it. Readiness mixes how much of the syllabus you've covered with your recent scores. Saved on this phone.</p>
-    <div class="trk" id="trk"></div>
+    <div class="r5-sech"><h4 class="mhd">Syllabus checklist</h4><span>Saved on this phone</span></div>
+    <div class="trk5" id="trk"></div>
   </div>
 </section>
 
@@ -438,20 +454,19 @@
 </section>
 <!-- ME -->
 <section class="page hide" id="p-me">
-  <div class="wrap narrow">
-    <h1 class="h1">Me</h1>
-    <p class="note" style="margin-top:-4px">Your account, progress and settings</p>
-    <div id="dCard" style="margin:16px 0 22px"></div>
+  <div class="wrap narrow r5">
+    <div class="r5-head"><div><h1>Me</h1><small>Your account, progress and settings</small></div><button class="ibtn" type="button" data-drawer aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>
+    <div id="dCard" style="margin:4px 0 14px"></div>
+    <div class="r5-stats" id="meStats"></div>
     <div id="meList"></div>
-    <p class="appver">PERPETUAL SUCCESS ACADEMY · UTME 2027<br>App version 3.0</p>
+    <p class="appver">PERPETUAL SUCCESS ACADEMY<br>App version 3.1</p>
   </div>
 </section>
 
 <!-- LIBRARY -->
 <section class="page hide" id="p-library">
-  <div class="wrap narrow">
-    <h1 class="h1">Learn</h1>
-    <p class="note" style="margin-top:-4px">Everything you study with</p>
+  <div class="wrap narrow r5">
+    <div class="r5-head"><div><h1>Learn</h1><small>Everything you study with</small></div><button class="ibtn" type="button" data-drawer aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>
     <div id="libList" style="margin-top:6px"></div>
   </div>
 </section>
