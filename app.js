@@ -118,7 +118,7 @@
 
   // ---------- router ----------
   const PAGES = ['home', 'login', 'join', 'dash', 'practice', 'full', 'free', 'exam', 'result', 'mock', 'tracker', 'books', 'videos', 'news', 'champions', 'staff', 'panel', 'me', 'library', 'notes', 'note', 'rapid', 'timetable', 'terms'];
-  const APP5 = ['practice', 'full', 'mock', 'me', 'tracker', 'result', 'library'];
+  const APP5 = ['practice', 'full', 'mock', 'me', 'tracker', 'result', 'library', 'books'];
   const NEED_MEMBER = ['dash', 'practice', 'full', 'mock', 'me', 'library', 'notes', 'note', 'rapid'];
   function route() {
     let p = (location.hash || '#home').slice(1).split('?')[0];
@@ -1828,15 +1828,36 @@
   });
 
   // ---------- books, videos, news ----------
+  let bkSub = 'All';
   async function drawBooks() {
+    if (!S.pub) $('booksList').innerHTML = '<div class="r5-empty">Loading books…</div>';
     await Promise.all([S.pub ? null : loadPub(), S.tok ? loadMe() : null]);
-    const books = (S.pub && S.pub.books) || [], owned = (S.me && S.me.books) || [];
-    $('booksList').innerHTML = books.length ? books.map(b => {
-      const mine = owned.includes(b.id);
-      return `<div class="book"><div class="cover">${b.cover ? `<img src="${esc(b.cover)}" alt="" loading="lazy">` : `<span>PSA</span><b>${esc(b.title)}</b>`}</div><div class="bi"><h3>${esc(b.title)}</h3><p>${esc(b.desc)}</p>
-        ${b.status !== 'LIVE' ? '<span class="pill">Coming soon</span>' : mine ? `<button class="btn-or" type="button" data-open="${esc(b.id)}">Read book</button>` : `<div class="row"><button class="btn-or" type="button" data-buy="${esc(b.id)}">Buy · ${naira(b.price)}</button>${b.sample && S.tok ? `<button class="btn-line sm" type="button" data-sample="${esc(b.id)}">Read free sample</button>` : ''}</div>`}</div></div>`;
-    }).join('') : `<div class="card"><h3 class="h3">PSA books are coming</h3><p>Our tutors are writing PSA books. They'll show here, each with its own price, as soon as they're ready.</p></div>`;
+    paintBooks();
   }
+  function paintBooks() {
+    const books = (S.pub && S.pub.books) || [], owned = (S.me && S.me.books) || [];
+    const mine = books.filter(b => owned.includes(b.id));
+    const subs = ['All'].concat(SUBJECTS.filter(x => books.some(b => b.subject === x)));
+    if (!subs.includes(bkSub)) bkSub = 'All';
+    const list = books.filter(b => bkSub === 'All' || b.subject === bkSub);
+    const series = [...new Set(list.map(b => b.series || 'PSA Books'))].sort((a, b) => (a === 'Perpetual Materials' ? 0 : 1) - (b === 'Perpetual Materials' ? 0 : 1));
+    const ord = (a, b) => String(a.subject).localeCompare(String(b.subject)) || (parseFloat(a.no) || 99) - (parseFloat(b.no) || 99) || String(a.title).localeCompare(String(b.title));
+    const card = b => {
+      const own = owned.includes(b.id);
+      const act = own ? `<button class="btn-or sm" type="button" data-open="${esc(b.id)}">Read</button>`
+        : b.status !== 'LIVE' ? '<span class="bk5-soon">Coming soon</span>'
+        : `<button class="btn-or sm" type="button" data-buy="${esc(b.id)}">Buy · ${naira(b.price)}</button>${b.sample && S.tok ? `<button class="btn-line sm" type="button" data-sample="${esc(b.id)}">Free sample</button>` : ''}`;
+      return `<div class="bk5-card">${bookCover(b, 'md')}<div class="bk5-ci"><small class="bk5-meta">${b.subject ? esc(b.subject) : esc(b.series)}${b.no ? ' · Book ' + esc(b.no) : ''}${b.pages ? ' · ' + b.pages + ' pages' : ''}</small><b>${esc(b.title)}</b>${b.desc ? `<p>${esc(b.desc)}</p>` : ''}<div class="bk5-act">${act}</div>${own ? '<span class="bk5-own">✓ In your library</span>' : ''}</div></div>`;
+    };
+    const sdesc = { 'Perpetual Materials': 'Full study books with worked examples, 50 practice questions and full solutions.', 'PSA Books': 'Other books written by PSA.' };
+    $('booksList').innerHTML = !books.length ? '<div class="r5-empty"><b>Books are coming</b><br>Our tutors are writing PSA books and Perpetual Materials. They will show here as soon as they are ready.</div>' :
+      (mine.length ? `<div class="r5-sech"><h4 class="mhd">My books</h4><span>${mine.length}</span></div><div class="bk5-shelf">${mine.map(b => `<button type="button" class="bk5-sh" data-open="${esc(b.id)}">${bookCover(b, 'md')}<span>${esc(b.title)}</span></button>`).join('')}</div>` : '') +
+      (subs.length > 2 ? `<div class="r5-chips" id="bkSubs" style="margin-top:14px">${subs.map(x => `<button type="button" class="tab ${x === bkSub ? 'on' : ''}" data-bks="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : '') +
+      series.map(se => `<div class="r5-sech"><h4 class="mhd">${esc(se)}</h4><span>${list.filter(b => (b.series || 'PSA Books') === se).length}</span></div>${sdesc[se] ? `<p class="bk5-sd">${esc(sdesc[se])}</p>` : ''}<div class="bk5-list">${list.filter(b => (b.series || 'PSA Books') === se).sort(ord).map(card).join('')}</div>`).join('') +
+      (!list.length ? '<div class="r5-empty">No books for this subject yet.</div>' : '') +
+      `<p class="bk5-note">Books open inside the PSA app only. Buy once and read any time on your account.</p>`;
+  }
+  $('booksList').addEventListener('click', e => { const c = e.target.closest('[data-bks]'); if (c) { bkSub = c.dataset.bks; paintBooks(); } });
   $('booksList').addEventListener('click', async e => {
     const buy = e.target.closest('[data-buy]'), open = e.target.closest('[data-open]');
     if (buy) { S.joinItem = 'BOOK:' + buy.dataset.buy; S.plan = S.joinItem; store.set('lastPay', null); location.hash = '#join'; }
@@ -1916,9 +1937,10 @@
     const perms = role === 'OWNER' ? ['over', 'pay', 'students', 'addstudent', 'class', 'mocks', 'mockq', 'bank', 'learn', 'posts', 'preview', 'access'] : (st.perms || ({ ADMIN: ['over', 'students', 'class', 'mocks', 'mockq', 'bank', 'learn', 'posts', 'preview'], AFFAIRS: ['over', 'pay', 'students', 'addstudent'] }[role]) || []);
     $('pnRole').textContent = role === 'TUTOR' ? st.subject + ' tutor' : (st.roleName || 'Staff');
     $('pnName').textContent = st.name;
-    const T = { over: 'Overview', pay: 'Payments', students: 'Students', class: 'Classes', mocks: 'Mocks', mockq: 'Mock questions', bank: 'Question bank', learn: 'Learn', posts: 'Posts', money: 'Money', set: 'Settings', team: 'Staff' };
+    const T = { over: 'Overview', pay: 'Payments', students: 'Students', class: 'Classes', mocks: 'Mocks', mockq: 'Mock questions', bank: 'Question bank', learn: 'Learn', books: 'Books', posts: 'Posts', money: 'Money', set: 'Settings', team: 'Staff' };
     const order = ['over', 'pay', 'students', 'class', 'mocks', 'mockq', 'bank', 'learn', 'posts'];
     let keys = order.filter(k => perms.includes(k) || (k === 'students' && perms.includes('addstudent')));
+    if (perms.includes('learn')) keys.splice(keys.indexOf('learn') + 1, 0, 'books');
     if (role === 'OWNER') keys = ['money'].concat(keys, ['set', 'team']);
     const tabs = role === 'TUTOR' ? [['class', 'Start class'], ['mockq', 'Mock questions']] : keys.length ? keys.map(k => [k, T[k]]) : [];
     const admin = role !== 'TUTOR' && perms.includes('preview');
@@ -1926,7 +1948,7 @@
     if (!tabs.length) { $('pnTabs').innerHTML = ''; body().innerHTML = '<div class="card"><p>Your staff role has no screens yet. Ask the owner to give your role some permissions in Admin → Staff.</p></div>'; return; }
     if (!PN.tab || !tabs.some(t => t[0] === PN.tab)) PN.tab = tabs[0][0];
     $('pnTabs').innerHTML = tabs.map(([k, l]) => `<button type="button" class="tab ${PN.tab === k ? 'on' : ''}" data-pt="${k}">${esc(l)}</button>`).join('') + (admin ? '<button type="button" class="tab svbtn" data-sv>👀 Student view</button>' : '');
-    ({ over: pOver, students: pStudents, class: pClass, mocks: pMocks, mockq: pMockQ, bank: pBank, learn: pLearn, posts: pPosts, set: pSet, team: pTeam, pay: pPay, money: pMoney })[PN.tab]();
+    ({ over: pOver, students: pStudents, class: pClass, mocks: pMocks, mockq: pMockQ, bank: pBank, learn: pLearn, books: pBooks, posts: pPosts, set: pSet, team: pTeam, pay: pPay, money: pMoney })[PN.tab]();
   }
   $('pnTabs').addEventListener('click', e => { if (e.target.closest('[data-sv]')) { startPreview(); return; } const b = e.target.closest('[data-pt]'); if (b) { PN.tab = b.dataset.pt; PN.edit = null; drawPanel(); } });
   const body = () => $('pnBody');
@@ -2200,11 +2222,7 @@
         <button class="btn-or" type="submit" style="margin-top:12px">Save whole timetable</button>
       </form>
       <div class="card"><h3 class="h3">Detailed summary notes</h3><p>Pick the notes file (.csv) Claude sends. Notes go live in Learn → Detailed summary notes straight away. Uploading a corrected file replaces those notes.</p><input type="file" id="notesIn" accept=".csv,text/csv"><div id="notesOut" style="margin-top:12px"></div><div id="noteFreeBox" style="margin-top:14px"></div><p class="note">Columns: NID, Subject, Topic, Title, Body (Free is optional). To give a note away free, type YES in its Free column in the Notes tab of the Sheet.</p></div>
-      <div class="card"><h3 class="h3">Books (in-app reader)</h3><p class="note">Upload each book as a PDF straight from here. It is stored privately: there is no public link. Buyers read the full book page by page inside the app with the PSA watermark, and nothing can be downloaded. The free sample is a separate short PDF (e.g. chapter 1). PDFs up to 25 MB.</p>
-        ${bk.books.map(b => `<form class="bkl" data-bkl="${esc(b.id)}"><b>${esc(b.title)}</b> <small class="note">${b.status === 'LIVE' ? 'On sale' : 'Coming soon'}</small>
-          <label class="bkup">Full book (PDF)<input type="file" accept="application/pdf,.pdf" data-up="full"></label><div class="bkst note" data-st="full">${b.uploaded ? '✅ Full book uploaded. Pick a new file to replace it.' : b.hasFile ? 'Linked from Google Drive (old way). Upload the PDF here to protect it.' : 'No full book yet.'}</div>
-          <label class="bkup">Free sample (PDF, optional)<input type="file" accept="application/pdf,.pdf" data-up="sample"></label><div class="bkst note" data-st="sample">${b.sampleUploaded ? '✅ Sample uploaded.' : 'No sample yet.'}</div>
-          <label class="f">Status</label><select name="status"><option value="SOON" ${b.status !== 'LIVE' ? 'selected' : ''}>Coming soon</option><option value="LIVE" ${b.status === 'LIVE' ? 'selected' : ''}>On sale</option></select><button class="btn-nv sm" type="submit" style="margin-top:8px">Save status</button></form>`).join('') || '<p class="note">No books yet. Add one in Posts.</p>'}
+      <div class="card"><h3 class="h3">Books and Perpetual Materials</h3><p>Books now have their own tab: add books, upload the PDFs, set prices and put them on sale.</p><button type="button" class="btn-nv sm" data-goto="books">Open Books</button></div>
       </div></div>`;
     $('ttForm').onsubmit = async ev => {
       ev.preventDefault();
@@ -2242,18 +2260,13 @@
     c.disabled = false;
   });
   document.addEventListener('click', async e => { const b = e.target.closest('[data-ttx]'); if (!b) return; try { const r = await api('adminTimetableRemove', { id: b.dataset.ttx }, 'staff'); if (r.ok) { toast('Removed'); loadPub(); pLearn(); } else toast(r.msg); } catch (err) { toast(errMsg(err)); } });
-  document.addEventListener('submit', async e => {
-    const f = e.target.closest('[data-bkl]'); if (!f) return; e.preventDefault();
-    const d = Object.fromEntries(new FormData(f).entries());
-    try { const r = await api('adminBookLinks', { id: f.dataset.bkl, sample: d.sample, file: d.file, status: d.status }, 'staff'); if (!r.ok) { toast(r.msg); return; } toast('✅ Status saved'); loadPub(); pLearn(); } catch (err) { toast(errMsg(err)); }
-  });
   document.addEventListener('change', async e => {
     const inp = e.target.closest('[data-up]'); if (!inp) return;
     const form = inp.closest('[data-bkl]'), kind = inp.dataset.up, st = form.querySelector(`[data-st="${kind}"]`), f = inp.files[0];
     if (!f) return;
     if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') { st.innerHTML = '<span class="err">Pick a PDF file.</span>'; inp.value = ''; return; }
     if (f.size > 25 * 1024 * 1024) { st.innerHTML = '<span class="err">That PDF is over 25 MB. Compress it first (e.g. ilovepdf.com → Compress PDF).</span>'; inp.value = ''; return; }
-    form.querySelectorAll('input,select,button').forEach(x => x.disabled = true);
+    form.querySelectorAll('input,select,button,textarea').forEach(x => x.disabled = true);
     try {
       st.textContent = 'Reading the file…';
       const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(new Error('Could not read the file.')); r.readAsDataURL(f); });
@@ -2267,10 +2280,80 @@
         }
         if (!r.ok) throw new Error(r.msg);
       }
-      st.innerHTML = `✅ Uploaded (${(r.size / 1048576).toFixed(1)} MB). Students can read it now.`;
-      loadPub();
+      st.innerHTML = `✅ Uploaded (${(r.size / 1048576).toFixed(1)} MB).`;
+      loadPub(); if (PN.tab === 'books') setTimeout(pBooks, 900);
     } catch (err) { st.innerHTML = `<span class="err">${esc(err.message || errMsg(err))} Pick the file again to retry.</span>`; }
-    form.querySelectorAll('input,select,button').forEach(x => x.disabled = false); inp.value = '';
+    form.querySelectorAll('input,select,button,textarea').forEach(x => x.disabled = false); inp.value = '';
+  });
+  // ---------- Books & Perpetual Materials (staff) ----------
+  const BK_SERIES = ['Perpetual Materials', 'PSA Books'];
+  function bookCover(b, size) {
+    if (b.cover) return `<div class="bk5-cv ${size || ''} img"><img src="${esc(b.cover)}" alt="" loading="lazy"></div>`;
+    const pm = (b.series || '') === 'Perpetual Materials';
+    return `<div class="bk5-cv ${size || ''} ${pm ? 'pm' : 'ps'}" aria-hidden="true"><div class="cv-top"><img src="logo-white.png" alt=""><span class="cv-k">${pm ? 'PERPETUAL MATERIALS' : 'PSA BOOKS'}</span></div><div class="cv-mid">${b.subject ? `<span class="cv-s">${esc(b.subject.toUpperCase())}</span>` : ''}<span class="cv-t">${esc(b.title)}</span></div>${b.no ? `<span class="cv-n">BOOK ${esc(b.no)}</span>` : '<span></span>'}</div>`;
+  }
+  function bkForm(b) {
+    b = b || {};
+    const opt = (v, cur) => `<option ${v === cur ? 'selected' : ''}>${esc(v)}</option>`;
+    return `<label class="f">Title</label><input name="title" required maxlength="150" value="${esc(b.title || '')}" placeholder="e.g. Motion and Projectiles">
+      <div class="bk5-two"><div><label class="f">Series</label><select name="series">${BK_SERIES.map(x => opt(x, b.series || 'Perpetual Materials')).join('')}</select></div>
+      <div><label class="f">Subject</label><select name="subject"><option value="">— none —</option>${SUBJECTS.map(x => opt(x, b.subject)).join('')}</select></div></div>
+      <div class="bk5-two"><div><label class="f">Book number</label><input name="no" maxlength="6" value="${esc(b.no || '')}" placeholder="e.g. 1"></div>
+      <div><label class="f">Pages</label><input name="pages" type="number" min="0" max="2000" value="${b.pages || ''}" placeholder="e.g. 42"></div></div>
+      <label class="f">Short description</label><textarea name="desc" rows="3" maxlength="600" placeholder="What the book covers, in one or two sentences">${esc(b.desc || '')}</textarea>
+      <label class="f">Cover picture link (optional)</label><input name="cover" maxlength="400" value="${esc(b.cover || '')}" placeholder="Leave empty to use the PSA cover design">
+      <label class="f">Status</label><select name="status"><option value="SOON" ${b.status !== 'LIVE' && b.status !== 'HIDDEN' ? 'selected' : ''}>Coming soon (students see it, can't buy)</option><option value="LIVE" ${b.status === 'LIVE' ? 'selected' : ''}>On sale</option><option value="HIDDEN" ${b.status === 'HIDDEN' ? 'selected' : ''}>Hidden (students don't see it)</option></select>`;
+  }
+  async function pBooks() {
+    body().innerHTML = '<div class="card"><p class="note">Loading books…</p></div>';
+    let d; try { d = await api('adminBookList', {}, 'staff'); } catch (err) { body().innerHTML = `<div class="card"><p class="err">${esc(errMsg(err))}</p></div>`; return; }
+    if (!d.ok) { body().innerHTML = `<div class="card"><p class="err">${esc(d.msg)}</p></div>`; return; }
+    const owner = PN.role === 'OWNER', books = d.books.slice().sort((a, b) => (a.series === 'Perpetual Materials' ? 0 : 1) - (b.series === 'Perpetual Materials' ? 0 : 1) || String(a.subject).localeCompare(String(b.subject)) || (parseFloat(a.no) || 99) - (parseFloat(b.no) || 99));
+    const live = books.filter(b => b.status === 'LIVE').length, sold = books.reduce((a, b) => a + b.sold, 0);
+    const stLab = { LIVE: ['On sale', 'ok'], SOON: ['Coming soon', 'soon'], HIDDEN: ['Hidden', 'off'] };
+    const steps = b => [[!!b.uploaded || !!b.hasFile, 'PDF uploaded'], [b.price > 0, 'Price set'], [b.status === 'LIVE', 'On sale']];
+    body().innerHTML = `<div class="bk5-top card"><div><h3 class="h3">Books and Perpetual Materials</h3><p class="note">Add a book, upload its PDF, ${owner ? 'set your price' : 'ask the owner to set the price'}, then put it on sale. Students buy it in the app (Learn → PSA Books) and read it in the protected reader: no download, PSA watermark on every page.</p></div>
+        <div class="bk5-kpi"><div><b>${books.length}</b><small>books</small></div><div><b>${live}</b><small>on sale</small></div><div><b>${sold}</b><small>copies sold</small></div></div>
+        <button type="button" class="btn-or" id="bkAddBtn">+ Add a book</button>
+        <form class="bk5-add hide" id="bkAdd"><h3 class="h3">New book</h3>${bkForm()}<p class="note">After adding it, upload the PDF${owner ? ' and set the price' : ''} below. A new book starts with no price.</p><div class="row"><button type="submit" class="btn-or">Add book</button><button type="button" class="btn-line" id="bkAddX">Cancel</button></div></form></div>
+      ${books.map(b => `<form class="card bk5" data-bkl="${esc(b.id)}" data-bke="${esc(b.id)}">
+        <div class="bk5-row">${bookCover(b, 'sm')}<div class="bk5-info"><div class="bk5-badges"><span class="bk5-st ${stLab[b.status][1]}">${stLab[b.status][0]}</span>${b.sold ? `<span class="bk5-sold">${b.sold} sold</span>` : ''}</div>
+          <b class="bk5-t">${esc(b.title)}</b><small>${esc(b.series)}${b.subject ? ' · ' + esc(b.subject) : ''}${b.no ? ' · Book ' + esc(b.no) : ''}${b.pages ? ' · ' + b.pages + ' pages' : ''}</small>
+          <div class="bk5-steps">${steps(b).map(([ok, t]) => `<span class="${ok ? 'ok' : ''}">${ok ? '✓' : '○'} ${t}</span>`).join('')}</div></div></div>
+        <div class="bk5-price">${owner ? `<label class="f" for="bp_${esc(b.id)}">Price (₦)</label><div class="bk5-pr"><input id="bp_${esc(b.id)}" data-price inputmode="numeric" value="${b.price || ''}" placeholder="e.g. 2500"><button type="button" class="btn-nv sm" data-setprice="${esc(b.id)}">Save price</button></div>` : `<span class="note">Price: <b>${b.price ? naira(b.price) : 'not set yet'}</b> · only the owner can change prices.</span>`}</div>
+        <div class="bk5-files">
+          <label class="bkup">Full book (PDF)<input type="file" accept="application/pdf,.pdf" data-up="full"></label><div class="bkst note" data-st="full">${b.uploaded ? '✅ Full book uploaded. Pick a new file to replace it.' : b.hasFile ? 'Linked from Google Drive (old way). Upload the PDF here to protect it.' : 'No PDF yet.'}</div>
+          <label class="bkup">Free sample (PDF, optional)<input type="file" accept="application/pdf,.pdf" data-up="sample"></label><div class="bkst note" data-st="sample">${b.sampleUploaded ? '✅ Sample uploaded.' : 'No sample. A short chapter helps students decide.'}</div>
+        </div>
+        <div class="bk5-quick">${b.status !== 'LIVE' ? `<button type="button" class="btn-or sm" data-bkst="LIVE">Put on sale</button>` : `<button type="button" class="btn-line sm" data-bkst="SOON">Take off sale</button>`}${b.status !== 'HIDDEN' ? '<button type="button" class="btn-line sm" data-bkst="HIDDEN">Hide</button>' : '<button type="button" class="btn-line sm" data-bkst="SOON">Show as coming soon</button>'}</div>
+        <details class="bk5-edit"><summary>Edit details</summary>${bkForm(b)}<button type="submit" class="btn-nv" style="margin-top:10px">Save details</button></details>
+      </form>`).join('') || '<div class="card"><p class="note">No books yet. Tap “Add a book” to create the first one.</p></div>'}`;
+    $('bkAddBtn').onclick = () => { $('bkAdd').classList.remove('hide'); $('bkAddBtn').classList.add('hide'); $('bkAdd').querySelector('input').focus(); };
+    $('bkAddX').onclick = () => { $('bkAdd').classList.add('hide'); $('bkAddBtn').classList.remove('hide'); };
+    $('bkAdd').onsubmit = async ev => {
+      ev.preventDefault(); const f = ev.target, v = Object.fromEntries(new FormData(f).entries());
+      if (v.status === 'LIVE') v.status = 'SOON';
+      f.querySelector('[type=submit]').disabled = true;
+      try { const r = await api('adminBookSave', v, 'staff'); if (!r.ok) { toast(r.msg); f.querySelector('[type=submit]').disabled = false; return; } toast('✅ Book added. Now upload its PDF.'); loadPub(); pBooks(); } catch (err) { toast(errMsg(err)); f.querySelector('[type=submit]').disabled = false; }
+    };
+  }
+  async function bkSave(form, over) {
+    const v = Object.fromEntries([...form.querySelectorAll('.bk5-edit [name]')].map(x => [x.name, x.value]));
+    Object.assign(v, over || {}, { id: form.dataset.bke });
+    try { const r = await api('adminBookSave', v, 'staff'); if (!r.ok) { toast(r.msg); return false; } toast('✅ Saved'); loadPub(); pBooks(); return true; } catch (err) { toast(errMsg(err)); return false; }
+  }
+  document.addEventListener('submit', e => { const f = e.target.closest('[data-bke]'); if (!f) return; e.preventDefault(); bkSave(f); });
+  document.addEventListener('click', async e => {
+    const st = e.target.closest('[data-bkst]');
+    if (st) { const f = st.closest('[data-bke]'); st.disabled = true; if (!(await bkSave(f, { status: st.dataset.bkst }))) st.disabled = false; return; }
+    const sp = e.target.closest('[data-setprice]');
+    if (sp) {
+      const inp = sp.parentNode.querySelector('[data-price]'), val = String(inp.value).replace(/[^\d]/g, '');
+      if (val === '') { toast('Type a price first.'); inp.focus(); return; }
+      sp.disabled = true;
+      try { const r = await api('adminBookPrice', { id: sp.dataset.setprice, price: val }, 'staff'); if (!r.ok) toast(r.msg); else { toast(r.price ? '✅ Price saved: ' + naira(r.price) : 'Price cleared. The book is off sale.'); loadPub(); pBooks(); } } catch (err) { toast(errMsg(err)); }
+      sp.disabled = false;
+    }
   });
   function pBank(findQ) {
     body().innerHTML = `<div class="card"><h3 class="h3">Find and fix a question</h3><p class="note">Search by words in the question, or paste its ID from a student's report. Fix a typo or the answer, or hide a question students shouldn't see.</p>
@@ -2444,7 +2527,7 @@
       <div class="card" id="autoNews"><h3 class="h3">Automatic JAMB news</h3><p class="note">Loading…</p></div>
       <form class="card" data-post="news"><h3 class="h3">Post JAMB news</h3><label class="f">Headline</label><input name="title" required><label class="f">Details</label><textarea name="body" rows="4"></textarea><button class="btn-or" type="submit">Post news</button></form>
       <form class="card" data-post="message"><h3 class="h3">Morning message or greeting</h3><p class="note">Replaces the automatic message for that day.</p><label class="f">Date</label><input name="date" type="date" value="${today}"><label class="f">Type</label><select name="type"><option value="MORNING">Morning message</option><option value="GREETING">Special greeting (holiday, Sallah, a student's win)</option></select><label class="f">Message</label><textarea name="text" rows="3" required></textarea><button class="btn-or" type="submit">Save message</button></form>
-      <form class="card" data-post="book"><h3 class="h3">Add a PSA book</h3><label class="f">Title</label><input name="title" required><label class="f">Price (₦)</label><input name="price" type="number" min="0"><label class="f">Short description</label><textarea name="desc" rows="2"></textarea><label class="f">Cover picture link (optional)</label><input name="cover"><label class="f">Book file link (Google Drive)</label><input name="file"><label class="f">Free sample link (optional)</label><input name="sample" placeholder="A short PDF, e.g. chapter 1"><label class="f">Status</label><select name="status"><option value="SOON">Coming soon</option><option value="LIVE">On sale</option></select><button class="btn-or" type="submit">Add book</button><p class="note">To change or remove a book later, edit the Books tab in the sheet.</p></form>
+      <div class="card"><h3 class="h3">PSA books</h3><p>Books and Perpetual Materials are managed in the Books tab: add, upload, price and put on sale.</p><button type="button" class="btn-nv sm" data-goto="books">Open Books</button></div>
     </div>`;
   }
   document.addEventListener('submit', async e => {
