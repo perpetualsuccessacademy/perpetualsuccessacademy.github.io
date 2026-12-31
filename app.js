@@ -309,7 +309,7 @@
       $('joinPlans').innerHTML = `<div class="plan on"><div class="ph"><span>Topic note</span></div><h3>${esc(n ? n.title : 'Topic note')}</h3><div class="pp">${naira(itemPrice(items[0]))}</div><ul><li>Full lesson with diagrams and solved UTME examples</li><li>Quick revision box and JAMB traps</li><li>Yours to read until your UTME</li></ul></div>`;
     } else if (items[0].startsWith('BOOK:')) {
       const b = ((S.pub && S.pub.books) || []).find(x => 'BOOK:' + x.id === items[0]);
-      $('joinPlans').innerHTML = `<div class="plan on"><div class="ph"><span>PSA Book</span></div><h3>${esc(b ? b.title : 'Book')}</h3><div class="pp">${naira(b ? b.price : 0)}</div><p>${esc(b ? b.desc : '')}</p></div>`;
+      $('joinPlans').innerHTML = `<div class="plan on"><div class="ph"><span>${esc(b && b.series === 'Perpetual Materials' ? 'Perpetual Materials' + (b.subject ? ' · ' + b.subject : '') : 'PSA Book')}</span></div><h3>${esc(b ? b.title : 'Book')}</h3><div class="pp">${naira(b ? b.price : 0)}</div><p>${esc(b ? b.desc : '')}</p></div>`;
     } else $('joinPlans').innerHTML = planCards(items, true);
     const me = meV();
     if (me) { if (!$('payName').value) $('payName').value = me.name; if (!$('payPhone').value) $('payPhone').value = showPhone(me.phone); if (me.subjects && me.subjects.length === 4) paySubs = me.subjects.slice(); }
@@ -1828,38 +1828,67 @@
   });
 
   // ---------- books, videos, news ----------
-  let bkSub = 'All';
+  let bkSub = 'All', bkQ = '';
   async function drawBooks() {
     if (!S.pub) $('booksList').innerHTML = '<div class="r5-empty">Loading books…</div>';
     await Promise.all([S.pub ? null : loadPub(), S.tok ? loadMe() : null]);
     paintBooks();
   }
-  function paintBooks() {
-    const books = (S.pub && S.pub.books) || [], owned = (S.me && S.me.books) || [];
-    const mine = books.filter(b => owned.includes(b.id));
-    const subs = ['All'].concat(SUBJECTS.filter(x => books.some(b => b.subject === x)));
-    if (!subs.includes(bkSub)) bkSub = 'All';
-    const list = books.filter(b => bkSub === 'All' || b.subject === bkSub);
-    const series = [...new Set(list.map(b => b.series || 'PSA Books'))].sort((a, b) => (a === 'Perpetual Materials' ? 0 : 1) - (b === 'Perpetual Materials' ? 0 : 1));
-    const ord = (a, b) => String(a.subject).localeCompare(String(b.subject)) || (parseFloat(a.no) || 99) - (parseFloat(b.no) || 99) || String(a.title).localeCompare(String(b.title));
-    const card = b => {
-      const own = owned.includes(b.id);
-      const act = own ? `<button class="btn-or sm" type="button" data-open="${esc(b.id)}">Read</button>`
-        : b.status !== 'LIVE' ? '<span class="bk5-soon">Coming soon</span>'
-        : `<button class="btn-or sm" type="button" data-buy="${esc(b.id)}">Buy · ${naira(b.price)}</button>${b.sample && S.tok ? `<button class="btn-line sm" type="button" data-sample="${esc(b.id)}">Free sample</button>` : ''}`;
-      return `<div class="bk5-card">${bookCover(b, 'md')}<div class="bk5-ci"><small class="bk5-meta">${b.subject ? esc(b.subject) : esc(b.series)}${b.no ? ' · Book ' + esc(b.no) : ''}${b.pages ? ' · ' + b.pages + ' pages' : ''}</small><b>${esc(b.title)}</b>${b.desc ? `<p>${esc(b.desc)}</p>` : ''}<div class="bk5-act">${act}</div>${own ? '<span class="bk5-own">✓ In your library</span>' : ''}</div></div>`;
-    };
-    const sdesc = { 'Perpetual Materials': 'Full study books with worked examples, 50 practice questions and full solutions.', 'PSA Books': 'Other books written by PSA.' };
-    $('booksList').innerHTML = !books.length ? '<div class="r5-empty"><b>Books are coming</b><br>Our tutors are writing PSA books and Perpetual Materials. They will show here as soon as they are ready.</div>' :
-      (mine.length ? `<div class="r5-sech"><h4 class="mhd">My books</h4><span>${mine.length}</span></div><div class="bk5-shelf">${mine.map(b => `<button type="button" class="bk5-sh" data-open="${esc(b.id)}">${bookCover(b, 'md')}<span>${esc(b.title)}</span></button>`).join('')}</div>` : '') +
-      (subs.length > 2 ? `<div class="r5-chips" id="bkSubs" style="margin-top:14px">${subs.map(x => `<button type="button" class="tab ${x === bkSub ? 'on' : ''}" data-bks="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : '') +
-      series.map(se => `<div class="r5-sech"><h4 class="mhd">${esc(se)}</h4><span>${list.filter(b => (b.series || 'PSA Books') === se).length}</span></div>${sdesc[se] ? `<p class="bk5-sd">${esc(sdesc[se])}</p>` : ''}<div class="bk5-list">${list.filter(b => (b.series || 'PSA Books') === se).sort(ord).map(card).join('')}</div>`).join('') +
-      (!list.length ? '<div class="r5-empty">No books for this subject yet.</div>' : '') +
-      `<p class="bk5-note">Books open inside the PSA app only. Buy once and read any time on your account.</p>`;
+  const bookCats = () => ((S.pub && S.pub.bookCats && S.pub.bookCats.length) ? S.pub.bookCats : ['Physics', 'Chemistry', 'Mathematics', 'Biology', 'English']);
+  function bkTile(b, owned) {
+    const own = owned.includes(b.id), live = b.status === 'LIVE';
+    const sub = own ? 'In your library · tap to read' : !live ? 'Coming soon' : b.sample ? 'Free sample · tap to preview' : (b.no ? 'Book ' + esc(b.no) : esc(b.series));
+    return `<button type="button" class="bk6" data-bkd="${esc(b.id)}"><span class="bk6-cvw">${bookCover(b, 'fl')}<i class="bk6-lk ${own ? 'own' : ''}">${own ? '✓' : icon('lock')}</i>${live && !own ? `<em class="bk6-pr">${naira(b.price)}</em>` : !live ? '<em class="bk6-pr soon">Soon</em>' : ''}</span><b>${esc(b.title)}</b><small>${sub}</small></button>`;
   }
-  $('booksList').addEventListener('click', e => { const c = e.target.closest('[data-bks]'); if (c) { bkSub = c.dataset.bks; paintBooks(); } });
-  $('booksList').addEventListener('click', async e => {
+  function paintBooks() {
+    const books = (S.pub && S.pub.books) || [], owned = (S.me && S.me.books) || [], cats = bookCats();
+    const ord = (a, b) => (parseFloat(a.no) || 99) - (parseFloat(b.no) || 99) || String(a.title).localeCompare(String(b.title));
+    const catOf = b => cats.find(c => c.toLowerCase() === String(b.subject || '').toLowerCase()) || 'Other';
+    const groups = cats.concat(books.some(b => catOf(b) === 'Other') ? ['Other'] : []);
+    const nOwn = books.filter(b => owned.includes(b.id)).length;
+    const q = bkQ.trim().toLowerCase();
+    const chips = [['All', books.length], ...(nOwn ? [['Owned', nOwn]] : []), ...groups.map(g => [g, books.filter(b => catOf(b) === g).length])];
+    if (!chips.some(c => c[0] === bkSub)) bkSub = 'All';
+    const head = `<div class="n5-search r5-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="bkQ" type="search" placeholder="Search books by title or topic" aria-label="Search books" value="${esc(bkQ)}"></div>
+      <div class="r5-chips" id="bkSubs">${chips.map(([c, n]) => `<button type="button" class="tab ${c === bkSub ? 'on' : ''}" data-bks="${esc(c)}">${esc(c)}<em>${n}</em></button>`).join('')}</div>`;
+    let body = '';
+    if (bkSub === 'All' && !q) {
+      body = groups.map(g => {
+        const list = books.filter(b => catOf(b) === g).sort(ord);
+        return `<div class="r5-sech"><h4 class="mhd">${esc(g)}</h4>${list.length > 4 ? `<button type="button" class="lnk" data-bks="${esc(g)}">See all ${list.length} ›</button>` : `<span>${list.length || ''}</span>`}</div>` +
+          (list.length ? `<div class="bk6-grid">${list.slice(0, 4).map(b => bkTile(b, owned)).join('')}</div>` : `<div class="bk6-empty"><span class="mic c-sk">${icon('books')}</span><span><b>${esc(g)} materials are coming</b><small>They will show here as soon as they are ready.</small></span></div>`);
+      }).join('');
+    } else {
+      const list = books.filter(b => (bkSub === 'All' || (bkSub === 'Owned' ? owned.includes(b.id) : catOf(b) === bkSub)) && (!q || (b.title + ' ' + b.desc + ' ' + b.subject).toLowerCase().includes(q))).sort(ord);
+      body = list.length ? `<div class="bk6-grid" style="margin-top:4px">${list.map(b => bkTile(b, owned)).join('')}</div>` : `<div class="r5-empty">${q ? 'No book matches your search.' : 'No books here yet. Check back soon.'}</div>`;
+    }
+    $('booksList').innerHTML = head + body + `<p class="bk5-note">Books open inside the PSA app only. Buy once and read any time on your account.</p>`;
+    const inp = $('bkQ'); if (inp && paintBooks.focus) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); paintBooks.focus = false; }
+  }
+  function bookSheet(id) {
+    const b = ((S.pub && S.pub.books) || []).find(x => x.id === id); if (!b) return;
+    const own = ((S.me && S.me.books) || []).includes(b.id), live = b.status === 'LIVE';
+    const act = own ? `<button class="btn-or" type="button" data-open="${esc(b.id)}">Read now</button>`
+      : !live ? '<div class="r5-empty">Coming soon. It will be on sale here as soon as it is ready.</div>'
+      : `<button class="btn-or" type="button" data-buy="${esc(b.id)}">Buy · ${naira(b.price)}</button>${b.sample && S.tok ? `<button class="btn-line" type="button" data-sample="${esc(b.id)}">Read free sample</button>` : ''}`;
+    let el = $('bkSheet');
+    if (!el) { el = document.createElement('div'); el.id = 'bkSheet'; el.className = 'ex5-sheet bk6-sheet'; document.body.appendChild(el); el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-bkx]')) el.remove(); }); }
+    el.innerHTML = `<div class="ex5-sheet-in"><div class="ex5-sh"><span></span><button class="ibtn" type="button" data-bkx aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <div class="bk6-sd">${bookCover(b, 'lg')}<div><small class="bk5-meta">${esc(b.subject || b.series)}${b.no ? ' · Book ' + esc(b.no) : ''}</small><h3>${esc(b.title)}</h3><p class="bk6-sm">${esc(b.series)}${b.pages ? ' · ' + b.pages + ' pages' : ''}</p>${live && !own ? `<b class="bk6-price">${naira(b.price)}</b>` : ''}</div></div>
+      ${b.desc ? `<p class="bk6-desc">${esc(b.desc)}</p>` : ''}
+      <ul class="bk6-feat"><li>Read inside the PSA app, on your account</li><li>Buy once, open any time</li>${b.sample ? '<li>Free sample to try before you buy</li>' : ''}</ul>
+      <div class="bk6-act">${act}</div></div>`;
+    if (el.parentNode !== document.body) document.body.appendChild(el);
+  }
+  $('booksList').addEventListener('click', e => {
+    const c = e.target.closest('[data-bks]'); if (c) { bkSub = c.dataset.bks; paintBooks(); scrollTo(0, 0); return; }
+    const d = e.target.closest('[data-bkd]'); if (d) bookSheet(d.dataset.bkd);
+  });
+  $('booksList').addEventListener('input', e => { if (e.target.id === 'bkQ') { bkQ = e.target.value; paintBooks.focus = true; paintBooks(); } });
+  document.addEventListener('click', async e => {
+    if (!e.target.closest('#booksList,#bkSheet')) return;
     const buy = e.target.closest('[data-buy]'), open = e.target.closest('[data-open]');
+    if (buy || open || e.target.closest('[data-sample]')) { const sh = $('bkSheet'); if (sh) sh.remove(); }
     if (buy) { S.joinItem = 'BOOK:' + buy.dataset.buy; S.plan = S.joinItem; store.set('lastPay', null); location.hash = '#join'; }
     const smp = e.target.closest('[data-sample]');
     if (open || smp) {
@@ -2287,6 +2316,7 @@
   });
   // ---------- Books & Perpetual Materials (staff) ----------
   const BK_SERIES = ['Perpetual Materials', 'PSA Books'];
+  let BK_CATS = ['Physics', 'Chemistry', 'Mathematics', 'Biology', 'English'];
   function bookCover(b, size) {
     if (b.cover) return `<div class="bk5-cv ${size || ''} img"><img src="${esc(b.cover)}" alt="" loading="lazy"></div>`;
     const pm = (b.series || '') === 'Perpetual Materials';
@@ -2297,7 +2327,7 @@
     const opt = (v, cur) => `<option ${v === cur ? 'selected' : ''}>${esc(v)}</option>`;
     return `<label class="f">Title</label><input name="title" required maxlength="150" value="${esc(b.title || '')}" placeholder="e.g. Motion and Projectiles">
       <div class="bk5-two"><div><label class="f">Series</label><select name="series">${BK_SERIES.map(x => opt(x, b.series || 'Perpetual Materials')).join('')}</select></div>
-      <div><label class="f">Subject</label><select name="subject"><option value="">— none —</option>${SUBJECTS.map(x => opt(x, b.subject)).join('')}</select></div></div>
+      <div><label class="f">Category</label><select name="subject">${BK_CATS.concat(b.subject && !BK_CATS.includes(b.subject) ? [b.subject] : []).map(x => opt(x, b.subject || BK_CATS[0])).join('')}</select></div></div>
       <div class="bk5-two"><div><label class="f">Book number</label><input name="no" maxlength="6" value="${esc(b.no || '')}" placeholder="e.g. 1"></div>
       <div><label class="f">Pages</label><input name="pages" type="number" min="0" max="2000" value="${b.pages || ''}" placeholder="e.g. 42"></div></div>
       <label class="f">Short description</label><textarea name="desc" rows="3" maxlength="600" placeholder="What the book covers, in one or two sentences">${esc(b.desc || '')}</textarea>
@@ -2308,6 +2338,7 @@
     body().innerHTML = '<div class="card"><p class="note">Loading books…</p></div>';
     let d; try { d = await api('adminBookList', {}, 'staff'); } catch (err) { body().innerHTML = `<div class="card"><p class="err">${esc(errMsg(err))}</p></div>`; return; }
     if (!d.ok) { body().innerHTML = `<div class="card"><p class="err">${esc(d.msg)}</p></div>`; return; }
+    if (d.cats && d.cats.length) BK_CATS = d.cats;
     const owner = PN.role === 'OWNER', books = d.books.slice().sort((a, b) => (a.series === 'Perpetual Materials' ? 0 : 1) - (b.series === 'Perpetual Materials' ? 0 : 1) || String(a.subject).localeCompare(String(b.subject)) || (parseFloat(a.no) || 99) - (parseFloat(b.no) || 99));
     const live = books.filter(b => b.status === 'LIVE').length, sold = books.reduce((a, b) => a + b.sold, 0);
     const stLab = { LIVE: ['On sale', 'ok'], SOON: ['Coming soon', 'soon'], HIDDEN: ['Hidden', 'off'] };
@@ -2315,6 +2346,7 @@
     body().innerHTML = `<div class="bk5-top card"><div><h3 class="h3">Books and Perpetual Materials</h3><p class="note">Add a book, upload its PDF, ${owner ? 'set your price' : 'ask the owner to set the price'}, then put it on sale. Students buy it in the app (Learn → PSA Books) and read it in the protected reader: no download, PSA watermark on every page.</p></div>
         <div class="bk5-kpi"><div><b>${books.length}</b><small>books</small></div><div><b>${live}</b><small>on sale</small></div><div><b>${sold}</b><small>copies sold</small></div></div>
         <button type="button" class="btn-or" id="bkAddBtn">+ Add a book</button>
+        <details class="bk5-cats"><summary>Categories (${BK_CATS.length}): ${BK_CATS.map(esc).join(', ')}</summary><p class="note">These are the shelves students see in Books, in this order. One per line. Add any new one, e.g. <i>Metals and Compounds</i>, then pick it when you add a book.</p><textarea id="bkCats" rows="6">${BK_CATS.map(esc).join('\n')}</textarea><button type="button" class="btn-nv sm" id="bkCatsSave" style="margin-top:8px">Save categories</button></details>
         <form class="bk5-add hide" id="bkAdd"><h3 class="h3">New book</h3>${bkForm()}<p class="note">After adding it, upload the PDF${owner ? ' and set the price' : ''} below. A new book starts with no price.</p><div class="row"><button type="submit" class="btn-or">Add book</button><button type="button" class="btn-line" id="bkAddX">Cancel</button></div></form></div>
       ${books.map(b => `<form class="card bk5" data-bkl="${esc(b.id)}" data-bke="${esc(b.id)}">
         <div class="bk5-row">${bookCover(b, 'sm')}<div class="bk5-info"><div class="bk5-badges"><span class="bk5-st ${stLab[b.status][1]}">${stLab[b.status][0]}</span>${b.sold ? `<span class="bk5-sold">${b.sold} sold</span>` : ''}</div>
@@ -2328,6 +2360,10 @@
         <div class="bk5-quick">${b.status !== 'LIVE' ? `<button type="button" class="btn-or sm" data-bkst="LIVE">Put on sale</button>` : `<button type="button" class="btn-line sm" data-bkst="SOON">Take off sale</button>`}${b.status !== 'HIDDEN' ? '<button type="button" class="btn-line sm" data-bkst="HIDDEN">Hide</button>' : '<button type="button" class="btn-line sm" data-bkst="SOON">Show as coming soon</button>'}</div>
         <details class="bk5-edit"><summary>Edit details</summary>${bkForm(b)}<button type="submit" class="btn-nv" style="margin-top:10px">Save details</button></details>
       </form>`).join('') || '<div class="card"><p class="note">No books yet. Tap “Add a book” to create the first one.</p></div>'}`;
+    $('bkCatsSave').onclick = async () => {
+      const cats = $('bkCats').value.split('\n').map(x => x.trim()).filter(Boolean);
+      try { const r = await api('adminBookCats', { cats }, 'staff'); if (!r.ok) { toast(r.msg); return; } BK_CATS = r.cats; toast('✅ Categories saved'); loadPub(); pBooks(); } catch (err) { toast(errMsg(err)); }
+    };
     $('bkAddBtn').onclick = () => { $('bkAdd').classList.remove('hide'); $('bkAddBtn').classList.add('hide'); $('bkAdd').querySelector('input').focus(); };
     $('bkAddX').onclick = () => { $('bkAdd').classList.add('hide'); $('bkAddBtn').classList.remove('hide'); };
     $('bkAdd').onsubmit = async ev => {

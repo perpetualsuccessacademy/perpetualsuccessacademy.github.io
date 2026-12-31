@@ -433,11 +433,11 @@ const API = {
     const news = allNews_();
     const today = today_();
     const msgs = tab_('Messages').rows.filter(r => asYmd_(r.Date) === today).map(r => ({ type: String(r.Type).toUpperCase(), text: String(r.Text) }));
-    const books = tab_('Books').rows.filter(r => String(r.Status || '').toUpperCase() !== 'HIDDEN').map(bookView_);
+    const books = tab_('Books').rows.filter(r => String(r.Status || '').toUpperCase() !== 'HIDDEN').map(bookView_), bookCats = bookCats_();
     const topics = topicCounts_();
     return {
       ok: true, settings: { utmeStart: s.utme_start, utmeEnd: s.utme_end, jambMock: s.jamb_mock, regStart: s.reg_start, regEnd: s.reg_end, prices: { APP: priceOf_('APP', s), APP_PREMIUM: priceOf_('APP_PREMIUM', s), CLASS: priceOf_('CLASS', s), CLASS_APP: priceOf_('CLASS_APP', s), NOTE: Number(s.price_note || 2000) } },
-      videos: vids, news, messages: msgs, books, topics, nextMock: mockPublic_(nextMock_()), qod: safeQod_(), banners: banners_(), timetable: timetable_(), today, now: Date.now()
+      videos: vids, news, messages: msgs, books, bookCats, topics, nextMock: mockPublic_(nextMock_()), qod: safeQod_(), banners: banners_(), timetable: timetable_(), today, now: Date.now()
     };
   },
 
@@ -1654,7 +1654,7 @@ const STAFF_API = {
     ensureCols_('Books');
     const t = tab_('Books'), sold = {};
     tab_('Purchases').rows.forEach(r => { sold[String(r.BookID)] = (sold[String(r.BookID)] || 0) + 1; });
-    return { ok: true, books: t.rows.map(r => Object.assign(bookView_(r), { hasFile: !!(String(r.FileURL || '') || String(r.FileID || '')), uploaded: !!String(r.FileID || ''), sampleUploaded: !!String(r.SampleID || ''), sampleLink: String(r.Sample || ''), sold: sold[String(r.BookID)] || 0 })) };
+    return { ok: true, cats: bookCats_(), books: t.rows.map(r => Object.assign(bookView_(r), { hasFile: !!(String(r.FileURL || '') || String(r.FileID || '')), uploaded: !!String(r.FileID || ''), sampleUploaded: !!String(r.SampleID || ''), sampleLink: String(r.Sample || ''), sold: sold[String(r.BookID)] || 0 })) };
   },
 
   /** Add or edit a book's details. Prices are set separately, by the owner only (adminBookPrice). */
@@ -1677,6 +1677,16 @@ const STAFF_API = {
     if (status === 'LIVE' && !(Number(row.Price) > 0)) return { ok: false, msg: 'Set a price before putting it on sale.' };
     Object.keys(vals).forEach(k => setCell_(t, row, k, vals[k]));
     return { ok: true, id: String(row.BookID) };
+  },
+
+  /** The shelves students see in Books (Physics, Chemistry … or any the owner adds, e.g. Metals and Compounds). */
+  adminBookCats(b) {
+    const list = (Array.isArray(b.cats) ? b.cats : String(b.cats || '').split(/\n|\|/)).map(x => clean_(x, 40).replace(/\|/g, ' ').trim()).filter(Boolean);
+    const uniq = list.filter((x, i) => list.findIndex(y => y.toLowerCase() === x.toLowerCase()) === i).slice(0, 30);
+    if (!uniq.length) return { ok: false, msg: 'Keep at least one category.' };
+    const v = uniq.join('|'), t = tab_('Settings'), row = t.rows.find(r => String(r.Key) === 'book_cats');
+    if (row) setCell_(t, row, 'Value', v); else append_('Settings', { Key: 'book_cats', Value: v });
+    return { ok: true, cats: uniq };
   },
 
   adminBookPrice(b) {
@@ -1910,6 +1920,11 @@ function noteRow_(id) {
 }
 
 /** Private Drive folder for book PDFs: never shared, read only by this script. */
+const BOOK_CATS_DEFAULT_ = ['Physics', 'Chemistry', 'Mathematics', 'Biology', 'English'];
+function bookCats_() {
+  const v = String(settings_().book_cats || '').split('|').map(x => x.trim()).filter(Boolean);
+  return v.length ? v : BOOK_CATS_DEFAULT_.slice();
+}
 function bookView_(r) {
   return { id: String(r.BookID), title: String(r.Title), price: Number(r.Price) || 0, desc: String(r.Description || ''), cover: String(r.Cover || ''), status: String(r.Status || 'SOON').toUpperCase(),
     sample: !!(String(r.Sample || '') || String(r.SampleID || '')), series: String(r.Series || '') || 'PSA Books', subject: String(r.Subject || ''), no: String(r.BookNo || ''), pages: Number(r.Pages) || 0 };
@@ -1957,7 +1972,7 @@ const ROLE_DEFAULTS_ = {
 const ACTION_PERM_ = {
   adminOverview: 'over', adminPayments: 'pay', adminPayDecide: 'pay', adminCashPay: 'pay', adminPayUndo: 'pay', adminMembers: 'students', adminMemberPin: 'students', adminMemberAccess: 'access', adminImportStudents: 'addstudent', adminMemberEdit: 'students', adminNotesAdmin: 'learn', adminNoteFree: 'learn', adminQFind: 'bank', adminQSave: 'bank', adminPinRequests: 'students', adminPinDecide: 'students', adminAddMember: 'addstudent',
   startClass: 'class', sessionList: 'class', adminSaveMock: 'mocks', adminMockResults: 'mocks', mockQs: 'mockq', saveMockQ: 'mockq', deleteMockQ: 'mockq', uploadMockQs: 'mockq',
-  adminUpload: 'bank', adminReportDone: 'bank', adminNotesUpload: 'learn', adminBookChunk: 'learn', adminBookLinks: 'learn', adminBookList: 'learn', adminBookSave: 'learn',
+  adminUpload: 'bank', adminReportDone: 'bank', adminNotesUpload: 'learn', adminBookChunk: 'learn', adminBookLinks: 'learn', adminBookList: 'learn', adminBookSave: 'learn', adminBookCats: 'learn',
   adminTimetable: 'learn', adminTimetableAdd: 'learn', adminTimetableSave: 'learn', adminTimetableRemove: 'learn',
   adminPost: 'posts', adminBanners: 'posts', adminBannerEnd: 'posts', adminNewsList: 'posts', adminNewsHide: 'posts', adminNewsRefresh: 'posts'
 };
