@@ -1714,3 +1714,4 @@ html[data-theme="dark"] .bk5-steps .ok{color:#4ade80}
 .bk5-in .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0}
 .bk5-in .btn-line{min-height:32px;font-size:12px;padding:0 10px;border-radius:9px;cursor:pointer}
 .bk5-in .lnk{background:none;border:0;min-height:0;padding:0;color:var(--or);font-size:12px;font-weight:700}
+.topic .r5-rt{white-space:normal}.r5-ch{flex:0 0 auto}

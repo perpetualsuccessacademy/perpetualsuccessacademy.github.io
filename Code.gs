@@ -1195,6 +1195,23 @@ const STAFF_API = {
     return { ok: true, added: out.length, updated: upd.length, same, skipped };
   },
 
+  adminRetireBank(b) {
+    // Owner only. Hides (Status OFF) every OLD question of one subject, so only the new PSA bank shows.
+    // New-bank questions have IDs like PHY1-0001, CHM2-0450 and are never touched. Nothing is deleted.
+    const subj = SUBJECTS.find(s => s.toLowerCase() === String(b.subject || '').trim().toLowerCase());
+    if (!subj) return { ok: false, msg: 'Pick a subject.' };
+    const t = tab_('Questions'), col = TABS.Questions.indexOf('Status') + 1;
+    const mine = t.rows.filter(r => String(r.Subject) === subj);
+    const old = mine.filter(r => !NEW_QID_.test(String(r.QID)));
+    const keep = mine.length - old.length;
+    if (b.check) return { ok: true, old: old.filter(r => String(r.Status).toUpperCase() !== 'OFF').length, keep };
+    if (!keep) return { ok: false, msg: 'Upload the new ' + subj + ' questions first, so students are never left with an empty bank.' };
+    let n = 0;
+    old.forEach(r => { if (String(r.Status).toUpperCase() !== 'OFF') { t.sh.getRange(r._r, col).setValue('OFF'); n++; } });
+    CacheService.getScriptCache().remove('topics');
+    return { ok: true, retired: n, keep };
+  },
+
   adminPost(b) { // videos, news, messages
     const kind = String(b.kind);
     if (kind === 'video') {
@@ -1994,11 +2011,12 @@ const ROLE_DEFAULTS_ = {
 const ACTION_PERM_ = {
   adminOverview: 'over', adminPayments: 'pay', adminPayDecide: 'pay', adminCashPay: 'pay', adminPayUndo: 'pay', adminMembers: 'students', adminMemberPin: 'students', adminMemberAccess: 'access', adminImportStudents: 'addstudent', adminMemberEdit: 'students', adminNotesAdmin: 'learn', adminNoteFree: 'learn', adminQFind: 'bank', adminQSave: 'bank', adminPinRequests: 'students', adminPinDecide: 'students', adminAddMember: 'addstudent',
   startClass: 'class', sessionList: 'class', adminSaveMock: 'mocks', adminMockResults: 'mocks', mockQs: 'mockq', saveMockQ: 'mockq', deleteMockQ: 'mockq', uploadMockQs: 'mockq',
-  adminUpload: 'bank', adminReportDone: 'bank', adminNotesUpload: 'learn', adminBookChunk: 'learn', adminBookLinks: 'learn', adminBookList: 'learn', adminBookSave: 'learn', adminBookCats: 'learn', adminBookCatImg: 'learn',
+  adminUpload: 'bank', adminRetireBank: 'bank', adminReportDone: 'bank', adminNotesUpload: 'learn', adminBookChunk: 'learn', adminBookLinks: 'learn', adminBookList: 'learn', adminBookSave: 'learn', adminBookCats: 'learn', adminBookCatImg: 'learn',
   adminTimetable: 'learn', adminTimetableAdd: 'learn', adminTimetableSave: 'learn', adminTimetableRemove: 'learn',
   adminPost: 'posts', adminBanners: 'posts', adminBannerEnd: 'posts', adminNewsList: 'posts', adminNewsHide: 'posts', adminNewsRefresh: 'posts'
 };
-const OWNER_ONLY_ = ['adminBookPrice', 'adminSetting', 'adminStaffList', 'adminStaffAdd', 'adminStaffPin', 'adminStaffRemove', 'adminStaffRole', 'adminRoles', 'adminRoleSave', 'adminRoleDelete', 'adminUpkeep', 'adminBackupNow', 'adminRevenue', 'adminStartFresh'];
+const NEW_QID_ = /^(PHY|CHM|MTH|BIO|ENG)\d+-\d{4}$/; // IDs of the new PSA question bank
+const OWNER_ONLY_ = ['adminRetireBank', 'adminBookPrice', 'adminSetting', 'adminStaffList', 'adminStaffAdd', 'adminStaffPin', 'adminStaffRemove', 'adminStaffRole', 'adminRoles', 'adminRoleSave', 'adminRoleDelete', 'adminUpkeep', 'adminBackupNow', 'adminRevenue', 'adminStartFresh'];
 function rolesAll_() {
   const out = {};
   Object.keys(ROLE_DEFAULTS_).forEach(k => { out[k] = { key: k, name: ROLE_DEFAULTS_[k].name, perms: ROLE_DEFAULTS_[k].perms.slice(), builtIn: true }; });

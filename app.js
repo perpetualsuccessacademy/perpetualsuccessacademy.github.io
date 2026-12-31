@@ -2424,6 +2424,8 @@
       <div class="grid2" style="align-items:start"><div class="card"><h3 class="h3">Upload questions</h3>
       <p>Pick the question file (.csv) Claude sends each week. The questions go live for students immediately.</p>
       <input type="file" id="csvIn" accept=".csv,text/csv"><div id="csvOut" style="margin-top:12px"></div></div>
+      ${PN.role === 'OWNER' ? `<div class="card"><h3 class="h3">Retire old questions</h3><p class="note">Use this once per subject, after uploading the new PSA questions for it. Every old question in that subject is hidden from students. The new questions (IDs like PHY1-0001) stay. Nothing is deleted, and you can show any old question again from "Find and fix".</p>
+      <div class="accrow"><select id="rtSub" style="max-width:170px"><option value="">Pick a subject</option>${SUBJECTS.map(x => `<option>${esc(x)}</option>`).join('')}</select><button type="button" class="btn-line sm" id="rtChk">Check</button></div><div id="rtOut" style="margin-top:10px"></div></div>` : ''}
       <div class="card"><h3 class="h3">File format</h3><p class="note">Columns: QID, Subject, Topic, Level, Question, A, B, C, D, Answer, Explanation, Image. Level is 1, 2 or 3. Answer is A, B, C or D. If a QID is already in the bank, that question is updated with the new version, so uploading a corrected file replaces the old questions. Uploading the same file twice is safe.</p><a class="btn btn-line" href="questions-template.csv" download>Download the template</a></div></div>`;
     const qfFind = async () => {
       const out = $('qfOut'); out.innerHTML = '<p class="note">Searching…</p>';
@@ -2450,6 +2452,31 @@
       const b = e.target.closest('[data-qoff]'); if (!b) return; const f = b.closest('.qfe'), off = b.dataset.qoff === '1';
       try { const r = await api('adminQSave', { id: f.dataset.qid, off }, 'staff'); if (!r.ok) { toast(r.msg); return; } toast(off ? 'Hidden from students' : 'Visible to students again'); qfFind(); } catch (err) { toast(errMsg(err)); }
     };
+    if ($('rtChk')) {
+      const rtOut = $('rtOut');
+      $('rtSub').onchange = () => { rtOut.innerHTML = ''; };
+      $('rtChk').onclick = async () => {
+        const s = $('rtSub').value; if (!s) { toast('Pick a subject first.'); return; }
+        rtOut.innerHTML = '<p class="note">Checking…</p>';
+        try {
+          const r = await api('adminRetireBank', { subject: s, check: 1 }, 'staff');
+          if (!r.ok) { rtOut.innerHTML = `<p class="err">${esc(r.msg)}</p>`; return; }
+          if (!r.keep) { rtOut.innerHTML = `<p class="err">No new ${esc(s)} questions yet. Upload the new file first, then come back.</p>`; return; }
+          if (!r.old) { rtOut.innerHTML = `<p class="note">✅ ${esc(s)} is clean: ${r.keep} new questions, no old ones showing.</p>`; return; }
+          rtOut.innerHTML = `<p><b>${r.old}</b> old ${esc(s)} questions will be hidden. <b>${r.keep}</b> new ones stay.</p><button type="button" class="btn-or sm" id="rtGo">Hide the ${r.old} old questions</button>`;
+          $('rtGo').onclick = async () => {
+            const b = $('rtGo');
+            if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to confirm'; return; }
+            b.disabled = true; b.textContent = 'Hiding…';
+            try {
+              const x = await api('adminRetireBank', { subject: s }, 'staff');
+              rtOut.innerHTML = x.ok ? `<p>✅ Done. ${x.retired} old ${esc(s)} questions hidden. Students now see the ${x.keep} new ones.</p>` : `<p class="err">${esc(x.msg)}</p>`;
+              if (x.ok) loadPub();
+            } catch (err) { rtOut.innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; }
+          };
+        } catch (err) { rtOut.innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; }
+      };
+    }
     $('csvIn').onchange = async () => {
       const f = $('csvIn').files[0]; if (!f) return;
       const out = $('csvOut');
