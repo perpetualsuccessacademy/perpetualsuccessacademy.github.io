@@ -179,9 +179,9 @@
       <button type="button" class="dav" id="dAv" data-avatar aria-label="Change avatar"></button>
       <div class="dwho"><span id="dGreet"></span><b id="dName"></b></div>
       <div class="dacts">
-        <button class="ibtn" data-theme-toggle type="button" aria-label="Switch light or dark mode"></button>
         <a class="ibtn" href="#news" id="bellBtn" aria-label="JAMB news"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></svg><i id="bellDot" class="hide"></i></a>
         <button class="ibtn" id="dRefresh" type="button" aria-label="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
+        <button class="ibtn" data-drawer type="button" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       </div>
     </div>
     <span id="dPlan" class="hide"></span>
@@ -189,7 +189,8 @@
     <div id="dAlerts"></div>
     <div id="dSlides"></div>
     <div id="dCont"></div>
-    <div class="d5-qa" id="dTiles"></div>
+    <div class="x5-head"><h2 class="d5-h">Explore</h2></div>
+    <div class="x5-grid" id="dTiles"></div>
     <div class="d5-more" id="dMore"></div>
     <h2 class="d5-h">Today</h2>
     <div class="d5-list" id="dToday"></div>
@@ -525,6 +526,7 @@
   </div>
 </footer>
 
+<div id="drawer" class="drawer"></div>
 <script src="config.js"></script>
 <script src="data.js"></script>
 <script src="messages.js"></script>

@@ -97,7 +97,24 @@
     markNav();
   }
   function markNav() { const h = (location.hash || '#home').split('?')[0]; document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === h)); }
-  $('menuBtn').onclick = () => { const o = $('nav').classList.toggle('open'); $('menuBtn').setAttribute('aria-expanded', String(o)); };
+  $('menuBtn').onclick = () => { if (S.tok) { openDrawer(); return; } const o = $('nav').classList.toggle('open'); $('menuBtn').setAttribute('aria-expanded', String(o)); };
+  function openDrawer() {
+    const me = meV(); if (!me) return;
+    const L = [['dash', 'Home', 'home', 'c-or'], ['practice', 'Practice', 'book', 'c-or'], ['full', 'Full CBT mock', 'doc', 'c-bl'], ['mock', 'PSA Mock', 'trophy', 'c-pu'], ['notes', 'Detailed notes', 'note', 'c-gr'], ['library', 'Learn', 'cap', 'c-tl'],
+      ['tracker', 'My progress', 'chart', 'c-tl'], ['timetable', 'Timetable', 'cal', 'c-gr'], ['books', 'PSA Books', 'books', 'c-sk'], ['videos', 'Video lessons', 'play', 'c-rd'], ['news', 'JAMB news', 'news', 'c-bl'], ['champions', 'Our champions', 'medal', 'c-yl'], ['join', 'Plans & renew', 'card', 'c-or'], ['me', 'My account', 'user', 'c-nv']];
+    $('drawer').innerHTML = `<div class="dr-in" role="dialog" aria-modal="true" aria-label="Menu"><a class="dr-me" href="#me"><span class="dav">${avatarSvg(me.avatar, me.name, 44)}</span><span><b>${esc(me.name)}</b><small>${esc(planLabel(me))}</small></span><i>›</i></a>
+      <nav class="dr-nav">${L.map(([k, t, ic, c]) => `<a href="#${k}" class="${location.hash.slice(1) === k ? 'on' : ''}"><span class="mic ${c}">${icon(ic)}</span>${esc(t)}</a>`).join('')}</nav>
+      <div class="dr-foot"><label class="dr-row"><span class="mic c-nv">${icon(isDark() ? 'moon' : 'sun')}</span>Dark mode<span class="sw"><input type="checkbox" id="themeSw" ${isDark() ? 'checked' : ''} aria-label="Dark mode"><i></i></span></label>
+      <button type="button" class="dr-row dr-out" data-drout><span class="mic c-rd">${icon('out')}</span>Log out</button><small>Perpetual Success Academy</small></div></div>`;
+    $('drawer').classList.add('open'); document.body.classList.add('dr-lock');
+  }
+  function closeDrawer() { $('drawer').classList.remove('open'); document.body.classList.remove('dr-lock'); }
+  $('drawer').addEventListener('click', e => {
+    if (e.target.closest('[data-drout]')) { closeDrawer(); logout(); return; }
+    if (e.target === $('drawer') || e.target.closest('a')) closeDrawer();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('drawer').classList.contains('open')) closeDrawer(); });
+  document.addEventListener('click', e => { if (e.target.closest('[data-drawer]')) openDrawer(); });
 
   // ---------- router ----------
   const PAGES = ['home', 'login', 'join', 'dash', 'practice', 'full', 'free', 'exam', 'result', 'mock', 'tracker', 'books', 'videos', 'news', 'champions', 'staff', 'panel', 'me', 'library', 'notes', 'note', 'rapid', 'timetable', 'terms'];
@@ -430,6 +447,10 @@
     trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M9 17h6v4H9z"/>',
     chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
     redo: '<path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5"/><path d="M9.5 9.5l5 5M14.5 9.5l-5 5"/>',
+    home: '<path d="M4 11l8-7 8 7v9h-5v-6h-6v6H4z"/>',
+    cap: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2.5 9 2.5 12 0v-5"/>',
+    medal: '<circle cx="12" cy="15" r="5"/><path d="M8.5 11L6 3h4l2 4 2-4h4l-2.5 8"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
     books: '<path d="M4 4h4v16H4zM10 4h4v16h-4zM16.5 5l3-.8 3.2 15-3 .8z"/>',
     play: '<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/>',
     news: '<path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-4 0M7 9h7M7 13h7M7 16h4"/>',
@@ -459,7 +480,7 @@
   function toggleTheme() { const t = isDark() ? 'light' : 'dark'; store.set('theme', t); applyTheme(t); }
   (function initTheme() {
     let t = store.get('theme', null);
-    if (t !== 'dark' && t !== 'light') { try { t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; } catch (e) { t = 'light'; } }
+    if (t !== 'dark' && t !== 'light') t = 'dark';
     applyTheme(t);
   })();
   document.addEventListener('click', e => { if (e.target.closest('[data-theme-toggle]')) toggleTheme(); });
@@ -550,20 +571,24 @@
   function drawLibrary() {
     const sv = store.get('saved', []).length, nb = ((S.pub && S.pub.books) || []).length, nv = ((S.pub && S.pub.videos) || []).length, nn = ((S.pub && S.pub.news) || []).length;
     const best = store.get('rapidBest', 0), me = meV(), prem = me && me.type === 'PREMIUM';
-    const nTT = ((S.pub && S.pub.timetable) || []).length;
-    $('libList').innerHTML = `<h4 class="mhd">Study</h4><div class="mgroup">
-      ${mrow('note', 'c-or', 'Detailed summary notes', 'Full UTME notes, one topic at a time', 'href="#notes"')}
-      ${mrow('bolt', 'c-pu', '60-second rapid fire', best ? 'Your best: ' + best + ' correct. Beat it!' : 'How many can you get right in a minute?', 'href="#rapid"')}
-      ${mrow('cal', 'c-gr', 'Class timetable', nTT ? (prem ? 'Your live classes this week' : 'Premium Class schedule') : 'Premium Class: Monday to Saturday', 'href="#timetable"')}
-      ${mrow('check', 'c-bl', 'UTME syllabus checklist', 'Tick off topics as you cover them', 'href="#tracker"')}
-    </div>
-    <h4 class="mhd">Read & watch</h4><div class="mgroup">
-      ${mrow('books', 'c-tl', 'PSA Books', nb ? nb + ' book' + (nb > 1 ? 's' : '') + ' · buy and read' : 'Buy and read PSA books', 'href="#books"')}
-      ${mrow('play', 'c-rd', 'Video lessons', nv ? nv + (nv === 1 ? ' lesson' : ' lessons') + ' on YouTube' : 'Lessons on YouTube', 'href="#videos"')}
-      ${mrow('news', 'c-sk', 'JAMB news', nn ? nn + ' recent stories' : 'Latest JAMB updates', 'href="#news"')}
-      ${mrow('star', 'c-yl', 'Saved questions', sv + ' saved', 'data-lib="saved"')}
-      ${mrow('pen', 'c-pu', 'Wounds to Wings', 'The JAMB 2027 novel: chapter questions', 'data-lib="novel"')}
-    </div>`;
+    const nTT = ((S.pub && S.pub.timetable) || []).length, nNotes = (NT.list || []).length;
+    const card = (ic, c, t, d, attrs) => `<a class="l5-card" ${attrs}><span class="mic ${c}">${icon(ic)}</span><span class="l5-t"><b>${esc(t)}</b><small>${esc(d)}</small></span><i>›</i></a>`;
+    $('libList').innerHTML = `<div class="p5-hero"><small>PSA · Learn</small><h2>Study smarter, one topic at a time.</h2><p>Notes, videos, books and quick quizzes in one place.</p>
+      <div class="p5-stats"><div><b>${nNotes || '–'}</b><small>notes</small></div><div><b>${nv || '–'}</b><small>videos</small></div><div><b>${nb || '–'}</b><small>books</small></div></div></div>
+      <h4 class="mhd">Study</h4><div class="l5-grid">
+      ${card('note', 'c-or', 'Detailed notes', 'Full UTME notes by topic', 'href="#notes"')}
+      ${card('bolt', 'c-pu', 'Rapid fire', best ? 'Best: ' + best + ' correct' : '60 seconds, how many?', 'href="#rapid"')}
+      ${card('cal', 'c-gr', 'Timetable', nTT ? (prem ? 'Your classes this week' : 'Premium schedule') : 'Mon to Sat classes', 'href="#timetable"')}
+      ${card('check', 'c-bl', 'Syllabus checklist', 'Tick off topics', 'href="#tracker"')}
+      </div>
+      <h4 class="mhd">Read & watch</h4><div class="l5-grid">
+      ${card('books', 'c-sk', 'PSA Books', nb ? nb + ' book' + (nb > 1 ? 's' : '') : 'Buy and read', 'href="#books"')}
+      ${card('play', 'c-rd', 'Video lessons', nv ? nv + (nv === 1 ? ' lesson' : ' lessons') : 'On YouTube', 'href="#videos"')}
+      ${card('news', 'c-tl', 'JAMB news', nn ? nn + ' recent stories' : 'Latest updates', 'href="#news"')}
+      ${card('star', 'c-yl', 'Saved questions', sv + ' saved', 'data-lib="saved" href="#library"')}
+      ${card('pen', 'c-pu', 'Wounds to Wings', 'The 2027 novel: chapter questions', 'data-lib="novel" href="#library"')}
+      </div>`;
+    if (!NT.list && meV()) loadNotes().then(ok => { if (ok && location.hash === '#library') drawLibrary(); }).catch(() => {});
   }
   $('libList').addEventListener('click', e => {
     const a = e.target.closest('[data-lib]'); if (!a) return;
@@ -934,13 +959,13 @@
       const done = (lt.ids || []).filter(id => seen[id]).length, tot = lt.ids && lt.ids.length || 1, pc = Math.min(100, Math.round(done / tot * 100));
       $('dCont').innerHTML = `<button type="button" class="d5-cont" data-cont><span class="mic c-or">${icon('play')}</span><span class="d5-ct"><small>Continue where you stopped</small><b>${esc(lt.s)} · ${esc(lt.t)}</b><em><i style="width:${pc}%"></i></em><small>${done} of ${tot} questions tried</small></span><i>›</i></button>`;
     } else $('dCont').innerHTML = `<a class="d5-cont" href="#practice"><span class="mic c-or">${icon('play')}</span><span class="d5-ct"><small>Start practising</small><b>Pick a subject and a topic</b></span><i>›</i></a>`;
-    // quick actions
-    const nm = store.get('wrongs', []).length;
-    const tc = (S.pub && S.pub.topics) ? Object.values(S.pub.topics).reduce((a, n) => a + Number(n || 0), 0) : 0;
-    const qa = [['practice', 'Practice', 'book', 'c-or', lock, tc ? tc.toLocaleString('en-NG') + ' questions' : 'Every topic'], ['full', 'CBT mock', 'doc', 'c-bl', lock, '180 Qs · 2 hours'], ['notes', 'Notes', 'note', 'c-gr', false, 'Every topic'], ['mistakes', 'Mistakes', 'redo', 'c-rd', lock, nm ? nm + ' to redo' : 'None yet']];
-    $('dTiles').innerHTML = qa.map(([k, t, ic, c, l, sub]) => `<a class="d5-tile ${l ? 'lock' : ''}" href="#${k === 'mistakes' ? 'practice' : k}" data-tile="${k}"><span class="mic ${c}">${icon(l ? 'lock' : ic)}</span><span><b>${esc(t)}</b><small>${esc(sub)}</small></span></a>`).join('');
-    const more = [['mock', 'PSA Mock', 'trophy', 'c-pu'], ['tracker', 'Progress', 'chart', 'c-gr'], ['saved', 'Saved', 'star', 'c-yl', lock], ['rapid', 'Rapid fire', 'bolt', 'c-or', lock], ['books', 'Books', 'books', 'c-tl'], ['videos', 'Videos', 'play', 'c-rd'], ['timetable', 'Timetable', 'cal', 'c-bl']];
-    $('dMore').innerHTML = more.map(([k, t, ic, c, l]) => `<a class="d5-chip ${l ? 'lock' : ''}" href="#${k === 'saved' ? 'practice' : k}" data-tile="${k}"><span class="mic ${c}">${icon(ic)}</span>${esc(t)}</a>`).join('');
+    // explore grid
+    const nm = store.get('wrongs', []).length, nsv = store.get('saved', []).length;
+    const ex = [['practice', 'Practice', 'book', 'c-or', lock], ['full', 'CBT mock', 'doc', 'c-bl', lock], ['mock', 'PSA Mock', 'trophy', 'c-pu'], ['notes', 'Notes', 'note', 'c-gr'],
+      ['mistakes', 'Mistakes', 'redo', 'c-rd', lock, nm], ['saved', 'Saved', 'star', 'c-yl', lock, nsv], ['rapid', 'Rapid fire', 'bolt', 'c-or', lock], ['tracker', 'Progress', 'chart', 'c-tl'],
+      ['books', 'Books', 'books', 'c-sk'], ['videos', 'Videos', 'play', 'c-rd'], ['timetable', 'Timetable', 'cal', 'c-gr'], ['news', 'JAMB news', 'news', 'c-bl', false, nw[0] && nw[0].time > seenN ? '•' : 0]];
+    $('dTiles').innerHTML = ex.map(([k, t, ic, c, l, badge]) => `<a class="x5 ${c}${l ? ' lock' : ''}" href="#${k === 'mistakes' || k === 'saved' ? 'practice' : k}" data-tile="${k}"><span class="x5-ic">${icon(ic)}${l ? `<em class="x5-b lk">${icon('lock')}</em>` : badge ? `<em class="x5-b">${badge}</em>` : ''}</span><small>${esc(t)}</small></a>`).join('');
+    $('dMore').innerHTML = '';
     // today list
     const rows = [];
     const row = (ic, c, t, sub, attrs, tag) => `<${/href=/.test(attrs) ? 'a' : 'button type="button"'} class="d5-row" ${attrs}><span class="mic ${c}">${icon(ic)}</span><span class="d5-rt"><b>${t}</b><small>${sub}</small></span>${tag ? `<em class="d5-tag ${c}">${tag}</em>` : '<i>›</i>'}</${/href=/.test(attrs) ? 'a' : 'button'}>`;
@@ -2525,7 +2550,7 @@
       ${v.pending ? `<div class="claimbox"><b>🕓 ${v.pending} claim${v.pending === 1 ? '' : 's'} not confirmed yet</b><span>${v.pending === 1 ? 'Someone says they paid' : 'People say they paid'} ${naira(v.pendingSum)} in total. This is <b>not counted</b> in your money until it's approved, after the receipt and the money in the account are checked.</span><button type="button" class="btn-line sm" data-goto="pay">See claims</button></div>` : ''}
       <h3 class="h3" style="margin-top:18px">Last 6 months</h3>
       <div class="mbars">${v.months.map(m => `<div class="mbar"><span class="mv">${m.total ? naira(m.total).replace('₦', '₦') : ''}</span><i style="height:${Math.round(m.total / mx * 100)}%"></i><small>${esc(mName(m.m))}</small></div>`).join('')}</div>
-      <h3 class="h3" style="margin-top:18px">This month by item</h3>${items.length ? items.map(([k, n]) => `<div class="mrow"><span>${esc(k)}</span><b>${naira(n)}</b></div>`).join('') : '<p class="note">No approved payments yet this month.</p>'}
+      <h3 class="h3" style="margin-top:18px">This month by item</h3>${items.length ? items.map(([k, n]) => `<div class="mitem"><span>${esc(k)}</span><b>${naira(n)}</b></div>`).join('') : '<p class="note">No approved payments yet this month.</p>'}
       <div class="mtiles" style="margin-top:14px">${tile('New students this month', v.newMembers, '')}${tile('Active Premium Class', v.activeClass, '')}${tile('Active App Access', v.activeApp, '')}${tile('All-time income', naira(v.all), '')}</div></div>
       <div class="card"><h3 class="h3">Renewals due in the next 7 days (${v.dueN})</h3><p class="note">Tap Remind to send them a WhatsApp message.</p>${v.due.map(x => person(x, false)).join('') || '<p class="note">None this week.</p>'}</div>
       <div class="card"><h3 class="h3">Ended in the last 14 days (${v.lapsedN})</h3><p class="note">Students who didn't renew. A friendly message often brings them back.</p>${v.lapsed.map(x => person(x, true)).join('') || '<p class="note">None. 🎉</p>'}</div>`;
