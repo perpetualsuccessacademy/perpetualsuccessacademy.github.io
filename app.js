@@ -1852,7 +1852,17 @@
     const head = `<div class="n5-search r5-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="bkQ" type="search" placeholder="Search books by title or topic" aria-label="Search books" value="${esc(bkQ)}"></div>
       <div class="r5-chips" id="bkSubs">${chips.map(([c, n]) => `<button type="button" class="tab ${c === bkSub ? 'on' : ''}" data-bks="${esc(c)}">${esc(c)}<em>${n}</em></button>`).join('')}</div>`;
     let body = '';
+    const imgs = (S.pub && S.pub.bookCatImgs) || {};
+    const pal = { Physics: ['#1d4ed8', '#0b1f5e'], Chemistry: ['#0f766e', '#063b37'], Mathematics: ['#b45309', '#4a2306'], Biology: ['#15803d', '#0a3d1e'], English: ['#7e22ce', '#3b0d63'] };
+    const catCard = g => { const list = books.filter(b => catOf(b) === g), p = pal[g] || ['#c2410c', '#431407'];
+      return `<button type="button" class="bk7" data-bks="${esc(g)}">${imgs[g] ? `<img src="${esc(imgs[g])}" alt="" loading="lazy">` : `<span class="bk7-art" style="--a:${p[0]};--b:${p[1]}"><img src="logo-white.png" alt=""><b>${esc(g)}</b></span>`}<span class="bk7-ft"><b>${esc(g)}</b><small>${list.length ? list.length + ' book' + (list.length > 1 ? 's' : '') : 'Coming soon'}</small></span></button>`; };
+    const banner = g => { const p = pal[g] || ['#c2410c', '#431407'], n = books.filter(b => catOf(b) === g).length;
+      return `<div class="bk7-ban">${imgs[g] ? `<img src="${esc(imgs[g])}" alt="">` : `<span class="bk7-art" style="--a:${p[0]};--b:${p[1]}"><img src="logo-white.png" alt=""></span>`}<span class="bk7-bt"><b>${esc(g)}</b><small>${n ? n + ' book' + (n > 1 ? 's' : '') : 'Coming soon'}</small></span></div>`; };
     if (bkSub === 'All' && !q) {
+      const newest = books.filter(b => b.status === 'LIVE').sort(ord).slice(0, 6);
+      body = `<div class="r5-sech"><h4 class="mhd">Subjects</h4><span>${groups.length}</span></div><div class="bk7-grid">${groups.map(catCard).join('')}</div>` +
+        (newest.length ? `<div class="r5-sech"><h4 class="mhd">On sale now</h4><span>${newest.length}</span></div><div class="bk6-grid">${newest.map(b => bkTile(b, owned)).join('')}</div>` : '');
+    } else if (false) {
       body = groups.map(g => {
         const list = books.filter(b => catOf(b) === g).sort(ord);
         return `<div class="r5-sech"><h4 class="mhd">${esc(g)}</h4>${list.length > 4 ? `<button type="button" class="lnk" data-bks="${esc(g)}">See all ${list.length} ›</button>` : `<span>${list.length || ''}</span>`}</div>` +
@@ -1860,7 +1870,7 @@
       }).join('');
     } else {
       const list = books.filter(b => (bkSub === 'All' || (bkSub === 'Owned' ? owned.includes(b.id) : catOf(b) === bkSub)) && (!q || (b.title + ' ' + b.desc + ' ' + b.subject).toLowerCase().includes(q))).sort(ord);
-      body = list.length ? `<div class="bk6-grid" style="margin-top:4px">${list.map(b => bkTile(b, owned)).join('')}</div>` : `<div class="r5-empty">${q ? 'No book matches your search.' : 'No books here yet. Check back soon.'}</div>`;
+      body = (groups.includes(bkSub) && !q ? banner(bkSub) : '') + (list.length ? `<div class="bk6-grid" style="margin-top:4px">${list.map(b => bkTile(b, owned)).join('')}</div>` : `<div class="r5-empty">${q ? 'No book matches your search.' : 'No books here yet. They will show here as soon as they are ready.'}</div>`);
     }
     $('booksList').innerHTML = head + body + `<p class="bk5-note">Books open inside the PSA app only. Buy once and read any time on your account.</p>`;
     const inp = $('bkQ'); if (inp && paintBooks.focus) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); paintBooks.focus = false; }
@@ -2316,7 +2326,7 @@
   });
   // ---------- Books & Perpetual Materials (staff) ----------
   const BK_SERIES = ['Perpetual Materials', 'PSA Books'];
-  let BK_CATS = ['Physics', 'Chemistry', 'Mathematics', 'Biology', 'English'];
+  let BK_CATS = ['Physics', 'Chemistry', 'Mathematics', 'Biology', 'English'], BK_IMGS = {};
   function bookCover(b, size) {
     if (b.cover) return `<div class="bk5-cv ${size || ''} img"><img src="${esc(b.cover)}" alt="" loading="lazy"></div>`;
     const pm = (b.series || '') === 'Perpetual Materials';
@@ -2339,6 +2349,7 @@
     let d; try { d = await api('adminBookList', {}, 'staff'); } catch (err) { body().innerHTML = `<div class="card"><p class="err">${esc(errMsg(err))}</p></div>`; return; }
     if (!d.ok) { body().innerHTML = `<div class="card"><p class="err">${esc(d.msg)}</p></div>`; return; }
     if (d.cats && d.cats.length) BK_CATS = d.cats;
+    BK_IMGS = d.catImgs || {};
     const owner = PN.role === 'OWNER', books = d.books.slice().sort((a, b) => (a.series === 'Perpetual Materials' ? 0 : 1) - (b.series === 'Perpetual Materials' ? 0 : 1) || String(a.subject).localeCompare(String(b.subject)) || (parseFloat(a.no) || 99) - (parseFloat(b.no) || 99));
     const live = books.filter(b => b.status === 'LIVE').length, sold = books.reduce((a, b) => a + b.sold, 0);
     const stLab = { LIVE: ['On sale', 'ok'], SOON: ['Coming soon', 'soon'], HIDDEN: ['Hidden', 'off'] };
@@ -2346,7 +2357,9 @@
     body().innerHTML = `<div class="bk5-top card"><div><h3 class="h3">Books and Perpetual Materials</h3><p class="note">Add a book, upload its PDF, ${owner ? 'set your price' : 'ask the owner to set the price'}, then put it on sale. Students buy it in the app (Learn → PSA Books) and read it in the protected reader: no download, PSA watermark on every page.</p></div>
         <div class="bk5-kpi"><div><b>${books.length}</b><small>books</small></div><div><b>${live}</b><small>on sale</small></div><div><b>${sold}</b><small>copies sold</small></div></div>
         <button type="button" class="btn-or" id="bkAddBtn">+ Add a book</button>
-        <details class="bk5-cats"><summary>Categories (${BK_CATS.length}): ${BK_CATS.map(esc).join(', ')}</summary><p class="note">These are the shelves students see in Books, in this order. One per line. Add any new one, e.g. <i>Metals and Compounds</i>, then pick it when you add a book.</p><textarea id="bkCats" rows="6">${BK_CATS.map(esc).join('\n')}</textarea><button type="button" class="btn-nv sm" id="bkCatsSave" style="margin-top:8px">Save categories</button></details>
+        <details class="bk5-cats"><summary>Categories (${BK_CATS.length}): ${BK_CATS.map(esc).join(', ')}</summary><p class="note">These are the shelves students see in Books, in this order. One per line. Add any new one, e.g. <i>Metals and Compounds</i>, then pick it when you add a book.</p><textarea id="bkCats" rows="6">${BK_CATS.map(esc).join('\n')}</textarea><button type="button" class="btn-nv sm" id="bkCatsSave" style="margin-top:8px">Save categories</button>
+          <h4 class="bk5-ph">Display pictures</h4><p class="note">The picture students see for each subject. Landscape pictures look best (about 16 × 10). No picture? The app uses a plain colour card.</p>
+          <div class="bk5-imgs">${BK_CATS.map(c => `<div class="bk5-img" data-cat="${esc(c)}"><span class="bk5-th">${BK_IMGS[c] ? `<img src="${esc(BK_IMGS[c])}" alt="">` : '<i>No picture</i>'}</span><span class="bk5-in"><b>${esc(c)}</b><span class="row"><label class="btn-line sm bk5-pick">${BK_IMGS[c] ? 'Change picture' : 'Add picture'}<input type="file" accept="image/*" data-catimg hidden></label>${BK_IMGS[c] ? '<button type="button" class="btn-line sm" data-catclear>Remove</button>' : ''}<button type="button" class="lnk" data-catlink>or paste a link</button></span><small class="note" data-catst></small></span></div>`).join('')}</div></details>
         <form class="bk5-add hide" id="bkAdd"><h3 class="h3">New book</h3>${bkForm()}<p class="note">After adding it, upload the PDF${owner ? ' and set the price' : ''} below. A new book starts with no price.</p><div class="row"><button type="submit" class="btn-or">Add book</button><button type="button" class="btn-line" id="bkAddX">Cancel</button></div></form></div>
       ${books.map(b => `<form class="card bk5" data-bkl="${esc(b.id)}" data-bke="${esc(b.id)}">
         <div class="bk5-row">${bookCover(b, 'sm')}<div class="bk5-info"><div class="bk5-badges"><span class="bk5-st ${stLab[b.status][1]}">${stLab[b.status][0]}</span>${b.sold ? `<span class="bk5-sold">${b.sold} sold</span>` : ''}</div>
@@ -2378,6 +2391,19 @@
     Object.assign(v, over || {}, { id: form.dataset.bke });
     try { const r = await api('adminBookSave', v, 'staff'); if (!r.ok) { toast(r.msg); return false; } toast('✅ Saved'); loadPub(); pBooks(); return true; } catch (err) { toast(errMsg(err)); return false; }
   }
+  async function catImgSave(row, data) {
+    const st = row.querySelector('[data-catst]'); st.textContent = 'Saving…';
+    try { const r = await api('adminBookCatImg', Object.assign({ cat: row.dataset.cat }, data), 'staff'); if (!r.ok) { st.textContent = r.msg; return; } BK_IMGS = r.imgs; toast('✅ Picture saved'); loadPub(); pBooks(); } catch (err) { st.textContent = errMsg(err); }
+  }
+  document.addEventListener('change', async e => {
+    const inp = e.target.closest('[data-catimg]'); if (!inp || !inp.files[0]) return;
+    const row = inp.closest('[data-cat]');
+    try { const img = await shrink(inp.files[0]); catImgSave(row, { img }); } catch (err) { row.querySelector('[data-catst]').textContent = 'That picture could not be read. Try a JPG or PNG.'; }
+  });
+  document.addEventListener('click', e => {
+    const cl = e.target.closest('[data-catclear]'); if (cl) { catImgSave(cl.closest('[data-cat]'), { clear: 1 }); return; }
+    const ln = e.target.closest('[data-catlink]'); if (ln) { const u = prompt('Paste the picture link (starting with https://)'); if (u) catImgSave(ln.closest('[data-cat]'), { url: u.trim() }); }
+  });
   document.addEventListener('submit', e => { const f = e.target.closest('[data-bke]'); if (!f) return; e.preventDefault(); bkSave(f); });
   document.addEventListener('click', async e => {
     const st = e.target.closest('[data-bkst]');

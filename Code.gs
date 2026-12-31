@@ -433,11 +433,11 @@ const API = {
     const news = allNews_();
     const today = today_();
     const msgs = tab_('Messages').rows.filter(r => asYmd_(r.Date) === today).map(r => ({ type: String(r.Type).toUpperCase(), text: String(r.Text) }));
-    const books = tab_('Books').rows.filter(r => String(r.Status || '').toUpperCase() !== 'HIDDEN').map(bookView_), bookCats = bookCats_();
+    const books = tab_('Books').rows.filter(r => String(r.Status || '').toUpperCase() !== 'HIDDEN').map(bookView_), bookCats = bookCats_(), bookCatImgs = bookCatImgs_();
     const topics = topicCounts_();
     return {
       ok: true, settings: { utmeStart: s.utme_start, utmeEnd: s.utme_end, jambMock: s.jamb_mock, regStart: s.reg_start, regEnd: s.reg_end, prices: { APP: priceOf_('APP', s), APP_PREMIUM: priceOf_('APP_PREMIUM', s), CLASS: priceOf_('CLASS', s), CLASS_APP: priceOf_('CLASS_APP', s), NOTE: Number(s.price_note || 2000) } },
-      videos: vids, news, messages: msgs, books, bookCats, topics, nextMock: mockPublic_(nextMock_()), qod: safeQod_(), banners: banners_(), timetable: timetable_(), today, now: Date.now()
+      videos: vids, news, messages: msgs, books, bookCats, bookCatImgs, topics, nextMock: mockPublic_(nextMock_()), qod: safeQod_(), banners: banners_(), timetable: timetable_(), today, now: Date.now()
     };
   },
 
@@ -1654,7 +1654,7 @@ const STAFF_API = {
     ensureCols_('Books');
     const t = tab_('Books'), sold = {};
     tab_('Purchases').rows.forEach(r => { sold[String(r.BookID)] = (sold[String(r.BookID)] || 0) + 1; });
-    return { ok: true, cats: bookCats_(), books: t.rows.map(r => Object.assign(bookView_(r), { hasFile: !!(String(r.FileURL || '') || String(r.FileID || '')), uploaded: !!String(r.FileID || ''), sampleUploaded: !!String(r.SampleID || ''), sampleLink: String(r.Sample || ''), sold: sold[String(r.BookID)] || 0 })) };
+    return { ok: true, cats: bookCats_(), catImgs: bookCatImgs_(), books: t.rows.map(r => Object.assign(bookView_(r), { hasFile: !!(String(r.FileURL || '') || String(r.FileID || '')), uploaded: !!String(r.FileID || ''), sampleUploaded: !!String(r.SampleID || ''), sampleLink: String(r.Sample || ''), sold: sold[String(r.BookID)] || 0 })) };
   },
 
   /** Add or edit a book's details. Prices are set separately, by the owner only (adminBookPrice). */
@@ -1687,6 +1687,25 @@ const STAFF_API = {
     const v = uniq.join('|'), t = tab_('Settings'), row = t.rows.find(r => String(r.Key) === 'book_cats');
     if (row) setCell_(t, row, 'Value', v); else append_('Settings', { Key: 'book_cats', Value: v });
     return { ok: true, cats: uniq };
+  },
+
+  /** Sets (or clears) the display picture of one Books category. */
+  adminBookCatImg(b) {
+    const cat = clean_(b.cat, 40).trim();
+    if (!cat || bookCats_().map(x => x.toLowerCase()).indexOf(cat.toLowerCase()) < 0) return { ok: false, msg: 'Category not found.' };
+    const imgs = bookCatImgs_();
+    if (b.clear) delete imgs[cat];
+    else {
+      let url = '';
+      if (b.img) url = saveImage_(b.img, 'shelf');
+      else if (/^https:\/\/\S+$/.test(String(b.url || '').trim())) url = String(b.url).trim().slice(0, 400);
+      if (!url) return { ok: false, msg: 'Pick a picture (JPG or PNG).' };
+      imgs[cat] = url;
+    }
+    Object.keys(imgs).forEach(k => { if (bookCats_().indexOf(k) < 0) delete imgs[k]; });
+    const v = JSON.stringify(imgs), t = tab_('Settings'), row = t.rows.find(r => String(r.Key) === 'book_cat_imgs');
+    if (row) setCell_(t, row, 'Value', v); else append_('Settings', { Key: 'book_cat_imgs', Value: v });
+    return { ok: true, imgs };
   },
 
   adminBookPrice(b) {
@@ -1925,6 +1944,9 @@ function bookCats_() {
   const v = String(settings_().book_cats || '').split('|').map(x => x.trim()).filter(Boolean);
   return v.length ? v : BOOK_CATS_DEFAULT_.slice();
 }
+function bookCatImgs_() {
+  try { const v = JSON.parse(String(settings_().book_cat_imgs || '{}')); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; }
+}
 function bookView_(r) {
   return { id: String(r.BookID), title: String(r.Title), price: Number(r.Price) || 0, desc: String(r.Description || ''), cover: String(r.Cover || ''), status: String(r.Status || 'SOON').toUpperCase(),
     sample: !!(String(r.Sample || '') || String(r.SampleID || '')), series: String(r.Series || '') || 'PSA Books', subject: String(r.Subject || ''), no: String(r.BookNo || ''), pages: Number(r.Pages) || 0 };
@@ -1972,7 +1994,7 @@ const ROLE_DEFAULTS_ = {
 const ACTION_PERM_ = {
   adminOverview: 'over', adminPayments: 'pay', adminPayDecide: 'pay', adminCashPay: 'pay', adminPayUndo: 'pay', adminMembers: 'students', adminMemberPin: 'students', adminMemberAccess: 'access', adminImportStudents: 'addstudent', adminMemberEdit: 'students', adminNotesAdmin: 'learn', adminNoteFree: 'learn', adminQFind: 'bank', adminQSave: 'bank', adminPinRequests: 'students', adminPinDecide: 'students', adminAddMember: 'addstudent',
   startClass: 'class', sessionList: 'class', adminSaveMock: 'mocks', adminMockResults: 'mocks', mockQs: 'mockq', saveMockQ: 'mockq', deleteMockQ: 'mockq', uploadMockQs: 'mockq',
-  adminUpload: 'bank', adminReportDone: 'bank', adminNotesUpload: 'learn', adminBookChunk: 'learn', adminBookLinks: 'learn', adminBookList: 'learn', adminBookSave: 'learn', adminBookCats: 'learn',
+  adminUpload: 'bank', adminReportDone: 'bank', adminNotesUpload: 'learn', adminBookChunk: 'learn', adminBookLinks: 'learn', adminBookList: 'learn', adminBookSave: 'learn', adminBookCats: 'learn', adminBookCatImg: 'learn',
   adminTimetable: 'learn', adminTimetableAdd: 'learn', adminTimetableSave: 'learn', adminTimetableRemove: 'learn',
   adminPost: 'posts', adminBanners: 'posts', adminBannerEnd: 'posts', adminNewsList: 'posts', adminNewsHide: 'posts', adminNewsRefresh: 'posts'
 };
