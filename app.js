@@ -503,14 +503,16 @@
       if (!d.ok) { $('payStatus').innerHTML = `<p class="err">${esc(d.msg)}</p>`; return; }
       if (d.status === 'pending') { $('payStatus').innerHTML = `<div class="pend">⏳ <b>Not confirmed yet.</b> PSA will confirm once the payment is seen. Check again in a little while.</div>`; return; }
       last.done = true; store.set('lastPay', last);
-      $('payStatus').innerHTML = `<div class="okbox"><b>✅ Payment confirmed!</b><div class="cred"><span>${d.type === 'PREMIUM' ? 'Reg number' : 'Login'}</span><b>${esc(d.id.length === 10 && /^\d+$/.test(d.id) ? showPhone(d.id) : d.id)}</b><span>PIN</span><b>${esc(d.pin)}</b></div><p class="note">Write these down or screenshot them.</p><button class="btn-or" type="button" id="payLogin" style="width:100%">Log in now</button></div>`;
-      $('payLogin').onclick = async () => {
-        try {
-          const r = await api('login', { id: d.id, pin: d.pin });
-          if (r.ok) { S.tok = r.token; store.set('tok', r.token); S.me = { me: r.me }; store.set('me', S.me); store.set('lastPay', null); drawNav(); location.hash = '#dash'; }
-          else toast(r.msg);
-        } catch (err) { toast(NET); }
-      };
+      if (S.tok && !S.preview) {
+        $('payStatus').innerHTML = `<div class="okbox"><b>✅ Payment confirmed!</b><p style="margin:6px 0 10px">Your access is open on your account.</p><button class="btn-or" type="button" id="payLogin" style="width:100%">Go to my dashboard</button></div>`;
+        $('payLogin').onclick = async () => { await loadMe(); store.set('lastPay', null); drawNav(); location.hash = '#dash'; };
+      } else if (d.hasAccount) {
+        $('payStatus').innerHTML = `<div class="okbox"><b>✅ Payment confirmed!</b><p style="margin:6px 0 10px">Your access is open. Log in with your email and password.</p><a class="btn btn-or" href="#login" id="payLogin" style="width:100%">Log in</a></div>`;
+        $('payLogin').onclick = () => store.set('lastPay', null);
+      } else {
+        $('payStatus').innerHTML = `<div class="okbox"><b>✅ Payment confirmed!</b><p style="margin:6px 0 10px">Now create your PSA account with the same phone number (<b>${esc(showPhone(last.phone))}</b>). What you paid for will be there as soon as you sign up.</p><a class="btn btn-or" href="#login" id="payLogin" style="width:100%">Create my account</a></div>`;
+        $('payLogin').onclick = () => { store.set('lastPay', null); store.set('signupPhone', last.phone); setTimeout(() => { const t = document.querySelector('#acTabs [data-ac="up"]'); if (t) t.click(); if ($('suPhone') && !$('suPhone').value) $('suPhone').value = last.phone; }, 400); };
+      }
     } catch (err) { $('payStatus').innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; }
   };
 
@@ -726,7 +728,7 @@
     const k = a.dataset.act;
     if (k === 'setpw') { if (S.preview) { toast('Not in student view.'); return; } $('pwForm').classList.toggle('hide'); return; }
     if (k === 'saved') practiceSaved(); else if (k === 'mistakes') practiceMistakes(); else if (k === 'weak') practiceWeak();
-    else if (k === 'logout') confirmBox('Log out?', 'You can log back in any time with your login and PIN.', 'Log out', () => { logout(); toast('Logged out'); });
+    else if (k === 'logout') confirmBox('Log out?', 'You can log back in any time with your email and password.', 'Log out', () => { logout(); toast('Logged out'); });
   });
   $('meList').addEventListener('submit', async e => {
     if (e.target.id !== 'pwForm') return;
@@ -2624,11 +2626,10 @@
         <label class="chk"><input type="checkbox" id="stuFound"> ⭐ Founding Student badge</label>
         <div class="err" id="stuErr"></div><button class="btn-or" type="submit" style="width:100%">Add student</button><div id="stuOut"></div>
       </form>
-      <div class="card ${canAdd ? '' : 'hide'}"><h3 class="h3">Upload many students (CSV)</h3><p class="note">For Premium Class students. One row per student with these columns: <b>RegNumber, Name, Phone, Subjects, ClassEnds, AppEnds</b>. Leave RegNumber empty to get the next number. Dates look like 2027-01-31; leave AppEnds empty if they have no App Access. Every student gets a new PIN. You can upload again any time.</p>
+      <div class="card ${canAdd ? '' : 'hide'}"><h3 class="h3">Upload many students (CSV)</h3><p class="note">For Premium Class students. One row per student with these columns: <b>RegNumber, Name, Phone, Subjects, ClassEnds, AppEnds</b>. Leave RegNumber empty to get the next number. Dates look like 2027-01-31; leave AppEnds empty if they have no App Access. Each student then creates their own account in the app (Create account) with the same phone number, and their access is there. You can upload again any time.</p>
         <p><a href="#" id="stuTpl">Download a blank template</a></p>
         <input type="file" id="stuCsv" accept=".csv,text/csv"><div id="stuPrev"></div></div>
       <div class="card"><h3 class="h3">All students (${d.members.length})</h3><input id="stuFind" placeholder="Search name, reg number or phone"><div id="stuList" style="margin-top:10px"></div></div></div>`;
-    addPinReqs();
     let ty = 'PREMIUM';
     const canAcc = PN.role === 'OWNER' || (PN.perms || []).includes('access');
     const paintList = () => {
@@ -2682,7 +2683,7 @@
             added.push(...x.added); bad.push(...x.bad);
           }
         } catch (err) { $('stuRes').innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; go.disabled = false; go.textContent = 'Try again'; return; }
-        box.innerHTML = `<div class="okbox" style="margin-top:12px"><b>✅ ${added.length} students added.</b> Send each their login below (WhatsApp opens with the message ready).</div>${bad.length ? `<ul class="err">${bad.map(p => `<li>Row ${p.n}${p.name ? ' (' + esc(p.name) + ')' : ''}: ${esc(p.why)}</li>`).join('')}</ul>` : ''}
+        box.innerHTML = `<div class="okbox" style="margin-top:12px"><b>✅ ${added.length} students added.</b> Send each the sign-up message below (WhatsApp opens with it ready): they create their account with the same phone number.</div>${bad.length ? `<ul class="err">${bad.map(p => `<li>Row ${p.n}${p.name ? ' (' + esc(p.name) + ')' : ''}: ${esc(p.why)}</li>`).join('')}</ul>` : ''}
           <div class="implist">${added.map(a => `<div class="sess"><div><b>${esc(a.name)}</b><small>${esc(a.id)}</small></div><a class="btn btn-or sm" target="_blank" rel="noopener" href="${wa(a.phone, loginMsg(a.name, a.phone, ''))}" data-sent>Send sign-up message</a></div>`).join('')}</div>`;
         $('stuCsv').value = '';
         const m = await api('adminMembers', {}, 'staff'); if (m.ok) { d.members = m.members; paintList(); }
@@ -3296,12 +3297,11 @@
     let d; try { d = await api('adminPayments', {}, 'staff'); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
     if (!d.ok) { body().innerHTML = `<p class="err">${esc(d.msg)}</p>`; return; }
     const what = p => p.item.startsWith('BOOK:') ? 'Book' : p.item.startsWith('NOTE:') ? 'Topic note' : ({ APP: 'App Access', APP_PREMIUM: 'App Access', CLASS: 'Premium Class', CLASS_APP: 'Premium + App' }[p.item] || p.item) + (p.months > 1 ? ' × ' + p.months + ' months' : '');
-    body().innerHTML = `<div class="card"><h3 class="h3">Claims waiting for approval (${d.pending.length})</h3><p class="note">These students <b>say</b> they paid. They are not counted as money. Approve only after you've seen <b>their receipt on WhatsApp</b> and <b>the money in the account</b>. Approving gives them their login straight away.</p>
+    body().innerHTML = `<div class="card"><h3 class="h3">Claims waiting for approval (${d.pending.length})</h3><p class="note">These students <b>say</b> they paid. They are not counted as money. Approve only after you've seen <b>their receipt on WhatsApp</b> and <b>the money in the account</b>. Approving opens their access straight away.</p>
       ${d.pending.map(p => `<div class="sess"><div><b>${esc(p.name)}</b> · ${naira(p.amount)}<small>${esc(what(p))} · ${esc(showPhone(p.phone))} · ${esc(fmtT(p.t))}</small></div><div class="row" style="gap:6px"><button class="btn-or sm" type="button" data-pok="${p.r}" data-pt2="${p.t}" data-pn="${esc(p.name)}" data-pa="${p.amount}">Approve</button><button class="btn-line sm" type="button" data-pno="${p.r}" data-pt2="${p.t}" data-pn="${esc(p.name)}">Reject</button></div></div>`).join('') || '<p class="note">Nothing waiting. 🎉</p>'}</div>
       ${cashCard()}
       <div class="card"><h3 class="h3">Recently handled</h3><p class="note">Approved by mistake? Tap <b>Cancel approval</b>: the student loses that access and the money comes out of your totals.</p>${d.done.map(p => `<div class="sess"><div><b>${esc(p.name)}</b> · ${/^CANCELLED/.test(p.status) ? `<s>${naira(p.amount)}</s>` : naira(p.amount)}<small>${esc(what(p))} · ${esc(p.status)}</small></div>${/^DONE/.test(p.status) ? `<button class="btn-line sm danger" type="button" data-pundo="${p.r}" data-pt2="${p.t}" data-pn="${esc(p.name)}" data-pa="${p.amount}">Cancel approval</button>` : ''}</div>`).join('') || '<p class="note">None yet.</p>'}</div>`;
     paintCash();
-    addPinReqs();
   }
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-pundo]'); if (!b) return;
@@ -3313,13 +3313,14 @@
   });
   // ---------- record a cash payment ----------
   const CASH = { item: 'APP', months: 1, subs: ['English'] };
-  function cashPrice() { const p = settings().prices || {}; return (Number(p[CASH.item]) || 0) * CASH.months; }
+  function cashPrice() { const p = settings().prices || {}; if (CASH.item === 'APP') return Number(p.APP) || 0; return CASH.months === 3 ? (p.CLASS3 || 16000) : CASH.months === 2 ? (p.CLASS2 || 11000) : (Number(p.CLASS) || 0); }
   function cashCard() {
-    return `<form class="card" id="cashForm"><h3 class="h3">💵 Record a cash payment</h3><p class="note">For money paid in cash or straight to you. It gives access straight away, makes a login for new students, and counts in the Money summary.</p>
+    return `<form class="card" id="cashForm"><h3 class="h3">💵 Record a cash payment</h3><p class="note">For money paid in cash or straight to you. It gives access straight away and counts in the Money summary. If the student has no account yet, the access waits for them: they create their account with the same phone number.</p>
       <label class="f" for="cashName">Student's full name</label><input id="cashName" maxlength="80" placeholder="e.g. Ada Okafor">
       <label class="f" for="cashPhone">Phone number (WhatsApp)</label><input id="cashPhone" type="tel" placeholder="0803 123 4567"><p class="note" style="margin:4px 0 0">For an existing student, use the phone number they registered with.</p>
-      <label class="f">Paid for</label><div class="seg" id="cashItem">${[['APP', 'App Access'], ['CLASS', 'Premium Class'], ['CLASS_APP', 'Premium + App'], ['APP_PREMIUM', 'App (Premium student rate)']].map(([k, l]) => `<button type="button" data-ci="${k}" class="${CASH.item === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <label class="f">Months</label><div class="seg" id="cashMonths">${[1, 2, 3, 6].map(n => `<button type="button" data-cm="${n}" class="${CASH.months === n ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <label class="f">Paid for</label><div class="seg" id="cashItem">${[['APP', 'App Access (till UTME)'], ['CLASS', 'Premium Class']].map(([k, l]) => `<button type="button" data-ci="${k}" class="${CASH.item === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div id="cashMonBox"><label class="f">Months of Premium Class</label><div class="seg" id="cashMonths">${[1, 2, 3].map(n => `<button type="button" data-cm="${n}" class="${CASH.months === n ? 'on' : ''}">${n} month${n > 1 ? 's' : ''}</button>`).join('')}</div></div>
+      <p class="note" id="cashAppNote">App Access is paid once and lasts till UTME ends. Premium Class and App Access are separate: if they paid for both, record them one after the other.</p>
       <div id="cashSubBox"><label class="f">Subjects (English + 3)</label><div class="subs" id="cashSubs"></div><p class="note" style="margin:4px 0 0">Leave as only English if an existing Premium student is just renewing; their subjects stay the same.</p></div>
       <label class="f" for="cashAmt">Amount received (₦)</label><input id="cashAmt" type="number" inputmode="numeric" min="1">
       <label class="f" for="cashNote">Note (optional)</label><input id="cashNote" maxlength="80" placeholder="e.g. paid at the centre">
@@ -3330,8 +3331,8 @@
     const f = $('cashForm'); if (!f) return;
     f.querySelectorAll('[data-ci]').forEach(b => b.classList.toggle('on', b.dataset.ci === CASH.item));
     f.querySelectorAll('[data-cm]').forEach(b => b.classList.toggle('on', +b.dataset.cm === CASH.months));
-    const cls = CASH.item === 'CLASS' || CASH.item === 'CLASS_APP';
-    $('cashSubBox').classList.toggle('hide', !cls);
+    const cls = CASH.item === 'CLASS';
+    $('cashSubBox').classList.toggle('hide', !cls); $('cashMonBox').classList.toggle('hide', cls !== true);
     $('cashSubs').innerHTML = SUBJECTS.map(x => `<button type="button" class="sub ${CASH.subs.includes(x) ? 'on' : ''}" data-cs="${esc(x)}"><span class="tk">${CASH.subs.includes(x) ? '✓' : ''}</span>${esc(x)}${x === 'English' ? ' (compulsory)' : ''}</button>`).join('');
     $('cashAmt').value = cashPrice() || '';
   }
@@ -3345,20 +3346,23 @@
   document.addEventListener('submit', e => {
     const f = e.target.closest('#cashForm'); if (!f) return;
     e.preventDefault();
-    const name = $('cashName').value.trim(), phone = $('cashPhone').value.trim(), amount = Number($('cashAmt').value), cls = CASH.item === 'CLASS' || CASH.item === 'CLASS_APP';
+    const name = $('cashName').value.trim(), phone = $('cashPhone').value.trim(), amount = Number($('cashAmt').value), cls = CASH.item === 'CLASS';
     if (name.length < 3 || phone.replace(/\D/g, '').length < 10) { $('cashErr').textContent = 'Type the name and phone number.'; return; }
     if (!(amount > 0)) { $('cashErr').textContent = 'Type the amount received.'; return; }
-    const label = { APP: 'App Access', CLASS: 'Premium Class', CLASS_APP: 'Premium + App', APP_PREMIUM: 'App Access (Premium rate)' }[CASH.item];
-    confirmBox('Record this cash payment?', `${esc(name)} · ${esc(label)} × ${CASH.months} month${CASH.months > 1 ? 's' : ''} · ${naira(amount)}. Only record money you have actually received.`, 'Record payment', async () => {
+    const label = CASH.item === 'APP' ? 'App Access (till UTME)' : `Premium Class × ${CASH.months} month${CASH.months > 1 ? 's' : ''}`;
+    confirmBox('Record this cash payment?', `${esc(name)} · ${esc(label)} · ${naira(amount)}. Only record money you have actually received.`, 'Record payment', async () => {
       $('cashErr').textContent = 'Saving…';
       try {
-        const x = await api('adminCashPay', { name, phone, item: CASH.item, months: CASH.months, amount, subjects: cls && CASH.subs.length === 4 ? CASH.subs.join(',') : '', note: $('cashNote').value.trim() }, 'staff');
+        const x = await api('adminCashPay', { name, phone, item: CASH.item, months: CASH.item === 'APP' ? 1 : CASH.months, amount, subjects: cls && CASH.subs.length === 4 ? CASH.subs.join(',') : '', note: $('cashNote').value.trim() }, 'staff');
         if (!x.ok) { $('cashErr').textContent = x.msg; return; }
-        const msg = `Hello ${x.name}, your PSA payment is confirmed. 🎉\nLog in at ${location.origin + location.pathname}#login\nID: ${x.id}\nPIN: ${x.pin}\nPlease don't share your PIN with anyone.`;
+        const link = location.origin + location.pathname + '#login', what = CASH.item === 'APP' ? 'App Access (till UTME ends)' : 'Premium Class';
+        const msg = x.hasAccount
+          ? `Hello ${x.name}, your PSA payment for ${what} is confirmed. 🎉\nIt is already active on your account. Open the app and log in with your email (${x.email}) and your password:\n${link}\nForgot your password? Tap "Forgot password?" on the login page.`
+          : `Hello ${x.name}, your PSA payment for ${what} is confirmed. 🎉\nTo start, create your PSA account:\n1. Open ${link}\n2. Tap "Create account"\n3. Use this phone number: ${showPhone(x.phone)}, with your real name, your email and a password you choose.\nYour access will be there as soon as you sign up.`;
         CASH.subs = ['English'];
         await pPay();
         const out = document.createElement('div'); out.className = 'card'; out.style.border = '2px solid var(--or)';
-        out.innerHTML = `<h3 class="h3">✅ Payment recorded for ${esc(x.name)}</h3><p>ID: <b>${esc(x.id)}</b><br>PIN: <b style="font-size:22px;letter-spacing:3px">${esc(x.pin)}</b></p><p class="note">Send the login only to their own number: ${esc(showPhone(x.phone))}.</p><a class="btn btn-or sm" href="${wa(x.phone, msg)}" target="_blank" rel="noopener">Send on WhatsApp</a> <button class="btn-line sm" type="button" data-fpcopy="${esc(msg)}">Copy message</button>`;
+        out.innerHTML = `<h3 class="h3">✅ Payment recorded for ${esc(x.name)}</h3><p>${x.hasAccount ? `They already have an account (<b>${esc(x.email)}</b>). The access is active now.` : `They don't have an account yet. Send them this message: when they tap <b>Create account</b> with <b>${esc(showPhone(x.phone))}</b>, the access is there.`}</p><a class="btn btn-or sm" href="${wa(x.phone, msg)}" target="_blank" rel="noopener">Send on WhatsApp</a> <button class="btn-line sm" type="button" data-fpcopy="${esc(msg)}">Copy message</button>`;
         body().prepend(out); window.scrollTo(0, 0);
       } catch (err) { $('cashErr').textContent = errMsg(err); }
     });
@@ -3453,7 +3457,7 @@
         <label class="f">Role</label><select id="stfRole">${roleOpts('TUTOR')}</select>
         <div id="stfSubBox"><label class="f">Subject</label><select id="stfSub">${SUBJECTS.map(x => `<option>${x}</option>`).join('')}</select></div>
         <button class="btn-or" type="submit" style="margin-top:12px">Add staff and make PIN</button>
-        <p class="note">The app makes a 6-digit PIN automatically. Students get their login after payment; staff get theirs here.</p>
+        <p class="note">The app makes a 6-digit PIN automatically for staff. Students don't use PINs: they log in with their own email and password.</p>
       </form>
       <div class="card"><h3 class="h3">Staff (${d.staff.length})</h3>${d.staff.map(x => `<div class="sess"><div><b>${esc(x.name)}</b><small>ID: ${esc(x.id)} · ${x.role === 'TUTOR' ? esc(x.subject) + ' tutor' : esc(x.roleName || x.role)}${x.id === d.me ? ' · you' : ''}</small></div><div class="row" style="gap:6px"><button class="btn-line sm" type="button" data-spin="${esc(x.id)}" data-sname="${esc(x.name)}">New PIN</button>${x.role === 'OWNER' ? '' : `<button class="btn-line sm" type="button" data-srole="${esc(x.id)}" data-sname="${esc(x.name)}" data-cur="${esc(x.role)}" data-csub="${esc(x.subject)}">Change role</button><button class="btn-line sm" type="button" data-srm="${esc(x.id)}" data-sname="${esc(x.name)}">Remove</button>`}</div></div>`).join('')}</div>
       <div class="card"><h3 class="h3">Roles and what they can do</h3><p class="note">Tick or untick, then tap Save. Changes apply to everyone with that role straight away. You (Owner) can always do everything, and only you can change prices, settings, staff and roles. Tutors can start classes and add mock questions for their own subject.</p>

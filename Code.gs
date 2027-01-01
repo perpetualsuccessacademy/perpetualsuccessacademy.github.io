@@ -9,7 +9,7 @@
  */
 
 const TZ = 'Africa/Lagos';
-const VERSION = '2.6.1';
+const VERSION = '2.6.2';
 
 const TABS = {
   Members: ['ID', 'Type', 'Name', 'Phone', 'PIN', 'Subjects', 'ClassExpiry', 'AppExpiry', 'Avatar', 'Badge', 'Active', 'Joined', 'Email', 'PassHash', 'Salt'],
@@ -451,7 +451,7 @@ function applyPayment_(p, mt) {
   if (/^(BOOK|NOTE):/.test(item)) {
     if (!m) m = createMember_(mt, 'FREE', p);
     append_('Purchases', { Time: new Date(), MemberID: String(m.ID), Phone: phone, BookID: /^NOTE:/.test(item) ? item : item.slice(5) });
-    return 'DONE · ' + m.ID + ' · PIN ' + m.PIN;
+    return 'DONE · ' + m.ID;
   }
   if (!info) throw new Error('unknown item');
 
@@ -470,7 +470,7 @@ function applyPayment_(p, mt) {
     setCell_(mt, m, 'AppExpiry', appUntil_());
   }
   setCell_(mt, m, 'Active', 'YES');
-  return 'DONE · ' + m.ID + ' · PIN ' + m.PIN;
+  return 'DONE · ' + m.ID;
 }
 
 function createMember_(mt, type, p) {
@@ -545,7 +545,7 @@ const API = {
     if (b.email !== undefined) {
       const email = emailKey_(b.email), pw = String(b.password || '');
       if (!email || !pw) return { ok: false, msg: 'Enter your email and password.' };
-      if (tooManyTries_('E_' + email)) return { ok: false, msg: 'Too many wrong tries. Wait 15 minutes, or log in with your phone and PIN.' };
+      if (tooManyTries_('E_' + email)) return { ok: false, msg: 'Too many wrong tries. Wait 15 minutes and try again, or tap "Forgot password?" to get a code by email.' };
       processPayments_();
       const mt0 = tab_('Members');
       const em = mt0.rows.find(r => emailKey_(r.Email) === email && String(r.PassHash || ''));
@@ -765,7 +765,7 @@ const API = {
     if (/^REJECTED/.test(String(last.Status))) return { ok: false, msg: 'PSA could not confirm this payment. Please message Perpetual Success on WhatsApp (0901 389 4715) with your receipt.' };
     const m = findMember_(tab_('Members'), phone);
     if (!m) return { ok: true, status: 'pending' };
-    return { ok: true, status: 'done', id: String(m.ID), pin: String(m.PIN), name: String(m.Name), type: String(m.Type) };
+    return { ok: true, status: 'done', id: String(m.ID), name: String(m.Name), type: String(m.Type), hasAccount: !!(String(m.Email || '') && String(m.PassHash || '')) };
   },
 
   pinRequest(b) {
@@ -1962,11 +1962,11 @@ const STAFF_API = {
 
   adminCashPay(b, staff) {
     const s = settings_(), item = String(b.item || '');
-    if (!ITEMS[item]) return { ok: false, msg: 'Pick what they paid for.' };
+    if (item !== 'APP' && item !== 'CLASS') return { ok: false, msg: 'Pick App Access or Premium Class.' };
     const name = clean_(b.name, 80).trim(), phone = phoneKey_(b.phone);
     if (name.length < 3) return { ok: false, msg: "Type the student's full name." };
     if (phone.length !== 10) return { ok: false, msg: 'Type a correct phone number, e.g. 0803 123 4567.' };
-    const months = Math.min(12, Math.max(1, Math.floor(Number(b.months) || 1)));
+    const months = item === 'APP' ? 1 : Math.min(3, Math.max(1, Math.floor(Number(b.months) || 1)));
     let subjects = '';
     if (ITEMS[item].cls) {
       const subs = String(b.subjects || '').split(',').map(x => x.trim()).filter(x => SUBJECTS.indexOf(x) >= 0);
@@ -1991,7 +1991,7 @@ const STAFF_API = {
       setCell_(pt, row, 'Status', st);
       if (/^ERROR/.test(st)) return { ok: false, msg: st };
       const m = findMember_(tab_('Members'), phone);
-      return { ok: true, status: st, id: String(m.ID), pin: String(m.PIN), name: String(m.Name), phone, type: String(m.Type) };
+      return { ok: true, status: st, id: String(m.ID), name: String(m.Name), phone, type: String(m.Type), hasAccount: !!(String(m.Email || '') && String(m.PassHash || '')), email: String(m.Email || '') };
     } finally { lock.releaseLock(); }
   },
 
