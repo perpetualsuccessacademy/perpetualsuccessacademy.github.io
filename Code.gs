@@ -9,7 +9,7 @@
  */
 
 const TZ = 'Africa/Lagos';
-const VERSION = '2.7';
+const VERSION = '2.8';
 
 const TABS = {
   Members: ['ID', 'Type', 'Name', 'Phone', 'PIN', 'Subjects', 'ClassExpiry', 'AppExpiry', 'Avatar', 'Badge', 'Active', 'Joined', 'Email', 'PassHash', 'Salt'],

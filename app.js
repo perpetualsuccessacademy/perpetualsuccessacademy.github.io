@@ -165,7 +165,7 @@
     const g = pm.find(m => m.type === 'GREETING'), mm = pm.find(m => m.type === 'MORNING');
     if (g) return { kind: 'greet', text: g.text };
     const st = settings();
-    if (ymd >= st.utmeStart && ymd <= st.utmeEnd) return { kind: 'greet', text: '📍 UTME is on! Stay calm, arrive early, read every question carefully. PSA is proud of you. You will make it.' };
+    if (ymd >= st.utmeStart && ymd <= st.utmeEnd) return { kind: 'greet', text: 'UTME is on! Stay calm, arrive early, read every question carefully. PSA is proud of you. You will make it.' };
     if (window.PSA_DATED[ymd]) return { kind: 'greet', text: window.PSA_DATED[ymd] };
     if (window.PSA_HOLIDAYS[md]) return { kind: 'greet', text: window.PSA_HOLIDAYS[md] };
     if (mm) return { kind: 'morning', text: mm.text };
@@ -186,7 +186,7 @@
     if (st.regStart && st.regEnd) {
       const rs = daysTo(st.regStart), re = daysTo(st.regEnd);
       if (rs > 0) reg = `<em>UTME registration opens ${esc(fmtD(st.regStart))} (${rs} day${rs > 1 ? 's' : ''})</em>`;
-      else if (re >= 0) reg = `<em>📍 UTME registration is OPEN: closes ${esc(fmtD(st.regEnd))}${re > 0 ? ' (' + re + ' day' + (re > 1 ? 's' : '') + ' left)' : ' (today)'}</em>`;
+      else if (re >= 0) reg = `<em>UTME registration is OPEN: closes ${esc(fmtD(st.regEnd))}${re > 0 ? ' (' + re + ' day' + (re > 1 ? 's' : '') + ' left)' : ' (today)'}</em>`;
     }
     return main + reg + (jm > 0 ? `<em>JAMB's optional mock: ${esc(fmtD(st.jambMock))} (${jm} days)</em>` : '') + `<em class="fine">If JAMB changes any date, PSA updates it here.</em>`;
   }
@@ -200,10 +200,10 @@
     if (p !== 'exam') {
       const v = S.pub && S.pub.videos && S.pub.videos[0];
       const seen = store.get('vidSeen', '');
-      if (v && p !== 'dash' && !APP5.includes(p) && Date.now() - v.time < 3 * 86400000 && seen !== (v.drive || v.url)) out.push(`<div class="banner red"><span>🔴 <b>New video:</b> ${esc(v.title)}</span><span><a class="btn btn-cr sm" ${vidAttrs(v)} data-vid="${esc(v.drive || v.url)}">Watch</a><button class="x" type="button" data-vid="${esc(v.drive || v.url)}" aria-label="Dismiss">×</button></span></div>`);
+      if (v && p !== 'dash' && !APP5.includes(p) && Date.now() - v.time < 3 * 86400000 && seen !== (v.drive || v.url)) out.push(`<div class="banner red"><span><b>New video:</b> ${esc(v.title)}</span><span><a class="btn btn-cr sm" ${vidAttrs(v)} data-vid="${esc(v.drive || v.url)}">Watch</a><button class="x" type="button" data-vid="${esc(v.drive || v.url)}" aria-label="Dismiss">×</button></span></div>`);
       const me = meV();
       const h = lagosHour(), mi = lagosMin();
-      if (me && me.classActive && ((h === 22 && mi >= 45) || h === 23)) out.push(`<div class="banner nv"><span>🔥 <b>Don't forget your night study tonight.</b> Quiet hours are golden hours.</span></div>`);
+      if (me && me.classActive && ((h === 22 && mi >= 45) || h === 23)) out.push(`<div class="banner nv"><span><b>Don't forget your night study tonight.</b> Quiet hours are golden hours.</span></div>`);
     }
     z.innerHTML = out.join('');
   }
@@ -463,7 +463,7 @@
       if (!d.ok) { if (!quiet) $('payDone').innerHTML = `<p class="err">${esc(d.msg)}</p>`; return; }
       if (d.state === 'pending') {
         if (n < 6) { setTimeout(() => verifyCard(ref, n + 1, quiet), 3000); return; }
-        if (!quiet) $('payDone').innerHTML = `<div class="pend">⏳ <b>Paystack is still confirming.</b> Open this page again in a few minutes; it checks by itself.</div>`;
+        if (!quiet) $('payDone').innerHTML = `<div class="pend"><b>Paystack is still confirming.</b> Open this page again in a few minutes; it checks by itself.</div>`;
         return;
       }
       if (d.state === 'failed') { store.set('pendRef', null); if (!quiet) $('payDone').innerHTML = `<p class="err">That payment did not go through. You can try again.</p>`; return; }
@@ -474,7 +474,7 @@
       const isClass = d.item === 'CLASS' || d.item === 'CLASS_APP';
       const ceo = C.contacts.ceo;
       const msg = `Hello Perpetual Success, I've made payment for PSA ${what} through Paystack.\nName: ${d.me.name}\nPhone: ${showPhone(d.me.phone)}\nAmount: ${naira(d.amount)}\nReference: ${ref}`;
-      $('payDone').innerHTML = `<div class="okbox"><b>✅ Payment confirmed: ${esc(what)}</b>
+      $('payDone').innerHTML = `<div class="okbox"><b>Payment confirmed: ${esc(what)}</b>
         ${isClass ? `<p>Welcome to the Premium Class! Your reg number is <b>${esc(d.me.id)}</b>. Now message Perpetual Success on WhatsApp so you're added to the class.</p><a class="btn btn-or" style="width:100%" href="${wa(ceo.phone, msg)}" target="_blank" rel="noopener">I've made payment · Message Perpetual Success</a>` : `<p>${/^BOOK:/.test(d.item) ? 'Your book is ready in Books.' : 'Everything is unlocked now, summary notes included.'}</p><a class="btn btn-or" style="width:100%" href="${/^BOOK:/.test(d.item) ? '#books' : '#dash'}">Start now</a>`}</div>`;
       $('payDone').scrollIntoView({ behavior: 'smooth', block: 'center' });
     } catch (err) { if (!quiet) $('payDone').innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; }
@@ -504,16 +504,16 @@
     try {
       const d = await api('checkPay', { phone: last.phone, claim: claim() });
       if (!d.ok) { $('payStatus').innerHTML = `<p class="err">${esc(d.msg)}</p>`; return; }
-      if (d.status === 'pending') { $('payStatus').innerHTML = `<div class="pend">⏳ <b>Not confirmed yet.</b> PSA will confirm once the payment is seen. Check again in a little while.</div>`; return; }
+      if (d.status === 'pending') { $('payStatus').innerHTML = `<div class="pend"><b>Not confirmed yet.</b> PSA will confirm once the payment is seen. Check again in a little while.</div>`; return; }
       last.done = true; store.set('lastPay', last);
       if (S.tok && !S.preview) {
-        $('payStatus').innerHTML = `<div class="okbox"><b>✅ Payment confirmed!</b><p style="margin:6px 0 10px">Your access is open on your account.</p><button class="btn-or" type="button" id="payLogin" style="width:100%">Go to my dashboard</button></div>`;
+        $('payStatus').innerHTML = `<div class="okbox"><b>Payment confirmed</b><p style="margin:6px 0 10px">Your access is open on your account.</p><button class="btn-or" type="button" id="payLogin" style="width:100%">Go to my dashboard</button></div>`;
         $('payLogin').onclick = async () => { await loadMe(); store.set('lastPay', null); drawNav(); location.hash = '#dash'; };
       } else if (d.hasAccount) {
-        $('payStatus').innerHTML = `<div class="okbox"><b>✅ Payment confirmed!</b><p style="margin:6px 0 10px">Your access is open. Log in with your email and password.</p><a class="btn btn-or" href="#login" id="payLogin" style="width:100%">Log in</a></div>`;
+        $('payStatus').innerHTML = `<div class="okbox"><b>Payment confirmed</b><p style="margin:6px 0 10px">Your access is open. Log in with your email and password.</p><a class="btn btn-or" href="#login" id="payLogin" style="width:100%">Log in</a></div>`;
         $('payLogin').onclick = () => store.set('lastPay', null);
       } else {
-        $('payStatus').innerHTML = `<div class="okbox"><b>✅ Payment confirmed!</b><p style="margin:6px 0 10px">Now create your PSA account with the same phone number (<b>${esc(showPhone(last.phone))}</b>). What you paid for will be there as soon as you sign up.</p><a class="btn btn-or" href="#login" id="payLogin" style="width:100%">Create my account</a></div>`;
+        $('payStatus').innerHTML = `<div class="okbox"><b>Payment confirmed</b><p style="margin:6px 0 10px">Now create your PSA account with the same phone number (<b>${esc(showPhone(last.phone))}</b>). What you paid for will be there as soon as you sign up.</p><a class="btn btn-or" href="#login" id="payLogin" style="width:100%">Create my account</a></div>`;
         $('payLogin').onclick = () => { store.set('lastPay', null); store.set('signupPhone', last.phone); setTimeout(() => { const t = document.querySelector('#acTabs [data-ac="up"]'); if (t) t.click(); if ($('suPhone') && !$('suPhone').value) $('suPhone').value = last.phone; }, 400); };
       }
     } catch (err) { $('payStatus').innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; }
@@ -550,7 +550,7 @@
     const a = AV[id];
     if (a) return `<svg viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true"><rect width="64" height="64" rx="32" fill="${a[0]}"/>${a[1]}</svg>`;
     const ini = String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
-    return `<svg viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true"><rect width="64" height="64" rx="32" fill="#f7580e"/><text x="32" y="41" text-anchor="middle" font-family="Anton,Impact,sans-serif" font-size="26" fill="#fff">${esc(ini)}</text></svg>`;
+    return `<svg viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true"><rect width="64" height="64" rx="32" fill="#22366f"/><text x="32" y="40" text-anchor="middle" font-family="-apple-system,Segoe UI,Roboto,Arial,sans-serif" font-weight="700" font-size="22" fill="#ffb38a">${esc(ini)}</text></svg>`;
   }
   function pickAvatar() {
     const me = meV(); if (!me) return;
@@ -658,7 +658,7 @@
     const head = d > 0 ? 'to UTME' : live ? 'UTME is on' : 'UTME is done';
     const sub = d > 0 ? (when ? 'Exam starts ' + when : 'Keep pushing') : live ? 'Stay calm. You are ready.' : 'Well done. Check your result.';
     const n = todayCount(), segs = 10, fill = Math.min(segs, Math.floor(n / GOAL * segs));
-    const goal = n >= GOAL ? 'Goal done today 🔥' : "Today's goal";
+    const goal = n >= GOAL ? 'Goal done today ✓' : "Today's goal";
     const word = String(m.text || '').replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '');
     return `<div class="d6-hero"><div class="d6-top">
         <div class="d6-flip" aria-label="${esc(num + ' ' + unit)}"><b class="${num.length > 2 ? 'sm' : ''}">${esc(num)}</b><small>${esc(unit)}</small></div>
@@ -672,7 +672,7 @@
     const ts = store.get('tstat', {}), answered = Object.values(ts).reduce((a, v) => a + (v.n || 0), 0), right = Object.values(ts).reduce((a, v) => a + (v.c || 0), 0);
     const mocks = store.get('history', []).filter(h => h.mode === 'full').length;
     const sk = practiceStreak().n;
-    return [[answered.toLocaleString('en-NG'), 'Questions', 'c-or', 'book'], [answered ? Math.round(right / answered * 100) + '%' : '–', 'Accuracy', 'c-gr', 'target'], [sk + (sk ? ' 🔥' : ''), 'Day streak', 'c-rd', 'bolt'], [mocks, 'CBT mocks', 'c-bl', 'doc']]
+    return [[answered.toLocaleString('en-NG'), 'Questions', 'c-or', 'book'], [answered ? Math.round(right / answered * 100) + '%' : '–', 'Accuracy', 'c-gr', 'target'], [sk, 'Day streak', 'c-rd', 'bolt'], [mocks, 'CBT mocks', 'c-bl', 'doc']]
       .map(([v, l, c, ic]) => `<a class="d5-stat" href="#tracker"><span class="mic ${c}">${icon(ic)}</span><b>${esc(String(v))}</b><small>${esc(l)}</small></a>`).join('');
   }
   // ---------- dashboard slides (banners from Admin, plus automatic ones) ----------
@@ -907,7 +907,7 @@
     $('ntBody').classList.remove('bookmode'); $('ntBody').innerHTML = '<p class="note">Loading…</p>'; $('ntNext').innerHTML = ''; $('ntBarT').textContent = ''; $('ntBarSub').textContent = '';
     try {
       const d = await api('note', { id: NT.cur }, 'member');
-      if (!d.ok) { $('ntBody').innerHTML = `<div class="card"><h3 class="h3">🔒 Part of App Access</h3><p>${esc(d.msg)}</p>${d.locked ? `<a class="btn btn-or" href="#join" data-renew="${appItem()}">Get App Access · ${naira(settings().prices[appItem()])} till UTME</a>` : ''}</div>`; return; }
+      if (!d.ok) { $('ntBody').innerHTML = `<div class="card"><h3 class="h3">Part of App Access</h3><p>${esc(d.msg)}</p>${d.locked ? `<a class="btn btn-or" href="#join" data-renew="${appItem()}">Get App Access · ${naira(settings().prices[appItem()])} till UTME</a>` : ''}</div>`; return; }
       const n = d.note, me = meV(), canP = me && me.appActive;
       const ch = Math.max(1, ((window.SYLLABUS[n.s] || []).indexOf(n.t)) + 1), bk = bookLite(n.body, ch);
       $('ntBarSub').textContent = n.s + ' · Chapter ' + ch; $('ntBarT').textContent = titleCase(n.t); store.set('nlast', NT.cur);
@@ -953,14 +953,14 @@
     const best = store.get('rapidBest', 0), subs = ['Mixed'].concat(me.subjects && me.subjects.length ? me.subjects : SUBJECTS);
     RP = RP && RP.done ? RP : { sub: 'Mixed' };
     $('rpBox').innerHTML = `<a class="back" href="#library">‹ Learn</a>
-      <div class="rphero"><span class="eb">60 seconds</span><h1>Rapid fire ⚡</h1><p>Answer as many questions as you can in one minute. A right answer moves you on. A wrong one costs 2 seconds.</p>${best ? `<p class="rpbest">Your best: <b>${best}</b> correct</p>` : ''}</div>
+      <div class="rphero"><span class="eb">60 seconds</span><h1>Rapid fire</h1><p>Answer as many questions as you can in one minute. A right answer moves you on. A wrong one costs 2 seconds.</p>${best ? `<p class="rpbest">Your best: <b>${best}</b> correct</p>` : ''}</div>
       ${RP.done ? rapidResult() : ''}
       <h4 class="mhd">Pick a subject</h4><div class="seg" id="rpSubs">${subs.map(s => `<button type="button" class="${s === RP.sub ? 'on' : ''}" data-rs="${esc(s)}">${esc(s === 'Mixed' ? 'My subjects (mixed)' : s)}</button>`).join('')}</div>
-      <button class="btn-or big" type="button" id="rpGo" style="width:100%;margin-top:18px">${me.appActive || me.classActive ? (RP.done ? 'Play again' : 'Start') : '🔒 Get App Access to play'}</button>`;
+      <button class="btn-or big" type="button" id="rpGo" style="width:100%;margin-top:18px">${me.appActive || me.classActive ? (RP.done ? 'Play again' : 'Start') : 'Get App Access to play'}</button>`;
   }
   function rapidResult() {
     const r = RP.done, wrong = r.log.filter(x => !x.ok);
-    return `<div class="card rpres"><div class="rpscore"><b>${r.c}</b><span>correct in 60 seconds${r.best ? '<br><em>🏆 New best!</em>' : ''}</span></div><p class="note">${r.n} answered · ${r.n ? Math.round(r.c / r.n * 100) : 0}% right</p>
+    return `<div class="card rpres"><div class="rpscore"><b>${r.c}</b><span>correct in 60 seconds${r.best ? '<br><em>New best!</em>' : ''}</span></div><p class="note">${r.n} answered · ${r.n ? Math.round(r.c / r.n * 100) : 0}% right</p>
       ${wrong.length ? `<h4 class="mhd" style="margin-top:12px">Check the ones you missed</h4>${wrong.slice(0, 10).map(x => `<div class="ri x"><div class="q">${esc(x.q.q)}</div><div class="a"><span class="ok">✓ ${esc(x.q.o[x.q.a])}</span>${x.q.e ? `<div class="e">${esc(x.q.e).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>')}</div>` : ''}</div></div>`).join('')}<p class="note">These are now in "Redo my mistakes".</p>` : '<p>No mistakes. 🔥</p>'}</div>`;
   }
   $('rpBox').addEventListener('click', async e => {
@@ -1018,7 +1018,7 @@
   /** The Premium Class advert: on the dashboard once a day, and on the timetable. */
   function promoCard(head, dismiss) {
     const pr = settings().prices;
-    return `<div class="promo"><div class="promo-tag">🔴 ONGOING</div><b>${esc(head)}</b><p>Live classes Monday to Saturday, 7pm &amp; 9pm, with our tutors.</p>
+    return `<div class="promo"><div class="promo-tag">● Ongoing</div><b>${esc(head)}</b><p>Live classes Monday to Saturday, 7pm &amp; 9pm, with our tutors.</p>
       <div class="promo-pr"><span><em>1 month</em>${naira(pr.CLASS)}</span><span><em>2 months</em>${naira(pr.CLASS2 || 11000)}</span><span><em>3 months</em>${naira(pr.CLASS3 || 16000)}</span></div>
       <div class="accrow"><a class="btn btn-or" href="#join" data-renew="CLASS">Enrol now</a>${dismiss ? '<button type="button" class="btn-line sm" data-promox>Later</button>' : ''}</div></div>`;
   }
@@ -1231,7 +1231,7 @@
             <dl><dt>Reg No</dt><dd class="reg">${esc(me.id)}</dd><dt>Plan</dt><dd>${esc(plan)}</dd><dt>Subjects</dt><dd>${esc(me.subjects.join(', '))}</dd><dt>Class expires</dt><dd>${esc(me.classExpiry ? fmtD(me.classExpiry) : '–')}</dd>${me.appExpiry ? `<dt>App expires</dt><dd>${esc(fmtD(me.appExpiry))}</dd>` : ''}</dl>
           </div>
         </div>
-        <div class="idfoot"><span class="st">${act ? '● ACTIVE' : '● EXPIRED'}</span>${/FOUND/i.test(me.badge) ? '<span class="badge">⭐ Founding Student</span>' : ''}</div>
+        <div class="idfoot"><span class="st">${act ? '● ACTIVE' : '● EXPIRED'}</span>${/FOUND/i.test(me.badge) ? '<span class="badge">★ Founding Student</span>' : ''}</div>
       </div>`;
     }
     if (me.type === 'APP') return `<div class="idcard app ${me.appActive ? '' : 'expired'}"><div class="idtop"><img src="logo-white.png" alt=""><span>APP ACCESS</span></div><div class="idbody"><button type="button" class="idav" data-avatar aria-label="Change avatar">${avatarSvg(me.avatar, me.name, 76)}<em>Change</em></button><div class="idinfo"><h3>${esc(me.name)}</h3><dl><dt>Login</dt><dd>${esc(showPhone(me.phone))}</dd><dt>Expires</dt><dd>${esc(me.appExpiry ? fmtD(me.appExpiry) : '–')}</dd></dl></div></div><div class="idfoot"><span class="st">${me.appActive ? '● ACTIVE' : '● EXPIRED'}</span></div></div>`;
@@ -1241,18 +1241,18 @@
     if (me.type !== 'PREMIUM') return '';
     if (!me.classActive) return `<div class="card"><h3 class="h3">Attendance</h3><p>Renew your Premium Class to check in to classes.</p></div>`;
     a = a || { total: 0, attended: 0, pct: null, missedRow: 0, streak: 0, recent: [], openNow: [] };
-    const open = (a.openNow || []).map(o => `<div class="live ${o.checked ? 'done' : ''}"><span>${o.checked ? '✅' : '🟢'} <b>${esc(o.subject)}</b> · ${esc(o.slot)}</span><span>${o.checked ? 'Checked in' : 'Class on now'}</span></div>`).join('');
+    const open = (a.openNow || []).map(o => `<div class="live ${o.checked ? 'done' : ''}"><span>${o.checked ? '✓' : '•'} <b>${esc(o.subject)}</b> · ${esc(o.slot)}</span><span>${o.checked ? 'Checked in' : 'Class on now'}</span></div>`).join('');
     let warn = '';
     const dsa = wa(C.contacts.ceo.phone, `Hello Perpetual Success, this is ${me.name} (${me.id}). I missed class because `);
-    if (a.missedRow >= 5) warn = `<div class="alert bad"><span><b>⚠️ You've missed ${a.missedRow} classes in a row.</b> Your UTME is almost here. Don't continue this way.</span><a class="btn btn-cr sm" href="${dsa}" target="_blank" rel="noopener">Talk to Perpetual Success</a></div>`;
-    else if (a.missedRow >= 3) warn = `<div class="alert bad"><span><b>⚠️ You've missed ${a.missedRow} classes in a row.</b> Please don't fall behind. If something is wrong, tell us.</span><a class="btn btn-cr sm" href="${dsa}" target="_blank" rel="noopener">Message Perpetual Success</a></div>`;
+    if (a.missedRow >= 5) warn = `<div class="alert bad"><span><b>You've missed ${a.missedRow} classes in a row.</b> Your UTME is almost here. Don't continue this way.</span><a class="btn btn-cr sm" href="${dsa}" target="_blank" rel="noopener">Talk to Perpetual Success</a></div>`;
+    else if (a.missedRow >= 3) warn = `<div class="alert bad"><span><b>You've missed ${a.missedRow} classes in a row.</b> Please don't fall behind. If something is wrong, tell us.</span><a class="btn btn-cr sm" href="${dsa}" target="_blank" rel="noopener">Message Perpetual Success</a></div>`;
     else if (a.missedRow >= 1 && a.last) warn = `<div class="alert soft"><span>You missed <b>${esc(a.last.subject)}</b> (${esc(fmtD(a.last.date))}). If anything is wrong, message Perpetual Success.</span><a class="btn btn-nv sm" href="${dsa}" target="_blank" rel="noopener">Message her</a></div>`;
     return `<div class="card attend"><h3 class="h3">Class check-in</h3>
       ${open}
       <form id="ciForm" class="ci"><input id="ciCode" inputmode="numeric" maxlength="4" placeholder="4-digit code" aria-label="Class code" autocomplete="off"><button class="btn-or" type="submit">Check in</button></form>
       <p class="note" id="ciMsg">Your tutor reads the code at the start of class. It works for 15 minutes.</p>
       ${warn}
-      <div class="astats"><div><b>${a.pct == null ? '–' : a.pct + '%'}</b><span>attendance</span></div><div><b>${a.streak ? '🔥' + a.streak : '0'}</b><span>in a row</span></div><div><b>${a.attended}/${a.total}</b><span>classes</span></div></div>
+      <div class="astats"><div><b>${a.pct == null ? '–' : a.pct + '%'}</b><span>attendance</span></div><div><b>${a.streak || '0'}</b><span>in a row</span></div><div><b>${a.attended}/${a.total}</b><span>classes</span></div></div>
       ${a.recent && a.recent.length ? `<div class="arec">${a.recent.map(r => `<span class="${r.present ? 'p' : 'x'}" title="${esc(r.subject + ' · ' + r.date)}">${r.present ? '✓' : '✗'} ${esc(r.subject.slice(0, 3))} ${esc(r.date.slice(8))}/${esc(r.date.slice(5, 7))}</span>`).join('')}</div>` : ''}
     </div>`;
   }
@@ -1265,7 +1265,7 @@
     try {
       const d = await api('checkin', { code }, 'member');
       if (!d.ok) { $('ciMsg').innerHTML = `<span class="err">${esc(d.msg)}</span>`; return; }
-      toast(d.already ? 'You were already checked in for ' + d.subject + '.' : '✅ Checked in for ' + d.subject + '. Enjoy the class!');
+      toast(d.already ? 'You were already checked in for ' + d.subject + '.' : 'Checked in for ' + d.subject + '. Enjoy the class!');
       if (d.attendance) { S.me.attendance = d.attendance; store.set('me', S.me); }
       renderDash();
     } catch (err) { $('ciMsg').textContent = errMsg(err); }
@@ -1277,9 +1277,9 @@
     if (!mk.allowed) body = `<p>${esc(mk.why)}</p>`;
     else if (mk.status === 'soon') { body = `<p>Opens <b>${esc(fmtT(mk.opens))}</b>. You can start any time until ${esc(fmtHM(mk.closes))} sharp.</p>`; }
     else if (mk.status === 'open') {
-      if (mk.attempt === 'submitted' || mk.attempt === 'timeup') body = `<p>✅ Submitted. Results drop at <b>${esc(fmtHM(mk.resultsAt))}</b>.</p>`;
+      if (mk.attempt === 'submitted' || mk.attempt === 'timeup') body = `<p>Submitted. Results drop at <b>${esc(fmtHM(mk.resultsAt))}</b>.</p>`;
       else { body = `<p><b>It's open now!</b> Closes at ${esc(fmtHM(mk.closes))} sharp. ${left(mk.closes - Date.now())} left.</p>`; btn = `<a class="btn btn-or" href="#mock">${mk.attempt === 'running' ? 'Continue my mock' : 'Start the mock'}</a>`; }
-    } else if (mk.status === 'closed') body = mk.attempt !== 'none' ? `<p>✅ Submitted. Results drop at <b>${esc(fmtHM(mk.resultsAt))}</b>.</p>` : `<p>This mock has closed. Results drop at ${esc(fmtHM(mk.resultsAt))}.</p>`;
+    } else if (mk.status === 'closed') body = mk.attempt !== 'none' ? `<p>Submitted. Results drop at <b>${esc(fmtHM(mk.resultsAt))}</b>.</p>` : `<p>This mock has closed. Results drop at ${esc(fmtHM(mk.resultsAt))}.</p>`;
     else { body = mk.attempt !== 'none' ? '<p><b>Results are out!</b></p>' : '<p>Results are out. You did not sit this one.</p>'; if (mk.attempt !== 'none') btn = `<a class="btn btn-or" href="#mock" data-view="${esc(mk.id)}">See my result</a>`; }
     return `<div class="card mockc"><div class="mh"><h3 class="h3">${esc(mk.title)}</h3><span class="pill">${esc(mk.perSubject)} per subject · ${esc(mk.minutes)} min</span></div>${body}<div class="row">${btn}${lastBtn}</div></div>`;
   }
@@ -1289,10 +1289,10 @@
     const q = dailyQ(), st = store.get('daily', { last: '', streak: 0, ans: {} });
     const mine = st.ans && st.ans[ymd];
     const streak = practiceStreak().n;
-    return `<div class="card daily"><div class="mh"><h3 class="h3">Question of the day</h3><span class="pill">${streak ? '🔥 ' + streak + '-day streak' : 'Start a streak'}</span></div>
+    return `<div class="card daily"><div class="mh"><h3 class="h3">Question of the day</h3><span class="pill">${streak ? streak + '-day streak' : 'Start a streak'}</span></div>
       <p class="note">${esc(q.s)} · ${esc(q.t)}</p><p class="dq">${esc(q.q).replace(/\n/g, '<br>')}</p>
       <div class="opts sm">${q.o.map((o, j) => `<button type="button" class="opt ${mine != null ? (j === q.a ? 'right' : j === mine ? 'wrong' : '') : ''}" data-dj="${j}" ${mine != null ? 'disabled' : ''}><span class="k">${OPT[j]}</span><span>${esc(o)}</span></button>`).join('')}</div>
-      ${mine != null ? `<div class="feed ${mine === q.a ? 'ok' : 'no'}"><b>${mine === q.a ? '✅ Correct!' : '❌ The answer is ' + OPT[q.a]}</b><p>${esc(q.e)}</p><p class="note">Come back tomorrow for a new one.</p></div>` : ''}
+      ${mine != null ? `<div class="feed ${mine === q.a ? 'ok' : 'no'}"><b>${mine === q.a ? 'Correct!' : 'The answer is ' + OPT[q.a]}</b><p>${esc(q.e)}</p><p class="note">Come back tomorrow for a new one.</p></div>` : ''}
     </div>`;
   }
   $('dDaily').addEventListener('click', e => {
@@ -1331,13 +1331,13 @@
     const go = me && me.appActive ? `<a class="btn btn-or sm" href="#practice">Practise now</a>` : `<a class="btn btn-or sm" href="#free">Take the free test</a>`;
     const mile = { 3: '3 days strong! 💪', 7: 'A full week! 🏆', 14: 'Two weeks non-stop! 🚀', 30: '30 days! You are unstoppable. 👑' };
     let t, btn = '';
-    if (s.today) t = `<b>🔥 ${s.n}-day practice streak!</b> ${mile[s.n] || 'Come back tomorrow to keep it going.'}`;
-    else if (s.n > 0) { t = `<b>🔥 ${s.n}-day streak.</b> Practise today to keep it alive. Even the question of the day counts.`; btn = go; }
+    if (s.today) t = `<b>${s.n}-day practice streak!</b> ${mile[s.n] || 'Come back tomorrow to keep it going.'}`;
+    else if (s.n > 0) { t = `<b>${s.n}-day streak.</b> Practise today to keep it alive. Even the question of the day counts.`; btn = go; }
     else if (s.last) {
       const ago = Math.round((new Date(lagosYmd() + 'T12:00:00Z') - new Date(s.last + 'T12:00:00Z')) / 86400000);
       const wd = new Date(s.last + 'T12:00:00Z').toLocaleDateString('en-NG', { weekday: 'long', timeZone: 'UTC' });
-      t = `<b>You haven't practised since ${ago < 7 ? wd : esc(fmtD(s.last))}.</b> 10 questions today gets you back on track. 📍`; btn = go;
-    } else { t = `<b>Start your practice streak today 🔥</b> Answer the question of the day or practise any topic.`; btn = go; }
+      t = `<b>You haven't practised since ${ago < 7 ? wd : esc(fmtD(s.last))}.</b> 10 questions today gets you back on track.`; btn = go;
+    } else { t = `<b>Start your practice streak today</b> Answer the question of the day or practise any topic.`; btn = go; }
     return `<div class="card streak"><p>${t}</p>${btn}</div>`;
   }
   function bumpToday() { const t = store.get('todayQ', { d: '', n: 0 }), y = lagosYmd(); store.set('todayQ', { d: y, n: (t.d === y ? t.n : 0) + 1 }); }
@@ -1377,16 +1377,16 @@
     const rows = d.top.slice(0, 5).map((r, i) => `<div class="lb-row ${r.me ? 'me' : ''}"><span class="lb-pos p${i + 1}">${i + 1}</span><b>${esc(r.name)}${r.me ? ' <em>you</em>' : ''}</b><span>${r.c} correct</span></div>`).join('');
     const mine = d.me && d.me.rank > 5 ? `<div class="lb-row me"><span class="lb-pos">${d.me.rank}</span><b>You</b><span>${d.me.c} correct</span></div>` : '';
     box.innerHTML = `<div class="d7-board"><div class="d7-bh"><h2 class="d5-h">This week's leaderboard</h2><a href="#board" class="lnk">See all ›</a></div>
-      <div class="card lb-card">${rows ? rows + mine : '<p class="note">No one has practised yet this week. Answer some questions and take the top spot! 🔥</p>'}
+      <div class="card lb-card">${rows ? rows + mine : '<p class="note">No one has practised yet this week. Answer some questions and take the top spot!</p>'}
       <p class="fine">Top practisers by correct answers · resets in ${left} day${left === 1 ? '' : 's'}</p></div></div>`;
   }
   // ---------- weekly challenge ----------
   function chalCard(d) {
     const c = d && d.challenge;
     const left = d ? Math.max(0, Math.ceil((d.endsAt - Date.now()) / 86400000)) : 7;
-    if (c && c.done) return `<a class="d7-chal done" href="#board"><span class="d7-ct"><small>⚡ WEEKLY CHALLENGE · DONE</small><b>You scored ${c.score}/${c.max || 400}</b><span>Rank ${c.rank} of ${c.players} · new challenge in ${left} day${left === 1 ? '' : 's'}</span></span><span class="d7-big">#${c.rank}</span></a>`;
+    if (c && c.done) return `<a class="d7-chal done" href="#board"><span class="d7-ct"><small>WEEKLY CHALLENGE · DONE</small><b>You scored ${c.score}/${c.max || 400}</b><span>Rank ${c.rank} of ${c.players} · new challenge in ${left} day${left === 1 ? '' : 's'}</span></span><span class="d7-big">#${c.rank}</span></a>`;
     const top = c && c.top && c.top.length ? `<span class="d7-lead">Leading: ${esc(c.top[0].name)} · ${c.top[0].score}/${c.max || 400}</span>` : '<span class="d7-lead">Be the first on the board this week</span>';
-    return `<button type="button" class="d7-chal" data-chal><span class="d7-ct"><small>⚡ WEEKLY CHALLENGE</small><b>${c && c.started ? 'Finish your challenge' : '40 questions · out of 400'}</b>${top}</span><span class="d7-go">${c && c.started ? 'Continue' : 'Start'}</span></button>`;
+    return `<button type="button" class="d7-chal" data-chal><span class="d7-ct"><small>WEEKLY CHALLENGE</small><b>${c && c.started ? 'Finish your challenge' : '40 questions · out of 400'}</b>${top}</span><span class="d7-go">${c && c.started ? 'Continue' : 'Start'}</span></button>`;
   }
   $('dChal').addEventListener('click', e => { if (e.target.closest('[data-chal]')) challengeGo(); });
   async function challengeGo() {
@@ -1400,7 +1400,7 @@
       startExam({ title: 'Weekly Challenge', mode: 'challenge', scale400: true, instant: false, subjects: [...new Set(x.questions.map(q => q.s))], questions: x.questions, end: x.endsAt, back: '#board' });
     };
     if (d.started) { go(); return; }
-    confirmBox('Weekly Challenge ⚡', `<b>${d.n} questions · ${d.minutes} minutes · marked out of ${d.max || 400} · one try.</b><br>Everyone gets the same questions this week. The best score wins; if scores tie, the faster student wins.<br><small>The timer starts as soon as you tap Start.</small>`, 'Start', go);
+    confirmBox('Weekly Challenge', `<b>${d.n} questions · ${d.minutes} minutes · marked out of ${d.max || 400} · one try.</b><br>Everyone gets the same questions this week. The best score wins; if scores tie, the faster student wins.<br><small>The timer starts as soon as you tap Start.</small>`, 'Start', go);
   }
   // ---------- PREDICTED UTME SCORE ----------
   // For each of the student's 4 subjects: 60% their recent CBT mock scores + 40% their practice accuracy.
@@ -1432,15 +1432,15 @@
   }
   function predCard(full) {
     const p = predictScore();
-    if (!p.ready) return full ? `<div class="card pr7"><small class="pr7-k">PREDICTED UTME SCORE</small><b class="pr7-lock">🔒 Answer ${p.need} more question${p.need === 1 ? '' : 's'} to see it</b><p class="note">We work it out from your practice and CBT mocks in your 4 subjects.</p></div>`
+    if (!p.ready) return full ? `<div class="card pr7"><small class="pr7-k">PREDICTED UTME SCORE</small><b class="pr7-lock">Answer ${p.need} more question${p.need === 1 ? '' : 's'} to see it</b><p class="note">We work it out from your practice and CBT mocks in your 4 subjects.</p></div>`
       : `<a class="d7-pred lock" href="#tracker"><span><small>PREDICTED UTME SCORE</small><b>Answer ${p.need} more questions to unlock</b></span><i>›</i></a>`;
     const lv = p.total >= 300 ? 'g' : p.total >= 220 ? 'o' : 'r';
     const gap = Math.max(0, 300 - p.total);
-    if (!full) return `<a class="d7-pred" href="#tracker"><span><small>PREDICTED UTME SCORE</small><b><em class="${lv}">${p.total}</em>/400</b><span>${gap ? gap + ' marks to 300 · see how' : '300+ zone 🔥 keep it there'}</span></span><i>›</i></a>`;
+    if (!full) return `<a class="d7-pred" href="#tracker"><span><small>PREDICTED UTME SCORE</small><b><em class="${lv}">${p.total}</em>/400</b><span>${gap ? gap + ' marks to 300 · see how' : '300+ zone · keep it there'}</span></span><i>›</i></a>`;
     return `<div class="card pr7"><small class="pr7-k">PREDICTED UTME SCORE</small>
       <div class="pr7-top"><b class="pr7-big ${lv}">${p.total}<small>/400</small></b><span class="pr7-rg">Likely between <b>${p.low}</b> and <b>${p.high}</b>${p.sure ? '' : '<br><i>More practice and a CBT mock make this more accurate.</i>'}</span></div>
       <div class="pr7-subs">${p.rows.map(r => `<div class="pr7-s"><span>${esc(r.s)}</span><em>${r.est == null ? '–' : Math.round(r.est)}<small>/100</small></em></div>`).join('')}</div>
-      ${gap && p.weak.length ? `<p class="pr7-tip"><b>To reach 300, fix these first:</b></p><div class="pr7-weak">${p.weak.map(w => `<button type="button" class="tab" data-wk="${esc(w.k)}">${esc(w.t)} · ${w.p}%</button>`).join('')}</div>` : gap ? '<p class="pr7-tip">Practise more topics and take a full CBT mock to see what to fix.</p>' : '<p class="pr7-tip">You are in the 300+ zone. Keep practising so it stays there. 🔥</p>'}
+      ${gap && p.weak.length ? `<p class="pr7-tip"><b>To reach 300, fix these first:</b></p><div class="pr7-weak">${p.weak.map(w => `<button type="button" class="tab" data-wk="${esc(w.k)}">${esc(w.t)} · ${w.p}%</button>`).join('')}</div>` : gap ? '<p class="pr7-tip">Practise more topics and take a full CBT mock to see what to fix.</p>' : '<p class="pr7-tip">You are in the 300+ zone. Keep practising so it stays there.</p>'}
       <p class="fine">An estimate from your practice (40%) and recent CBT mocks (60%) on this phone. It is not a promise of your JAMB score.</p></div>`;
   }
   // ---------- BADGES & STREAK REWARDS ----------
@@ -1544,7 +1544,7 @@
       ${WR.close === 'pick' ? `<input type="datetime-local" id="warWhen" value="${esc(WR.custom)}">` : ''}
       <p class="note" id="warWhenTxt">${warCloseAt() ? 'Closes ' + esc(fmtClose(warCloseAt())) + '. After that, nobody can play.' : 'Pick the date and time it closes.'}</p>
       <div class="err" id="warErr"></div>
-      <button type="button" class="btn-or war-go" id="warGo">⚔️ Open War Room</button></div>
+      <button type="button" class="btn-or war-go" id="warGo">Open War Room</button></div>
       <p class="fine" style="text-align:center">Up to 10 people in a room · same questions for everyone · one try each</p>`;
   }
   $('warBox').addEventListener('click', async e => {
@@ -1597,10 +1597,10 @@
     const myPos = me && me.status === 'done' ? d.done.findIndex(p => p.me) + 1 : 0;
     const resultTxt = '⚔️ PSA War Room result (' + subj + ')\n' + d.done.slice(0, 10).map((p, i) => (['🥇', '🥈', '🥉'][i] || (i + 1) + '.') + ' ' + p.name + ' ' + p.right + '/' + r.count).join('\n') + '\nStart your own: ' + warLink('').replace(/\?r=$/, '');
     let action = '';
-    if (r.closed) action = d.done.length ? `<div class="war-win">🏆 <b>${esc(d.done[0].name)}</b> wins with ${d.done[0].right}/${r.count}!</div>` : '<div class="lb-me">This War Room closed before anyone played.</div>';
-    else if (!me) action = r.full ? '<div class="lb-me">This War Room is full (10 people).</div>' : `<div class="card war-join"><b>${esc(r.host)} invited you ⚔️</b><label class="f" for="warJoinName">Your name</label><input id="warJoinName" maxlength="24" value="${esc(store.get('warName', '') || (meV() ? meV().name.split(' ')[0] : ''))}" placeholder="e.g. Kemi"><div class="err" id="warJErr"></div><button type="button" class="btn-or war-go" id="warJoin">Join the War Room</button></div>`;
+    if (r.closed) action = d.done.length ? `<div class="war-win"><b>${esc(d.done[0].name)}</b> wins with ${d.done[0].right}/${r.count}!</div>` : '<div class="lb-me">This War Room closed before anyone played.</div>';
+    else if (!me) action = r.full ? '<div class="lb-me">This War Room is full (10 people).</div>' : `<div class="card war-join"><b>${esc(r.host)} invited you</b><label class="f" for="warJoinName">Your name</label><input id="warJoinName" maxlength="24" value="${esc(store.get('warName', '') || (meV() ? meV().name.split(' ')[0] : ''))}" placeholder="e.g. Kemi"><div class="err" id="warJErr"></div><button type="button" class="btn-or war-go" id="warJoin">Join the War Room</button></div>`;
     else if (me.status === 'done') action = `<div class="lb-me">You: <b>${ordinal(myPos)}</b> of ${d.done.length} so far · <b>${d.done[myPos - 1].right}/${r.count}</b></div>`;
-    else action = `<button type="button" class="btn-or war-go" id="warStart">${me.status === 'playing' ? 'Continue my turn' : '⚔️ Start my turn'}</button><p class="note" style="text-align:center">${r.count} questions · ${r.minutes} minutes · one try. The timer starts when you tap.</p>`;
+    else action = `<button type="button" class="btn-or war-go" id="warStart">${me.status === 'playing' ? 'Continue my turn' : 'Start my turn'}</button><p class="note" style="text-align:center">${r.count} questions · ${r.minutes} minutes · one try. The timer starts when you tap.</p>`;
     $('warBox').innerHTML = `<div class="card war-room"><div class="war-top"><span class="war-code">Room ${esc(r.id)}</span><span class="war-st ${r.closed ? 'x' : ''}">${r.closed ? 'CLOSED' : 'OPEN'}</span></div>
         <b class="war-t">${esc(r.host)}'s War Room</b><p class="note">${esc(subj)} · ${r.count} questions · ${r.minutes} min · ${players}/${r.max} people</p>
         <p class="war-close">${r.closed ? 'Closed ' : 'Closes '}<b>${esc(fmtClose(r.closes))}</b></p></div>
@@ -1624,7 +1624,7 @@
       const mm = s2 => Math.floor(s2 / 60) + ':' + String(s2 % 60).padStart(2, '0');
       let html = '';
       if (lbTab === 'ch') {
-        const mine = d.chMe ? `<div class="lb-me">Your score: <b>${d.chMe.score}/${d.max || 400}</b> · rank <b>${d.chMe.rank}</b> of ${d.chOf}</div>` : `<button type="button" class="btn-or lb-start" data-chal>⚡ Take this week's challenge</button>`;
+        const mine = d.chMe ? `<div class="lb-me">Your score: <b>${d.chMe.score}/${d.max || 400}</b> · rank <b>${d.chMe.rank}</b> of ${d.chOf}</div>` : `<button type="button" class="btn-or lb-start" data-chal>Take this week's challenge</button>`;
         html = mine + (d.challenge.length ? `<div class="card lb-card">${d.challenge.map((r, i) => `<div class="lb-row ${r.me ? 'me' : ''}">${medal(i)}<b>${esc(r.name)}${r.me ? ' <em>you</em>' : ''}</b><span>${r.score}/${d.max || 400} · ${mm(r.secs)}</span></div>`).join('')}</div>` : '<div class="r5-empty">No one has taken this week\'s challenge yet. Be the first!</div>') + '<p class="fine">Best score first. If scores tie, the faster time wins. One try each week.</p>';
       } else {
         const mine = d.pracMe ? `<div class="lb-me">You: <b>${d.pracMe.c} correct</b> · rank <b>${d.pracMe.rank}</b> of ${d.pracOf}</div>` : '<div class="lb-me">Practise any topic or take a CBT mock to join the board.</div>';
@@ -1653,7 +1653,7 @@
   }
   function practiceMistakes() {
     const w = store.get('wrongs', []);
-    if (!w.length) { toast('No mistakes to redo. Well done! 🔥'); return; }
+    if (!w.length) { toast('No mistakes to redo. Well done!'); return; }
     if (!meV() || !meV().appActive) { location.hash = '#practice'; return; }
     const qs = shuffleQs(w.slice()).slice(0, 40);
     startExam({ title: 'Redo my mistakes', mode: 'practice', instant: true, subjects: [...new Set(qs.map(q => q.s))], questions: qs, back: '#practice' });
@@ -1941,7 +1941,7 @@
     const say = n => { if (box) box.innerHTML = `<div class="card"><p>Submitting your answers…</p><p class="note">The server is busy${n > 1 ? ' (try ' + (n + 1) + ')' : ''}. Keep this page open — we keep trying.</p></div>`; };
     try {
       const d = await apiRetry('mockSubmit', { mockId, answers }, 'member', 8, say);
-      if (d.ok) { store.set('pendingSubmit', null); store.set('mockAns_' + mockId, null); toast('✅ Mock submitted. Results drop at ' + (d.resultsAt ? fmtHM(d.resultsAt) : '11:00 pm') + '.', 5000); return { ok: true }; }
+      if (d.ok) { store.set('pendingSubmit', null); store.set('mockAns_' + mockId, null); toast('Mock submitted. Results drop at ' + (d.resultsAt ? fmtHM(d.resultsAt) : '11:00 pm') + '.', 5000); return { ok: true }; }
       if (!/^Server error/.test(String(d.msg || ''))) store.set('pendingSubmit', null);
       return { ok: false, msg: d.msg || 'Could not submit.' };
     } catch (e) { return { ok: false, net: true }; }
@@ -1973,13 +1973,13 @@
       const k = {}; r.key.forEach(x => k[x.id] = x);
       ex.questions.forEach(q => { if (k[q.id]) { q.a = k[q.id].a; q.e = k[q.id].e; } });
       if (war) {
-        const pos = r.done.findIndex(x => x.me); toast(`⚔️ ${r.right}/${r.n} · you are ${ordinal(pos + 1)} of ${r.done.length} so far`, 5000); WR.last = r;
+        const pos = r.done.findIndex(x => x.me); toast(`${r.right}/${r.n} · you are ${ordinal(pos + 1)} of ${r.done.length} so far`, 5000); WR.last = r;
         const wl = store.get('warLog', { played: 0, won: 0, rooms: [] }); wl.rooms = wl.rooms || [];
         if (!wl.rooms.includes(ex.warRoom)) { wl.rooms.push(ex.warRoom); wl.rooms = wl.rooms.slice(-50); wl.played++; if (pos === 0 && r.done.length >= 2) wl.won++; }
         store.set('warLog', wl);
       }
       else {
-        if (!r.preview) { const cw = store.get('chWeeks', []) || [], wk = weekOf(lagosYmd()); if (!cw.includes(wk)) { cw.push(wk); store.set('chWeeks', cw.slice(-60)); } } toast(r.preview ? 'Student view: score not saved.' : `⚡ ${r.score}/${r.max}${r.rank ? ' · rank ' + r.rank + ' of ' + r.of : ''}`, 5000); drawBoard.last = null; S.week = null; }
+        if (!r.preview) { const cw = store.get('chWeeks', []) || [], wk = weekOf(lagosYmd()); if (!cw.includes(wk)) { cw.push(wk); store.set('chWeeks', cw.slice(-60)); } } toast(r.preview ? 'Student view: score not saved.' : `${r.score}/${r.max}${r.rank ? ' · rank ' + r.rank + ' of ' + r.of : ''}`, 5000); drawBoard.last = null; S.week = null; }
     }
     const per = {};
     EX.subjects.forEach(s => {
@@ -2130,7 +2130,7 @@
       if (mk.attempt === 'none') {
         if (mk.needSubjects && mockPicked.length !== 4) { $('mkErr').textContent = 'Pick English and 3 other subjects.'; return; }
         const rem = mk.closes - Date.now();
-        if (rem < mk.minutes * 60000) { confirmBox('Late start', `<p>⚠️ The mock closes at <b>${esc(fmtHM(mk.closes))}</b>. You'll only have <b>${Math.max(1, Math.ceil(rem / 60000))} minute${Math.ceil(rem / 60000) > 1 ? 's' : ''}</b>, not ${esc(mk.minutes)} minutes. Start anyway?</p>`, 'Start anyway', () => startMock(mk)); return; }
+        if (rem < mk.minutes * 60000) { confirmBox('Late start', `<p>The mock closes at <b>${esc(fmtHM(mk.closes))}</b>. You'll only have <b>${Math.max(1, Math.ceil(rem / 60000))} minute${Math.ceil(rem / 60000) > 1 ? 's' : ''}</b>, not ${esc(mk.minutes)} minutes. Start anyway?</p>`, 'Start anyway', () => startMock(mk)); return; }
       }
       startMock(mk);
     };
@@ -2206,9 +2206,9 @@
     subs.forEach(s => (tp[s] || []).forEach(t => { const p = Math.round(t.c / t.n * 100); if (p < 50 && t.t !== 'Other questions') weakTopics.push({ s, t: t.t, p }); }));
     weakTopics.sort((a, b) => a.p - b.p);
     const summary = `<div class="card bksum"><h3 class="h3">Your breakdown</h3>
-      <p>💪 <b>Strongest subject:</b> ${esc(best)} (${d.scores[best].score}/100)</p>
-      ${worst !== best ? `<p>🎯 <b>Focus next:</b> ${esc(worst)} (${d.scores[worst].score}/100)${weakTopics.some(w => w.s === worst) ? `, especially ${weakTopics.filter(w => w.s === worst).slice(0, 3).map(w => esc(w.t)).join(', ')}` : ''}</p>` : ''}
-      ${weakTopics.some(w => w.s !== worst) ? `<p>📌 <b>Also revise:</b> ${weakTopics.filter(w => w.s !== worst).slice(0, 3).map(w => esc(w.t) + ' (' + esc(w.s) + ')').join(', ')}</p>` : ''}
+      <p><b>Strongest subject:</b> ${esc(best)} (${d.scores[best].score}/100)</p>
+      ${worst !== best ? `<p><b>Focus next:</b> ${esc(worst)} (${d.scores[worst].score}/100)${weakTopics.some(w => w.s === worst) ? `, especially ${weakTopics.filter(w => w.s === worst).slice(0, 3).map(w => esc(w.t)).join(', ')}` : ''}</p>` : ''}
+      ${weakTopics.some(w => w.s !== worst) ? `<p><b>Also revise:</b> ${weakTopics.filter(w => w.s !== worst).slice(0, 3).map(w => esc(w.t) + ' (' + esc(w.s) + ')').join(', ')}</p>` : ''}
       <p class="note">Tap a subject to see how you did in each topic.</p></div>`;
     const cards = sorted.map((s, i) => {
       const sc = d.scores[s], avg = st[s] ? st[s].avg : null, diff = avg == null ? null : sc.score - avg, [cl] = lvl(sc.score);
@@ -2392,7 +2392,7 @@
     return `<a class="vid" ${vidAttrs(v)}><div class="th">${vidThumb(v)}<span>▶</span>${v.drive ? '<em class="vid-in">In the app</em>' : ''}</div><b>${esc(v.title)}</b><small>${v.time ? esc(fmtD(v.time)) : ''}${Date.now() - v.time < 3 * 86400000 ? ' · <i>NEW</i>' : ''}</small></a>`;
   }
   function vidWithComments(v) {
-    return `<div class="vidc">${vidCard(v)}<button type="button" class="btn-line sm vcm-btn" data-vcm="${esc(v.id)}">💬 Comments</button><div class="vcm hide" id="vcm_${esc(v.id)}"></div></div>`;
+    return `<div class="vidc">${vidCard(v)}<button type="button" class="btn-line sm vcm-btn" data-vcm="${esc(v.id)}">Comments</button><div class="vcm hide" id="vcm_${esc(v.id)}"></div></div>`;
   }
   async function drawVideos() {
     if (S.tok) loadMe().then(() => { if (location.hash === '#videos') paintVideos(); });
@@ -2401,7 +2401,7 @@
   function paintVideos() {
     const gen = (S.pub && S.pub.videos) || [], prem = (S.me && S.me.premiumVideos) || [];
     const me = meV(), canCm = !!(S.tok && me);
-    $('vidPrem').innerHTML = me && me.classActive ? `<h2 class="h2" style="font-size:34px">Premium class videos</h2><p class="note">Watch, then ask questions or say thanks in the comments. Tutors reply here.</p><div class="vids">${prem.length ? prem.map(vidWithComments).join('') : '<p class="note">Premium class videos will show here.</p>'}</div>` : (me ? `<div class="card vid-lock"><b>🎥 Premium class videos</b><p class="note">Premium Class students watch class recordings here and comment under them.</p><a class="btn btn-or sm" href="#join" data-renew="CLASS">Join Premium Class</a></div>` : '');
+    $('vidPrem').innerHTML = me && me.classActive ? `<h2 class="h2" style="font-size:34px">Premium class videos</h2><p class="note">Watch, then ask questions or say thanks in the comments. Tutors reply here.</p><div class="vids">${prem.length ? prem.map(vidWithComments).join('') : '<p class="note">Premium class videos will show here.</p>'}</div>` : (me ? `<div class="card vid-lock"><b>Premium class videos</b><p class="note">Premium Class students watch class recordings here and comment under them.</p><a class="btn btn-or sm" href="#join" data-renew="CLASS">Join Premium Class</a></div>` : '');
     $('vidList').innerHTML = (gen.length ? gen.map(canCm ? vidWithComments : vidCard).join('') : '<p class="note">Our latest lessons will show here.</p>');
   }
   function cmList(list) {
@@ -2428,7 +2428,7 @@
     const el = document.createElement('div'); el.id = 'vPlayer'; el.className = 'vplayer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', v.title);
     el.innerHTML = `<div class="vp-top"><button type="button" class="vp-x" aria-label="Close video">✕</button><b>${esc(v.title)}</b></div>
       <div class="vp-frame"><iframe src="https://drive.google.com/file/d/${esc(v.drive)}/preview" allow="autoplay; fullscreen" allowfullscreen title="${esc(v.title)}"></iframe><div class="vp-cover" aria-hidden="true"></div></div>
-      <div class="vp-body"><p class="note vp-tip">If the video says it is still being processed, it was just uploaded: try again in a few minutes.</p>${canCm ? '<h3 class="vp-h">💬 Comments</h3><div class="vcm vp-cm"></div>' : (S.tok ? '' : '<p class="note">Log in to see and write comments.</p>')}</div>`;
+      <div class="vp-body"><p class="note vp-tip">If the video says it is still being processed, it was just uploaded: try again in a few minutes.</p>${canCm ? '<h3 class="vp-h">Comments</h3><div class="vcm vp-cm"></div>' : (S.tok ? '' : '<p class="note">Log in to see and write comments.</p>')}</div>`;
     document.body.appendChild(el); document.body.style.overflow = 'hidden';
     el.querySelector('.vp-x').onclick = closePlayer;
     const cm = el.querySelector('.vp-cm'); if (cm) { cm.id = 'vpc_' + v.id; openComments(v.id, cm); }
