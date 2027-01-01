@@ -1,6 +1,6 @@
 // Lets students open the app like an app. Always tries the internet first, so updates show at once.
 const CACHE = 'psa-v2';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'data.js', 'messages.js', 'config.js', 'logo-white.png', 'icon-192.png', 'icon-512.png'];
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'data.js', 'messages.js', 'config.js', 'logo-white.png', 'mark-white.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

@@ -15,6 +15,26 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<!-- Opening screen: shows while the app loads, every time it is opened -->
+<div id="splash" role="img" aria-label="Perpetual Success Academy. Perpetual growth in academics and in life.">
+  <div class="sp-mid">
+    <div class="sp-tile"><img src="mark-white.png" alt=""></div>
+    <h1 class="sp-name">PERPETUAL SUCCESS<br>ACADEMY</h1>
+    <span class="sp-bar"></span>
+    <p class="sp-slogan">Perpetual growth in academics and in life</p>
+  </div>
+  <p class="sp-foot">UTME 2027 · CBT · NOTES · LIVE CLASSES</p>
+</div>
+<script>
+// Hide the opening screen once the app is ready (at least 1.6 s, at most 4 s).
+(function () {
+  var t0 = Date.now(), done = false;
+  function hide() { if (done) return; done = true; var el = document.getElementById('splash'); if (!el) return; el.classList.add('sp-out'); setTimeout(function () { el.remove(); }, 500); }
+  window.psaSplashDone = function () { setTimeout(hide, Math.max(0, 1600 - (Date.now() - t0))); };
+  window.addEventListener('load', window.psaSplashDone);
+  setTimeout(hide, 4000);
+})();
+</script>
 
 <header class="top">
   <div class="wrap">
