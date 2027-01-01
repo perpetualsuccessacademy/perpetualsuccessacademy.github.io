@@ -131,9 +131,9 @@
   document.addEventListener('click', e => { if (e.target.closest('[data-drawer]')) openDrawer(); });
 
   // ---------- router ----------
-  const PAGES = ['home', 'login', 'join', 'dash', 'practice', 'full', 'free', 'exam', 'result', 'mock', 'tracker', 'books', 'videos', 'news', 'champions', 'staff', 'panel', 'me', 'library', 'notes', 'note', 'rapid', 'timetable', 'terms'];
-  const APP5 = ['practice', 'full', 'mock', 'me', 'tracker', 'result', 'library', 'books'];
-  const NEED_MEMBER = ['dash', 'practice', 'full', 'mock', 'me', 'library', 'notes', 'note', 'rapid'];
+  const PAGES = ['home', 'login', 'join', 'dash', 'practice', 'full', 'free', 'exam', 'result', 'mock', 'tracker', 'books', 'videos', 'news', 'champions', 'staff', 'panel', 'me', 'library', 'notes', 'note', 'rapid', 'timetable', 'terms', 'board'];
+  const APP5 = ['practice', 'full', 'mock', 'me', 'tracker', 'result', 'library', 'books', 'board'];
+  const NEED_MEMBER = ['dash', 'practice', 'full', 'mock', 'me', 'library', 'notes', 'note', 'rapid', 'board'];
   function route() {
     let p = (location.hash || '#home').slice(1).split('?')[0];
     if (!PAGES.includes(p)) p = 'home';
@@ -144,6 +144,7 @@
     if (p === 'panel' && !S.stok) { p = 'staff'; history.replaceState(null, '', '#staff'); }
     if (p === 'login' && S.tok) { p = 'dash'; history.replaceState(null, '', '#dash'); }
     if (p === 'staff' && S.stok) { p = 'panel'; history.replaceState(null, '', '#panel'); }
+    { const sh = document.getElementById('bkSheet'); if (sh) sh.remove(); } // a book's details sheet never stays open on another page
     PAGES.forEach(x => $('p-' + x).classList.toggle('hide', x !== p));
     markNav(); markTabs(p);
     document.body.classList.toggle('on-dash', p === 'dash'); document.body.classList.toggle('on-app', APP5.includes(p)); document.body.classList.toggle('on-exam', p === 'exam'); document.body.classList.toggle('on-note', p === 'note'); document.body.classList.toggle('on-home', p === 'home');
@@ -151,7 +152,7 @@
     $('nav').classList.remove('open'); $('menuBtn').setAttribute('aria-expanded', 'false');
     $('timer').classList.toggle('hide', !(p === 'exam' && EX && EX.end));
     drawBanners(p);
-    const draw = { home: drawHome, login: drawLogin, join: drawJoin, dash: drawDash, practice: drawPractice, full: drawFull, free: drawFree, mock: drawMock, tracker: drawTracker, books: drawBooks, videos: drawVideos, news: drawNews, champions: drawChampions, panel: drawPanel, me: drawMe, library: drawLibrary, notes: drawNotes, note: drawNote, rapid: drawRapid, timetable: drawTimetable, terms: drawTerms }[p];
+    const draw = { home: drawHome, login: drawLogin, join: drawJoin, dash: drawDash, practice: drawPractice, full: drawFull, free: drawFree, mock: drawMock, tracker: drawTracker, books: drawBooks, videos: drawVideos, news: drawNews, champions: drawChampions, panel: drawPanel, me: drawMe, library: drawLibrary, notes: drawNotes, note: drawNote, rapid: drawRapid, timetable: drawTimetable, terms: drawTerms, board: drawBoard }[p];
     if (draw) draw();
     window.scrollTo(0, 0);
   }
@@ -619,10 +620,10 @@
   document.addEventListener('change', e => { if (e.target.id === 'themeSw') { store.set('theme', e.target.checked ? 'dark' : 'light'); applyTheme(e.target.checked ? 'dark' : 'light'); } });
   function markTabs(p) {
     p = p || (location.hash || '#home').slice(1).split('?')[0];
-    const show = !!S.tok && p !== 'exam' && !(p === 'rapid' && RP && RP.live) && NEED_MEMBER.concat(['tracker', 'books', 'videos', 'news', 'result', 'join', 'champions', 'timetable', 'terms']).includes(p);
+    const show = !!S.tok && p !== 'exam' && !(p === 'rapid' && RP && RP.live) && NEED_MEMBER.concat(['tracker', 'books', 'videos', 'news', 'result', 'join', 'champions', 'timetable', 'terms', 'board']).includes(p);
     $('tabbar').classList.toggle('hide', !show);
     document.body.classList.toggle('has-tabs', show);
-    const tab = { dash: 'dash', practice: 'practice', tracker: 'practice', full: 'full', mock: 'full', result: 'full', library: 'library', books: 'library', videos: 'library', news: 'library', notes: 'library', note: 'library', rapid: 'library', timetable: 'library', me: 'me' }[p];
+    const tab = { dash: 'dash', board: 'dash', practice: 'practice', tracker: 'practice', full: 'full', mock: 'full', result: 'full', library: 'library', books: 'library', videos: 'library', news: 'library', notes: 'library', note: 'library', rapid: 'library', timetable: 'library', me: 'me' }[p];
     document.querySelectorAll('#tabbar a').forEach(a => { const on = a.dataset.tb === tab; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   }
   function planLabel(me) {
@@ -637,7 +638,7 @@
     let when = ''; try { when = new Date(st.utmeStart + 'T00:00:00').toLocaleDateString('en-NG', { weekday: 'short', day: 'numeric', month: 'short' }); } catch (e) { }
     const live = d <= 0 && lagosYmd() <= st.utmeEnd, done = d <= 0 && !live;
     const num = d > 0 ? String(d) : live ? 'ON' : '✓', unit = d > 0 ? (d > 1 ? 'DAYS' : 'DAY') : live ? 'NOW' : 'DONE';
-    const head = d > 0 ? 'to UTME 2027' : live ? 'UTME is on' : 'UTME is done';
+    const head = d > 0 ? 'to UTME' : live ? 'UTME is on' : 'UTME is done';
     const sub = d > 0 ? (when ? 'Exam starts ' + when : 'Keep pushing') : live ? 'Stay calm. You are ready.' : 'Well done. Check your result.';
     const n = todayCount(), segs = 10, fill = Math.min(segs, Math.floor(n / GOAL * segs));
     const goal = n >= GOAL ? 'Goal done today 🔥' : "Today's goal";
@@ -1134,9 +1135,9 @@
     const nm = store.get('wrongs', []).length, nsv = store.get('saved', []).length;
     const ex = [['practice', 'Practice', 'book', 'c-or', lock], ['full', 'CBT mock', 'doc', 'c-bl', lock], ['mock', 'PSA Mock', 'trophy', 'c-pu'], ['notes', 'Notes', 'note', 'c-gr'],
       ['mistakes', 'Mistakes', 'redo', 'c-rd', lock, nm], ['saved', 'Saved', 'star', 'c-yl', lock, nsv], ['rapid', 'Rapid fire', 'bolt', 'c-or', lock], ['tracker', 'Progress', 'chart', 'c-tl'],
-      ['books', 'Books', 'books', 'c-sk'], ['videos', 'Videos', 'play', 'c-rd'], ['timetable', 'Timetable', 'cal', 'c-gr'], ['news', 'JAMB news', 'news', 'c-bl', false, nw[0] && nw[0].time > seenN ? '•' : 0]];
-    $('dTiles').innerHTML = ex.map(([k, t, ic, c, l, badge]) => `<a class="x5 ${c}${l ? ' lock' : ''}" href="#${k === 'mistakes' || k === 'saved' ? 'practice' : k}" data-tile="${k}"><span class="x5-ic">${icon(ic)}${l ? `<em class="x5-b lk">${icon('lock')}</em>` : badge ? `<em class="x5-b">${badge}</em>` : ''}</span><small>${esc(t)}</small></a>`).join('');
-    $('dMore').innerHTML = '';
+      ['challenge', 'Challenge', 'bolt', 'c-yl'], ['board', 'Leaderboard', 'trophy', 'c-or'], ['books', 'Books', 'books', 'c-sk'], ['videos', 'Videos', 'play', 'c-rd']];
+    $('dTiles').innerHTML = ex.map(([k, t, ic, c, l, badge]) => `<a class="x5 ${c}${l ? ' lock' : ''}" href="#${k === 'mistakes' || k === 'saved' ? 'practice' : k === 'challenge' ? 'dash' : k}" data-tile="${k}"><span class="x5-ic">${icon(ic)}${l ? `<em class="x5-b lk">${icon('lock')}</em>` : badge ? `<em class="x5-b">${badge}</em>` : ''}</span><small>${esc(t)}</small></a>`).join('');
+    $('dMore').innerHTML = `<a class="d5-chip" href="#timetable"><span class="mic c-gr">${icon('cal')}</span>Timetable</a><a class="d5-chip" href="#news"><span class="mic c-bl">${icon('news')}</span>JAMB news${nw[0] && nw[0].time > seenN ? ' <i class="d7-dot"></i>' : ''}</a><a class="d5-chip" href="#tracker"><span class="mic c-tl">${icon('chart')}</span>My progress</a>`;
     // today list
     const rows = [];
     const row = (ic, c, t, sub, attrs, tag) => `<${/href=/.test(attrs) ? 'a' : 'button type="button"'} class="d5-row" ${attrs}><span class="mic ${c}">${icon(ic)}</span><span class="d5-rt"><b>${t}</b><small>${sub}</small></span>${tag ? `<em class="d5-tag ${c}">${tag}</em>` : '<i>›</i>'}</${/href=/.test(attrs) ? 'a' : 'button'}>`;
@@ -1184,6 +1185,7 @@
     const a = e.target.closest('[data-tile]'); if (!a) return;
     if (a.classList.contains('lock')) { e.preventDefault(); S.plan = appItem(); S.joinItem = null; location.hash = '#join'; return; }
     if (a.dataset.tile === 'saved') { e.preventDefault(); practiceSaved(); }
+    if (a.dataset.tile === 'challenge') { e.preventDefault(); challengeGo(); }
     if (a.dataset.tile === 'mistakes') { e.preventDefault(); practiceMistakes(); }
   };
   $('dTiles').addEventListener('click', tileClick); $('dMore').addEventListener('click', tileClick);
@@ -1338,16 +1340,67 @@
   }
   async function drawWeek() {
     const box = $('dWeek'); if (!box || !S.tok) return;
+    if (!$('dChal').innerHTML) $('dChal').innerHTML = chalCard(null);
     await flushPractice();
     let d; try { d = await api('weekBoard', {}, 'member'); } catch (err) { return; }
     if (!d || !d.ok) return;
+    S.week = d;
+    $('dChal').innerHTML = chalCard(d);
     const left = Math.max(0, Math.ceil((d.endsAt - Date.now()) / 86400000));
-    const rows = d.top.map((r, i) => `<div class="wkrow ${r.me ? 'me' : ''}"><span class="pos">${['🥇', '🥈', '🥉'][i] || i + 1}</span><b>${esc(r.name)}${r.me ? ' (you)' : ''}</b><span>${r.c} correct</span></div>`).join('');
-    const mine = d.me && d.me.rank > d.top.length ? `<div class="wkrow me"><span class="pos">${d.me.rank}</span><b>You</b><span>${d.me.c} correct</span></div>` : '';
-    box.innerHTML = `<div class="card week"><div class="mh"><h3 class="h3">This week's top practisers</h3><span class="pill">Resets in ${left} day${left === 1 ? '' : 's'}</span></div>
-      ${rows ? rows + mine : '<p class="note">No one has practised yet this week. Answer some questions and take the top spot! 🔥</p>'}
-      ${d.me ? '' : '<p class="note">Practise any topic or take a CBT mock to join the board.</p>'}<p class="fine">Ranked by correct answers in practice and CBT mocks, Monday to Sunday.</p></div>`;
+    const rows = d.top.slice(0, 5).map((r, i) => `<div class="lb-row ${r.me ? 'me' : ''}"><span class="lb-pos p${i + 1}">${i + 1}</span><b>${esc(r.name)}${r.me ? ' <em>you</em>' : ''}</b><span>${r.c} correct</span></div>`).join('');
+    const mine = d.me && d.me.rank > 5 ? `<div class="lb-row me"><span class="lb-pos">${d.me.rank}</span><b>You</b><span>${d.me.c} correct</span></div>` : '';
+    box.innerHTML = `<div class="d7-board"><div class="d7-bh"><h2 class="d5-h">This week's leaderboard</h2><a href="#board" class="lnk">See all ›</a></div>
+      <div class="card lb-card">${rows ? rows + mine : '<p class="note">No one has practised yet this week. Answer some questions and take the top spot! 🔥</p>'}
+      <p class="fine">Top practisers by correct answers · resets in ${left} day${left === 1 ? '' : 's'}</p></div></div>`;
   }
+  // ---------- weekly challenge ----------
+  function chalCard(d) {
+    const c = d && d.challenge;
+    const left = d ? Math.max(0, Math.ceil((d.endsAt - Date.now()) / 86400000)) : 7;
+    if (c && c.done) return `<a class="d7-chal done" href="#board"><span class="d7-ct"><small>⚡ WEEKLY CHALLENGE · DONE</small><b>You scored ${c.score}/${c.n}</b><span>Rank ${c.rank} of ${c.players} · new challenge in ${left} day${left === 1 ? '' : 's'}</span></span><span class="d7-big">#${c.rank}</span></a>`;
+    const top = c && c.top && c.top.length ? `<span class="d7-lead">Leading: ${esc(c.top[0].name)} · ${c.top[0].score}/${c.n}</span>` : '<span class="d7-lead">Be the first on the board this week</span>';
+    return `<button type="button" class="d7-chal" data-chal><span class="d7-ct"><small>⚡ WEEKLY CHALLENGE</small><b>${c && c.started ? 'Finish your challenge' : '20 questions · 10 minutes'}</b>${top}</span><span class="d7-go">${c && c.started ? 'Continue' : 'Start'}</span></button>`;
+  }
+  $('dChal').addEventListener('click', e => { if (e.target.closest('[data-chal]')) challengeGo(); });
+  async function challengeGo() {
+    let d; try { d = await api('challenge', {}, 'member'); } catch (err) { toast(errMsg(err)); return; }
+    if (!d.ok) { toast(d.msg); return; }
+    if (d.done) { location.hash = '#board'; return; }
+    const go = async () => {
+      let x; try { x = await api('challenge', { start: 1 }, 'member'); } catch (err) { toast(errMsg(err)); return; }
+      if (!x.ok) { toast(x.msg); return; }
+      if (x.done) { location.hash = '#board'; return; }
+      startExam({ title: 'Weekly Challenge', mode: 'challenge', instant: false, subjects: [...new Set(x.questions.map(q => q.s))], questions: x.questions, end: x.endsAt, back: '#board' });
+    };
+    if (d.started) { go(); return; }
+    confirmBox('Weekly Challenge ⚡', `<b>${d.n} questions · ${d.minutes} minutes · one try.</b><br>Everyone gets the same questions this week. The best score wins; if scores tie, the faster student wins.<br><small>The timer starts as soon as you tap Start.</small>`, 'Start', go);
+  }
+  // ---------- leaderboard page ----------
+  let lbTab = 'ch';
+  async function drawBoard() {
+    const paint = d => {
+      if (!d) { $('lbBox').innerHTML = '<div class="r5-empty">Loading…</div>'; return; }
+      const left = Math.max(0, Math.ceil((d.endsAt - Date.now()) / 86400000));
+      $('lbSub').textContent = 'This week · resets in ' + left + ' day' + (left === 1 ? '' : 's');
+      $('lbTabs').querySelectorAll('[data-lb]').forEach(b => b.classList.toggle('on', b.dataset.lb === lbTab));
+      const medal = i => `<span class="lb-pos p${i + 1}">${i + 1}</span>`;
+      const mm = s2 => Math.floor(s2 / 60) + ':' + String(s2 % 60).padStart(2, '0');
+      let html = '';
+      if (lbTab === 'ch') {
+        const mine = d.chMe ? `<div class="lb-me">Your score: <b>${d.chMe.score}/${d.n}</b> · rank <b>${d.chMe.rank}</b> of ${d.chOf}</div>` : `<button type="button" class="btn-or lb-start" data-chal>⚡ Take this week's challenge</button>`;
+        html = mine + (d.challenge.length ? `<div class="card lb-card">${d.challenge.map((r, i) => `<div class="lb-row ${r.me ? 'me' : ''}">${medal(i)}<b>${esc(r.name)}${r.me ? ' <em>you</em>' : ''}</b><span>${r.score}/${d.n} · ${mm(r.secs)}</span></div>`).join('')}</div>` : '<div class="r5-empty">No one has taken this week\'s challenge yet. Be the first!</div>') + '<p class="fine">Best score first. If scores tie, the faster time wins. One try each week.</p>';
+      } else {
+        const mine = d.pracMe ? `<div class="lb-me">You: <b>${d.pracMe.c} correct</b> · rank <b>${d.pracMe.rank}</b> of ${d.pracOf}</div>` : '<div class="lb-me">Practise any topic or take a CBT mock to join the board.</div>';
+        html = mine + (d.practice.length ? `<div class="card lb-card">${d.practice.map((r, i) => `<div class="lb-row ${r.me ? 'me' : ''}">${medal(i)}<b>${esc(r.name)}${r.me ? ' <em>you</em>' : ''}</b><span>${r.c} correct</span></div>`).join('')}</div>` : '<div class="r5-empty">No one has practised yet this week.</div>') + '<p class="fine">Everyone who answered questions this week, ranked by correct answers in practice and CBT mocks.</p>';
+      }
+      $('lbBox').innerHTML = html;
+    };
+    paint(drawBoard.last || null);
+    await flushPractice();
+    try { const d = await api('boards', {}, 'member'); if (d.ok) { drawBoard.last = d; if (location.hash === '#board') paint(d); } } catch (err) { if (!drawBoard.last) $('lbBox').innerHTML = `<div class="r5-empty">${esc(errMsg(err))}</div>`; }
+  }
+  $('lbTabs').addEventListener('click', e => { const b = e.target.closest('[data-lb]'); if (!b) return; lbTab = b.dataset.lb; drawBoard(); });
+  $('lbBox').addEventListener('click', e => { if (e.target.closest('[data-chal]')) challengeGo(); });
 
   // ---------- mistakes & weak topics ----------
   // Every wrong answer is kept (newest first, up to 200) until the student gets that question right.
@@ -1664,6 +1717,18 @@
       $('retrySub').onclick = async () => { $('retrySub').disabled = true; const x = await submitMock(ex.mockId, answers, null); if (x.ok) { await loadMe(); drawMock(); } else { $('retrySub').disabled = false; toast(x.msg || NET); } };
       return;
     }
+    if (EX.mode === 'challenge') {
+      const ex = EX, answers = {};
+      ex.subjects.forEach(s => ex.bySub[s].forEach((q, i) => { const a = ex.ans[key(s, i)]; if (a !== undefined) answers[q.id] = a; }));
+      $('timer').classList.add('hide');
+      let r = null;
+      for (let t = 0; t < 3 && !r; t++) { try { r = await api('challengeSubmit', { answers }, 'member'); } catch (e) { await new Promise(z => setTimeout(z, 1500)); } }
+      if (!r || !r.ok) { toast((r && r.msg) || 'Could not submit. Check your internet and tap Submit again.', 5000); runTimer(); return; }
+      const k = {}; r.key.forEach(x => k[x.id] = x);
+      ex.questions.forEach(q => { if (k[q.id]) { q.a = k[q.id].a; q.e = k[q.id].e; } });
+      toast(r.preview ? 'Student view: score not saved.' : `⚡ ${r.score}/${r.n}${r.rank ? ' · rank ' + r.rank + ' of ' + r.of : ''}`, 5000);
+      drawBoard.last = null; S.week = null;
+    }
     const per = {};
     EX.subjects.forEach(s => {
       const list = EX.bySub[s]; let c = 0, n = 0;
@@ -1688,7 +1753,7 @@
     hist.unshift({ at: RES.at, mode: EX.mode, title: EX.title, per: Object.fromEntries(Object.entries(per).map(([k, v]) => [k, v.pct])), total });
     store.set('history', hist.slice(0, 60));
     flushPractice();
-    if (S.tok && EX.mode !== 'free') api('result', { mode: EX.mode, title: EX.title, subjects: EX.subjects.join(', '), scores: EX.subjects.map(s => s + ' ' + per[s].pct).join(', '), total: total == null ? per[EX.subjects[0]].pct + '%' : total }, 'member').catch(() => { });
+    if (S.tok && EX.mode !== 'free' && EX.mode !== 'challenge') api('result', { mode: EX.mode, title: EX.title, subjects: EX.subjects.join(', '), scores: EX.subjects.map(s => s + ' ' + per[s].pct).join(', '), total: total == null ? per[EX.subjects[0]].pct + '%' : total }, 'member').catch(() => { });
     EX = null; location.hash = '#result'; drawResult();
   }
   function ringSvg(pct, cls) {
@@ -1713,7 +1778,7 @@
     $('resRing').innerHTML = ringSvg(pct) + `<span>${lab}</span>`;
     $('resTot').innerHTML = big;
     $('resBars').innerHTML = ex.subjects.map(s => { const p = per[s].pct, c = p >= 70 ? 'g' : p >= 50 ? 'o' : 'r'; return `<div class="rs5-bar"><div class="l"><b>${esc(s)}</b><span><em class="${c}">${p}${total != null ? '/100' : '%'}</em> · ${per[s].c} of ${per[s].n}</span></div><div class="t"><i class="${c}" style="width:${Math.max(2, p)}%"></i></div></div>`; }).join('');
-    $('resActs').innerHTML = `<a class="btn btn-or" href="${esc(ex.back || '#dash')}">${ex.mode === 'practice' ? 'More practice' : 'Take another test'}</a><button class="btn-line" id="resCopy" type="button">Copy result</button>${ex.mode === 'free' ? '<a class="btn btn-line" href="#join">Get every topic</a>' : ''}`;
+    $('resActs').innerHTML = `<a class="btn btn-or" href="${esc(ex.back || '#dash')}">${ex.mode === 'practice' ? 'More practice' : ex.mode === 'challenge' ? 'See the leaderboard' : 'Take another test'}</a><button class="btn-line" id="resCopy" type="button">Copy result</button>${ex.mode === 'free' ? '<a class="btn btn-line" href="#join">Get every topic</a>' : ''}`;
     $('resCopy').onclick = async () => {
       const txt = `PSA result (${ex.title})\nName: ${ex.name}\n` + ex.subjects.map(s => `${s}: ${per[s].pct}${total != null ? '/100' : '%'}`).join('\n') + (total != null ? `\nTotal: ${total}/400` : '');
       try { await navigator.clipboard.writeText(txt); toast('Copied. Paste it in your class group.'); } catch (e) { toast(txt); }
@@ -2052,6 +2117,8 @@
     el.innerHTML = `<div class="ex5-sheet-in"><div class="ex5-sh"><span></span><button class="ibtn" type="button" data-bkx aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       <div class="bk6-sd">${bookCover(b, 'lg')}<div><small class="bk5-meta">${esc(b.subject || b.series)}${b.no ? ' · Book ' + esc(b.no) : ''}</small><h3>${esc(b.title)}</h3><p class="bk6-sm">${esc(b.series)}${b.pages ? ' · ' + b.pages + ' pages' : ''}</p>${live && !own ? `<b class="bk6-price">${naira(b.price)}</b>` : ''}</div></div>
       ${b.desc ? `<p class="bk6-desc">${esc(b.desc)}</p>` : ''}
+      ${b.contents && b.contents.length ? `<div class="bk6-toc"><h4>What's inside</h4><ol>${b.contents.map(c => `<li><span>${esc(c.t)}</span>${c.p ? `<em>p. ${c.p}</em>` : ''}</li>`).join('')}</ol></div>` : ''}
+      <h4 class="bk6-h">What you get</h4>
       <ul class="bk6-feat"><li>Read inside the PSA app, on your account</li><li>Buy once, open any time</li>${b.sample ? '<li>Free sample to try before you buy</li>' : ''}</ul>
       <div class="bk6-act">${act}</div></div>`;
     if (el.parentNode !== document.body) document.body.appendChild(el);
@@ -2083,10 +2150,33 @@
   function paintVideos() {
     const gen = (S.pub && S.pub.videos) || [], prem = (S.me && S.me.premiumVideos) || [];
     const me = meV();
-    $('vidPrem').innerHTML = me && me.classActive ? `<h2 class="h2" style="font-size:34px">Premium class videos</h2><div class="vids">${prem.length ? prem.map(vidCard).join('') : '<p class="note">Premium class videos will show here.</p>'}</div>` : '';
+    $('vidPrem').innerHTML = me && me.classActive ? `<h2 class="h2" style="font-size:34px">Premium class videos</h2><p class="note">Watch, then ask questions or say thanks in the comments. Tutors reply here.</p><div class="vids">${prem.length ? prem.map(v => `<div class="vidc">${vidCard(v)}<button type="button" class="btn-line sm vcm-btn" data-vcm="${esc(v.id)}">💬 Comments</button><div class="vcm hide" id="vcm_${esc(v.id)}"></div></div>`).join('') : '<p class="note">Premium class videos will show here.</p>'}</div>` : (me ? `<div class="card vid-lock"><b>🎥 Premium class videos</b><p class="note">Premium Class students watch class recordings here and comment under them.</p><a class="btn btn-or sm" href="#join" data-renew="CLASS">Join Premium Class</a></div>` : '');
     $('vidList').innerHTML = (gen.length ? gen.map(vidCard).join('') : '<p class="note">Our latest YouTube lessons will show here.</p>') ;
     $('vidList').insertAdjacentHTML('afterend', '');
   }
+  function cmList(list) {
+    return list.length ? list.map(c => `<div class="cm ${c.staff ? 'staff' : ''} ${c.mine ? 'mine' : ''}"><b>${esc(c.name)}${c.staff ? ' <i>Tutor</i>' : ''}</b><p>${esc(c.text)}</p><small>${c.time ? esc(fmtT(c.time)) : ''}</small></div>`).join('') : '<p class="note">No comments yet. Be the first.</p>';
+  }
+  async function openComments(id) {
+    const box = $('vcm_' + id); if (!box) return;
+    if (!box.classList.contains('hide')) { box.classList.add('hide'); return; }
+    box.classList.remove('hide'); box.innerHTML = '<p class="note">Loading comments…</p>';
+    try {
+      const d = await api('videoComments', { id }, 'member');
+      if (!d.ok) { box.innerHTML = `<p class="err">${esc(d.msg)}</p>`; return; }
+      box.innerHTML = `<div class="cm-list">${cmList(d.comments)}</div><form class="cm-form" data-vcf="${esc(id)}"><textarea maxlength="500" rows="2" placeholder="Write a comment or question…" aria-label="Your comment"></textarea><button class="btn-or sm" type="submit">Post</button></form>`;
+    } catch (err) { box.innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; }
+  }
+  $('vidPrem').addEventListener('click', e => { const b = e.target.closest('[data-vcm]'); if (b) openComments(b.dataset.vcm); const r = e.target.closest('[data-renew]'); if (r) { S.plan = 'CLASS'; S.joinItem = null; } });
+  $('vidPrem').addEventListener('submit', async e => {
+    const f = e.target.closest('[data-vcf]'); if (!f) return;
+    e.preventDefault();
+    if (S.preview) { toast('Student view: comments are not saved. Reply from Admin → Posts.'); return; }
+    const ta = f.querySelector('textarea'), text = ta.value.trim(); if (text.length < 2) return;
+    const btn = f.querySelector('button'); btn.disabled = true;
+    try { const d = await api('videoComment', { id: f.dataset.vcf, text }, 'member'); if (!d.ok) { toast(d.msg); } else { f.previousElementSibling.innerHTML = cmList(d.comments); ta.value = ''; } } catch (err) { toast(errMsg(err)); }
+    btn.disabled = false;
+  });
   function newsItem(n) {
     const src = n.source && n.source !== 'PSA' ? n.source : 'PSA';
     const link = /^https:\/\//.test(n.link || '') ? `<a class="nlink" href="${esc(n.link)}" target="_blank" rel="noopener">Read the full story on ${esc(src)} →</a>` : '';
@@ -2479,7 +2569,8 @@
     try {
       st.textContent = 'Reading the file…';
       let pages = 0;
-      if (kind === 'full') { try { const lib = await pdfLib(); const doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise; pages = doc.numPages; doc.destroy(); } catch (e) { pages = 0; } }
+      let toc = [];
+      if (kind === 'full') { try { const lib = await pdfLib(); const doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise; pages = doc.numPages; st.textContent = 'Reading the chapters…'; try { toc = await extractToc(doc); } catch (e) { toc = []; } doc.destroy(); } catch (e) { pages = 0; } }
       const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(new Error('Could not read the file.')); r.readAsDataURL(f); });
       const CH = 2400000, n = Math.ceil(b64.length / CH), up = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       let r;
@@ -2491,10 +2582,63 @@
         }
         if (!r.ok) throw new Error(r.msg);
       }
-      st.innerHTML = `✅ Uploaded (${(r.size / 1048576).toFixed(1)} MB${r.pages ? ` · ${r.pages} pages, counted automatically` : ''}).`;
+      if (toc.length) { try { await api('adminBookContents', { id: form.dataset.bkl, contents: toc }, 'staff'); } catch (e) { } }
+      st.innerHTML = `✅ Uploaded (${(r.size / 1048576).toFixed(1)} MB${r.pages ? ` · ${r.pages} pages, counted automatically` : ''}${toc.length ? ` · ${toc.length} chapters found for "What's inside"` : ''}).`;
       loadPub(); if (PN.tab === 'books') setTimeout(pBooks, 900);
     } catch (err) { st.innerHTML = `<span class="err">${esc(err.message || errMsg(err))} Pick the file again to retry.</span>`; }
     form.querySelectorAll('input,select,button,textarea').forEach(x => x.disabled = false); inp.value = '';
+  });
+  /** Finds a PDF's chapters: its bookmarks if it has them, otherwise the lines in bigger type (headings). */
+  async function extractToc(doc) {
+    try {
+      const ol = await doc.getOutline();
+      if (ol && ol.length >= 2) {
+        const out = [];
+        for (const it of ol.slice(0, 60)) {
+          let p = 0;
+          try { const dest = typeof it.dest === 'string' ? await doc.getDestination(it.dest) : it.dest; if (dest && dest[0]) p = (await doc.getPageIndex(dest[0])) + 1; } catch (e) { }
+          if (String(it.title || '').trim()) out.push({ t: String(it.title).replace(/\s+/g, ' ').trim(), p });
+        }
+        if (out.length >= 2) return out;
+      }
+    } catch (e) { }
+    const N = Math.min(doc.numPages, 400), lines = [], hs = [];
+    for (let i = 1; i <= N; i++) {
+      const pg = await doc.getPage(i), tc = await pg.getTextContent(), byY = {};
+      tc.items.forEach(it => { if (!it.str || !it.str.trim()) return; const h = Math.abs(it.transform[3]) || it.height || 0, y = Math.round(it.transform[5] / 2); (byY[y] = byY[y] || { h: 0, s: [] }); byY[y].h = Math.max(byY[y].h, h); byY[y].s.push(it.str); hs.push(h); });
+      Object.values(byY).forEach(l => lines.push({ p: i, h: l.h, t: l.s.join(' ').replace(/\s+/g, ' ').trim() }));
+      pg.cleanup();
+    }
+    if (!hs.length) return [];
+    hs.sort((a, b) => a - b); const med = hs[Math.floor(hs.length / 2)] || 10;
+    let cand = lines.filter(l => l.h >= med * 1.35 && l.t.length >= 4 && l.t.length <= 80 && /[A-Za-z]{3}/.test(l.t) && !(l.p === 1 && N > 3));
+    const cnt = {}; cand.forEach(l => { const k = l.t.toLowerCase(); cnt[k] = (cnt[k] || 0) + 1; });
+    cand = cand.filter(l => cnt[l.t.toLowerCase()] <= Math.max(2, N * 0.15));
+    const chap = cand.filter(l => /^(chapter|unit|topic|section|part|module|lesson)\b|^\d{1,2}(\.\d{1,2})?[.:)]?\s+[A-Z]/i.test(l.t));
+    let pick = chap.length >= 3 ? chap : cand;
+    if (pick.length > 50) { const lv = [...new Set(pick.map(l => Math.round(l.h)))].sort((a, b) => b - a); let keep = lv[0]; for (const v of lv) { if (pick.filter(l => Math.round(l.h) >= v).length > 50) break; keep = v; } pick = pick.filter(l => Math.round(l.h) >= keep); }
+    const seen = new Set(), out = [];
+    pick.forEach(l => { const k = l.t.toLowerCase(); if (seen.has(k)) return; seen.add(k); out.push({ t: l.t, p: l.p }); });
+    return out.slice(0, 50);
+  }
+  document.addEventListener('change', async e => {
+    const inp = e.target.closest('[data-tocpdf]'); if (!inp) return;
+    const form = inp.closest('[data-bkl]'), st = form.querySelector('[data-tocst]'), f = inp.files[0]; if (!f) return;
+    st.textContent = 'Reading the chapters…';
+    try { const lib = await pdfLib(); const doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise; const toc = await extractToc(doc); doc.destroy();
+      if (!toc.length) { st.innerHTML = '<span class="err">No chapters found in this PDF. Type them in the box instead.</span>'; return; }
+      form.querySelector('[data-toctext]').value = toc.map(c => c.t + (c.p ? ' | ' + c.p : '')).join('\n');
+      st.textContent = `Found ${toc.length} chapters. Check the list, fix anything, then tap Save contents.`;
+    } catch (err) { st.innerHTML = '<span class="err">Could not read that PDF.</span>'; }
+    inp.value = '';
+  });
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-tocsave]'); if (!b) return;
+    const form = b.closest('[data-bkl]'), st = form.querySelector('[data-tocst]');
+    const contents = form.querySelector('[data-toctext]').value.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = l.match(/^(.*?)\s*\|\s*(\d+)\s*$/); return m ? { t: m[1], p: Number(m[2]) } : { t: l, p: 0 }; });
+    b.disabled = true; st.textContent = 'Saving…';
+    try { const r = await api('adminBookContents', { id: form.dataset.bkl, contents }, 'staff'); st.textContent = r.ok ? `✅ Saved ${r.contents.length} chapters.` : r.msg; if (r.ok) loadPub(); } catch (err) { st.textContent = errMsg(err); }
+    b.disabled = false;
   });
   // ---------- Books & Perpetual Materials (staff) ----------
   const BK_SERIES = ['Perpetual Materials', 'PSA Books'];
@@ -2542,6 +2686,10 @@
           <label class="bkup">Free sample (PDF, optional)<input type="file" accept="application/pdf,.pdf" data-up="sample"></label><div class="bkst note" data-st="sample">${b.sampleUploaded ? '✅ Sample uploaded.' : 'No sample. A short chapter helps students decide.'}</div>
         </div>
         <div class="bk5-quick">${b.status !== 'LIVE' ? `<button type="button" class="btn-or sm" data-bkst="LIVE">Put on sale</button>` : `<button type="button" class="btn-line sm" data-bkst="SOON">Take off sale</button>`}${b.status !== 'HIDDEN' ? '<button type="button" class="btn-line sm" data-bkst="HIDDEN">Hide</button>' : '<button type="button" class="btn-line sm" data-bkst="SOON">Show as coming soon</button>'}</div>
+        <details class="bk5-edit bk5-toc"><summary>What's inside (${b.contents && b.contents.length ? b.contents.length + ' chapters' : 'not made yet'})</summary><p class="note">Students see this list before they buy. It is made automatically when you upload the full PDF. You can also pick the PDF here to make it again, or type it: one chapter per line, then | and the page number.</p>
+          <label class="btn-line sm bk5-pick">Make it from the PDF<input type="file" accept="application/pdf,.pdf" data-tocpdf hidden></label>
+          <textarea rows="7" data-toctext placeholder="Chapter 1: Measurement | 3&#10;Chapter 2: Motion | 17">${esc((b.contents || []).map(c => c.t + (c.p ? ' | ' + c.p : '')).join('\n'))}</textarea>
+          <button type="button" class="btn-nv sm" data-tocsave style="margin-top:8px">Save contents</button><div class="note" data-tocst></div></details>
         <details class="bk5-edit"><summary>Edit details</summary>${bkForm(b)}<button type="submit" class="btn-nv" style="margin-top:10px">Save details</button></details>
       </form>`).join('') || '<div class="card"><p class="note">No books yet. Tap “Add a book” to create the first one.</p></div>'}`;
     $('bkCatsSave').onclick = async () => {
@@ -2786,8 +2934,20 @@
       <form class="card" data-post="news"><h3 class="h3">Post JAMB news</h3><label class="f">Headline</label><input name="title" required><label class="f">Details</label><textarea name="body" rows="4"></textarea><button class="btn-or" type="submit">Post news</button></form>
       <form class="card" data-post="message"><h3 class="h3">Morning message or greeting</h3><p class="note">Replaces the automatic message for that day.</p><label class="f">Date</label><input name="date" type="date" value="${today}"><label class="f">Type</label><select name="type"><option value="MORNING">Morning message</option><option value="GREETING">Special greeting (holiday, Sallah, a student's win)</option></select><label class="f">Message</label><textarea name="text" rows="3" required></textarea><button class="btn-or" type="submit">Save message</button></form>
       <div class="card"><h3 class="h3">PSA books</h3><p>Books and Perpetual Materials are managed in the Books tab: add, upload, price and put on sale.</p><button type="button" class="btn-nv sm" data-goto="books">Open Books</button></div>
+      <div class="card" id="cmAdmin" style="grid-column:1/-1"><h3 class="h3">💬 Premium video comments</h3><p class="note">Loading…</p></div>
     </div>`;
+    setTimeout(drawCmAdmin, 0);
   }
+  async function drawCmAdmin() {
+    const box = $('cmAdmin'); if (!box) return;
+    let d; try { d = await api('adminVideoComments', {}, 'staff'); } catch (err) { box.innerHTML = `<h3 class="h3">💬 Premium video comments</h3><p class="err">${esc(errMsg(err))}</p>`; return; }
+    if (!d.ok || !$('cmAdmin')) return;
+    box.innerHTML = `<h3 class="h3">💬 Premium video comments</h3><p class="note">Newest first. Reply as PSA, or hide a comment that shouldn't be there.</p>
+      ${d.videos.length ? `<form class="cm-reply" id="cmReply"><select name="id">${d.videos.map(v => `<option value="${esc(v.id)}">${esc(v.title)}</option>`).join('')}</select><textarea name="text" rows="2" maxlength="500" placeholder="Reply to the students on this video…"></textarea><button class="btn-or sm" type="submit">Post reply</button></form>` : '<p class="note">No Premium videos yet. Add one above with "Premium Class students only".</p>'}
+      <div class="cm-list">${d.comments.length ? d.comments.map(c => `<div class="cm ${c.staff ? 'staff' : ''} ${c.hidden ? 'hid' : ''}"><b>${esc(c.name)}</b> <small>on ${esc(c.title || 'a video')} · ${c.time ? esc(fmtT(c.time)) : ''}</small><p>${esc(c.text)}</p>${c.staff ? '' : `<button type="button" class="lnk" data-cmhide="${esc(c.id)}" data-h="${c.hidden ? 0 : 1}">${c.hidden ? 'Show again' : 'Hide'}</button>`}</div>`).join('') : '<p class="note">No comments yet.</p>'}</div>`;
+    const f = $('cmReply'); if (f) f.onsubmit = async ev => { ev.preventDefault(); const v = Object.fromEntries(new FormData(f).entries()); if (String(v.text).trim().length < 2) return; try { const r = await api('adminVideoComment', v, 'staff'); if (!r.ok) { toast(r.msg); return; } toast('✅ Reply posted'); drawCmAdmin(); } catch (err) { toast(errMsg(err)); } };
+  }
+  document.addEventListener('click', async e => { const b = e.target.closest('[data-cmhide]'); if (!b) return; try { const r = await api('adminCommentHide', { cid: b.dataset.cmhide, hide: b.dataset.h === '1' }, 'staff'); if (r.ok) { toast(b.dataset.h === '1' ? 'Hidden' : 'Shown'); drawCmAdmin(); } else toast(r.msg); } catch (err) { toast(errMsg(err)); } });
   document.addEventListener('submit', async e => {
     const f = e.target.closest('[data-post]'); if (!f) return;
     e.preventDefault();

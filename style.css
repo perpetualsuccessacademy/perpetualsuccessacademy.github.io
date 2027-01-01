@@ -1768,3 +1768,57 @@ details#pinBox summary::after{content:' ▾';color:var(--or)}
 .sp-slogan{margin:0;font-family:'Poppins',system-ui,sans-serif;font-size:13px;font-weight:500;font-style:italic;color:#d5dcef;letter-spacing:.01em}
 @keyframes spIn{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.sp-mid{animation:none}#splash{transition:none}}
+
+/* ---- v3.4: weekly challenge, leaderboard, book contents, video comments ---- */
+.d7-chal{display:flex;align-items:center;gap:12px;width:100%;margin:14px 0 0;padding:16px;border-radius:18px;border:2px solid #0c1c46;background:#ffce26;color:#0c1c46;text-align:left;text-decoration:none;box-shadow:5px 5px 0 #0c1c46;cursor:pointer;font:inherit}
+html[data-theme="dark"] .d7-chal{border-color:#ffce26;box-shadow:5px 5px 0 #f7580e}
+.d7-ct{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.d7-ct small{font-size:11px;font-weight:800;letter-spacing:.12em}
+.d7-ct b{font:800 19px Poppins,sans-serif;line-height:1.2}
+.d7-ct span,.d7-lead{font-size:13px;font-weight:600;opacity:.85}
+.d7-go{flex:none;background:#0c1c46;color:#fff;border-radius:12px;padding:10px 16px;font-weight:800;font-size:15px}
+.d7-big{flex:none;font:900 30px Poppins,sans-serif}
+.d7-chal.done{background:#0c1c46;color:#fff;border-color:#ffce26}
+.d7-chal.done small{color:#ffce26}
+.d7-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#f7580e;margin-left:2px}
+.d7-board{margin-top:6px}
+.d7-bh{display:flex;align-items:baseline;justify-content:space-between}
+.d7-bh .lnk{font-weight:700;color:var(--or);text-decoration:none;font-size:14px}
+.lb-card{padding:6px 14px 10px}
+.lb-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.lb-row:last-of-type{border-bottom:0}
+.lb-row b{flex:1;font-weight:700;color:var(--head);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb-row b em{font-style:normal;font-size:11px;font-weight:800;background:var(--or);color:#fff;border-radius:6px;padding:1px 6px;margin-left:4px}
+.lb-row>span:last-child{font-size:13px;font-weight:600;color:var(--mut);white-space:nowrap}
+.lb-row.me{background:var(--soft);margin:0 -14px;padding-left:14px;padding-right:14px}
+.lb-pos{flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;background:var(--surf2);color:var(--head)}
+.lb-pos.p1{background:#ffce26;color:#0c1c46}.lb-pos.p2{background:#cfd6e4;color:#0c1c46}.lb-pos.p3{background:#e3a373;color:#0c1c46}
+.lb-tabs{margin:6px 0 12px}
+.lb-tabs button{flex:1;padding:10px 12px;border-radius:12px;font-weight:800}
+.lb-me{margin:0 0 10px;padding:12px 14px;border-radius:14px;background:var(--surf);border:1px solid var(--line);color:var(--head)}
+.lb-start{width:100%;margin:0 0 12px;font-size:17px}
+.bk6-toc{margin:14px 0 4px;padding:12px 14px;border-radius:14px;background:var(--surf2);border:1px solid var(--line)}
+.bk6-toc h4,.bk6-h{margin:0 0 8px;font:700 15px Poppins,sans-serif;color:var(--head)}
+.bk6-h{margin-top:14px}
+.bk6-toc ol{margin:0;padding-left:20px;max-height:240px;overflow:auto}
+.bk6-toc li{padding:5px 0;border-bottom:1px dashed var(--line);font-size:14px}
+.bk6-toc li:last-child{border-bottom:0}
+.bk6-toc li span{color:var(--txt)}
+.bk6-toc li em{float:right;font-style:normal;color:var(--mut);font-size:12.5px;margin-left:8px}
+.bk5-toc textarea{width:100%;margin-top:8px;font-family:inherit}
+.vidc{display:flex;flex-direction:column;gap:8px}
+.vcm-btn{align-self:flex-start}
+.vcm{background:var(--surf);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.cm-list{display:flex;flex-direction:column;gap:8px;max-height:360px;overflow:auto}
+.cm{padding:8px 10px;border-radius:12px;background:var(--surf2)}
+.cm b{font-size:13.5px;color:var(--head)}
+.cm b i{font-style:normal;font-size:10.5px;font-weight:800;background:var(--or);color:#fff;border-radius:5px;padding:1px 5px;margin-left:4px}
+.cm p{margin:3px 0 2px;font-size:14px;white-space:pre-wrap;word-break:break-word}
+.cm small{font-size:11.5px;color:var(--mut)}
+.cm.staff{border-left:3px solid var(--or)}
+.cm.mine{background:var(--soft)}
+.cm.hid{opacity:.5}
+.cm-form,.cm-reply{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.cm-form textarea,.cm-reply textarea{width:100%;font-family:inherit}
+.cm-form button,.cm-reply button{align-self:flex-end}
+.vid-lock{margin-bottom:18px}

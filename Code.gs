@@ -9,7 +9,7 @@
  */
 
 const TZ = 'Africa/Lagos';
-const VERSION = '2.2';
+const VERSION = '2.3';
 
 const TABS = {
   Members: ['ID', 'Type', 'Name', 'Phone', 'PIN', 'Subjects', 'ClassExpiry', 'AppExpiry', 'Avatar', 'Badge', 'Active', 'Joined', 'Email', 'PassHash', 'Salt'],
@@ -23,9 +23,11 @@ const TABS = {
   MockQuestions: ['MockID', 'QID', 'Subject', 'Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Image', 'StaffID', 'Updated', 'Topic'],
   Attempts: ['MockID', 'MemberID', 'Name', 'Subjects', 'StartedAt', 'EndsAt', 'SubmittedAt', 'Paper', 'Answers', 'Scores', 'Total'],
   Results: ['Time', 'MemberID', 'Name', 'Mode', 'Title', 'Subjects', 'Scores', 'Total'],
-  Books: ['BookID', 'Title', 'Price', 'Description', 'Cover', 'FileURL', 'Status', 'Sample', 'FileID', 'SampleID', 'Series', 'Subject', 'BookNo', 'Pages', 'Updated'],
+  Books: ['BookID', 'Title', 'Price', 'Description', 'Cover', 'FileURL', 'Status', 'Sample', 'FileID', 'SampleID', 'Series', 'Subject', 'BookNo', 'Pages', 'Updated', 'Contents'],
   Purchases: ['Time', 'MemberID', 'Phone', 'BookID'],
   Videos: ['Time', 'Title', 'URL', 'Audience'],
+  Comments: ['Time', 'CID', 'VideoID', 'MemberID', 'Name', 'Text', 'Hidden', 'Staff'],
+  Challenge: ['Week', 'MemberID', 'Name', 'StartedAt', 'SubmittedAt', 'Answers', 'Score', 'Secs'],
   News: ['Time', 'Title', 'Body'],
   AutoNews: ['Key', 'Time', 'Title', 'Source', 'Link', 'Hidden'],
   Banners: ['ID', 'Time', 'Title', 'Text', 'Link', 'Until', 'Color'],
@@ -702,7 +704,49 @@ const API = {
   }
 };
 
-function videoView_(r) { return { time: r.Time instanceof Date ? r.Time.getTime() : 0, title: String(r.Title), url: String(r.URL), audience: String(r.Audience || 'GENERAL').toUpperCase() }; }
+/** A video's id: the time it was posted (rows have no ID column). */
+function vid_(r) { const d = asDate_(r.Time); return 'V' + (d ? d.getTime() : String(hash_(String(r.Title) + String(r.URL))).slice(0, 12)); }
+function videoView_(r) { return { id: vid_(r), time: r.Time instanceof Date ? r.Time.getTime() : 0, title: String(r.Title), url: String(r.URL), audience: String(r.Audience || 'GENERAL').toUpperCase() }; }
+/** "Ada Okafor" -> "Ada O." (the leaderboard and comments never show full names). */
+function shortName_(n) { const w = String(n || '').trim().split(/\s+/).filter(Boolean); if (!w.length) return 'Student'; return w.length > 1 ? w[0] + ' ' + w[w.length - 1][0].toUpperCase() + '.' : w[0]; }
+
+/* ============================== WEEKLY CHALLENGE ============================== */
+const CH_N = 20, CH_MIN = 10; // 20 questions, 10 minutes, one try per week
+/** The same 20 questions for everyone this week: 4 per subject, picked from the week's date (no passage questions). */
+function challengeQs_(wk) {
+  const cache = CacheService.getScriptCache(), hit = cache.get('chq_' + wk);
+  const all = tab_('Questions').rows.filter(r => String(r.Status).toUpperCase() !== 'OFF' && !String(r.Passage || '') && NEW_QID_.test(String(r.QID)));
+  const byId = {}; all.forEach(r => byId[String(r.QID)] = r);
+  if (hit) { const ids = JSON.parse(hit); if (ids.every(id => byId[id])) return ids.map(id => byId[id]); }
+  let seed = 0; for (const ch of wk) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const out = [], left = [];
+  SUBJECTS.forEach(sj => {
+    const pool = all.filter(r => String(r.Subject) === sj).sort((a, b) => String(a.QID) < String(b.QID) ? -1 : 1);
+    for (let k = 0; k < 4 && pool.length; k++) out.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]);
+    left.push(...pool);
+  });
+  while (out.length < CH_N && left.length) out.push(left.splice(Math.floor(rnd() * left.length), 1)[0]); // a subject short of questions: fill from the others
+  cache.put('chq_' + wk, JSON.stringify(out.map(r => String(r.QID))), 21600);
+  return out;
+}
+function challengeBoard_(wk) {
+  const cache = CacheService.getScriptCache(), hit = cache.get('chb_' + wk);
+  if (hit) return JSON.parse(hit);
+  const rows = tab_('Challenge').rows.filter(r => String(r.Week) === wk && String(r.SubmittedAt || ''))
+    .map(r => ({ id: String(r.MemberID), name: shortName_(r.Name), score: Number(r.Score) || 0, secs: Number(r.Secs) || 0 }))
+    .sort((a, b) => b.score - a.score || a.secs - b.secs);
+  cache.put('chb_' + wk, JSON.stringify(rows), 60);
+  return rows;
+}
+/** Book contents are stored as JSON: [{t: 'Chapter 1: Motion', p: 5}, ...]. */
+function contentsOf_(v) { try { const a = JSON.parse(String(v || '[]')); return Array.isArray(a) ? a.slice(0, 80).map(x => ({ t: String(x.t || '').slice(0, 120), p: Number(x.p) || 0 })).filter(x => x.t) : []; } catch (e) { return []; } }
+function cleanContents_(v) {
+  let a = v; if (typeof a === 'string') { try { a = JSON.parse(a); } catch (e) { a = []; } }
+  if (!Array.isArray(a)) return '';
+  const out = a.slice(0, 80).map(x => ({ t: clean_(String(x.t || '').replace(/\s+/g, ' ').trim(), 120), p: Math.max(0, Math.min(5000, Math.round(Number(x.p) || 0))) })).filter(x => x.t.length > 1);
+  return out.length ? JSON.stringify(out) : '';
+}
 
 /* ============================== MEMBER API ============================== */
 
@@ -886,7 +930,69 @@ const MEMBER_API = {
     const wk = weekKey_(today_()), rows = weeklyBoard_(wk);
     const pos = rows.findIndex(r => r.id === String(m.ID));
     const ends = new Date(wk.slice(1) + 'T00:00:00+01:00').getTime() + 7 * 86400000;
-    return { ok: true, week: wk, endsAt: ends, top: rows.slice(0, 10).map(r => ({ name: r.name, c: r.c, n: r.n, me: r.id === String(m.ID) })), me: pos < 0 ? null : { rank: pos + 1, c: rows[pos].c, n: rows[pos].n }, of: rows.length };
+    const ch = challengeBoard_(wk), cpos = ch.findIndex(r => r.id === String(m.ID));
+    const started = !m._admin && tab_('Challenge').rows.some(r => String(r.Week) === wk && String(r.MemberID) === String(m.ID));
+    return { ok: true, week: wk, endsAt: ends, top: rows.slice(0, 10).map(r => ({ name: shortName_(r.name), c: r.c, n: r.n, me: r.id === String(m.ID) })), me: pos < 0 ? null : { rank: pos + 1, c: rows[pos].c, n: rows[pos].n }, of: rows.length,
+      challenge: { n: CH_N, minutes: CH_MIN, players: ch.length, done: cpos >= 0, started, score: cpos >= 0 ? ch[cpos].score : null, rank: cpos >= 0 ? cpos + 1 : null, top: ch.slice(0, 3).map(r => ({ name: r.name, score: r.score, me: r.id === String(m.ID) })) } };
+  },
+  /** Both leaderboards for this week: everyone who practised, and the weekly challenge. */
+  boards(b, m) {
+    const wk = weekKey_(today_()), pr = weeklyBoard_(wk), ch = challengeBoard_(wk);
+    const ends = new Date(wk.slice(1) + 'T00:00:00+01:00').getTime() + 7 * 86400000;
+    const mine = (rows, pos) => pos < 0 ? null : Object.assign({ rank: pos + 1 }, rows[pos]);
+    return { ok: true, week: wk, endsAt: ends,
+      practice: pr.slice(0, 200).map(r => ({ name: shortName_(r.name), c: r.c, n: r.n, me: r.id === String(m.ID) })), pracMe: mine(pr, pr.findIndex(r => r.id === String(m.ID))), pracOf: pr.length,
+      challenge: ch.slice(0, 200).map(r => ({ name: r.name, score: r.score, secs: r.secs, me: r.id === String(m.ID) })), chMe: mine(ch, ch.findIndex(r => r.id === String(m.ID))), chOf: ch.length, n: CH_N };
+  },
+  /** The weekly challenge: 20 questions, 10 minutes, one try. Open to every logged-in student. Answers are marked on the server. */
+  challenge(b, m) {
+    const wk = weekKey_(today_()), qs = challengeQs_(wk);
+    if (qs.length < CH_N) return { ok: false, msg: 'This week\'s challenge is not ready yet. Check back soon.' };
+    const t = tab_('Challenge'), row = m._admin ? null : t.rows.find(r => String(r.Week) === wk && String(r.MemberID) === String(m.ID));
+    if (row && String(row.SubmittedAt || '')) { const ch = challengeBoard_(wk), pos = ch.findIndex(r => r.id === String(m.ID)); return { ok: true, done: true, score: Number(row.Score) || 0, n: CH_N, rank: pos + 1, of: ch.length }; }
+    if (!b.start) return { ok: true, ready: true, n: CH_N, minutes: CH_MIN, started: !!row };
+    let startedAt = Date.now();
+    if (row) startedAt = asDate_(row.StartedAt) ? asDate_(row.StartedAt).getTime() : startedAt;
+    else if (!m._admin) append_('Challenge', { Week: wk, MemberID: String(m.ID), Name: String(m.Name), StartedAt: new Date(startedAt), SubmittedAt: '', Answers: '', Score: '', Secs: '' });
+    const view = qs.map(r => { const q = qView_(r); delete q.a; delete q.e; return q; });
+    return { ok: true, week: wk, endsAt: startedAt + CH_MIN * 60000, questions: view, n: CH_N };
+  },
+  challengeSubmit(b, m) {
+    const wk = weekKey_(today_()), qs = challengeQs_(wk);
+    const ans = b.answers && typeof b.answers === 'object' ? b.answers : {};
+    let score = 0; const key = qs.map(r => { const q = qView_(r); if (Number(ans[q.id]) === q.a) score++; return { id: q.id, a: q.a, e: q.e }; });
+    if (m._admin) return { ok: true, score, n: CH_N, key, rank: null, of: challengeBoard_(wk).length, preview: true };
+    const lock = LockService.getScriptLock(); if (!lock.tryLock(15000)) return { ok: false, msg: 'Busy. Tap submit again.' };
+    try {
+      const t = tab_('Challenge'), row = t.rows.find(r => String(r.Week) === wk && String(r.MemberID) === String(m.ID));
+      if (!row) return { ok: false, msg: 'Start the challenge first.' };
+      if (String(row.SubmittedAt || '')) return { ok: true, score: Number(row.Score) || 0, n: CH_N, key, already: true };
+      const st = asDate_(row.StartedAt), secs = Math.min(CH_MIN * 60, Math.max(1, Math.round((Date.now() - (st ? st.getTime() : Date.now())) / 1000)));
+      setCell_(t, row, 'SubmittedAt', new Date()); setCell_(t, row, 'Score', score); setCell_(t, row, 'Secs', secs);
+      setCell_(t, row, 'Answers', clean_(JSON.stringify(ans), 2000));
+    } finally { lock.releaseLock(); }
+    CacheService.getScriptCache().remove('chb_' + wk);
+    const ch = challengeBoard_(wk), pos = ch.findIndex(r => r.id === String(m.ID));
+    return { ok: true, score, n: CH_N, key, rank: pos + 1, of: ch.length };
+  },
+  /** Comments under Premium Class videos (Premium students and staff only). */
+  videoComments(b, m) {
+    if (!memberView_(m).classActive) return { ok: false, msg: 'Comments are for Premium Class students.' };
+    const id = String(b.id || '');
+    const rows = tab_('Comments').rows.filter(r => String(r.VideoID) === id && String(r.Hidden).toUpperCase() !== 'YES');
+    return { ok: true, comments: rows.slice(-200).map(r => ({ id: String(r.CID), name: String(r.Staff) ? String(r.Name) : shortName_(r.Name), staff: !!String(r.Staff), text: String(r.Text), time: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0, mine: String(r.MemberID) === String(m.ID) })) };
+  },
+  videoComment(b, m) {
+    if (!memberView_(m).classActive) return { ok: false, msg: 'Comments are for Premium Class students.' };
+    const id = String(b.id || ''), text = clean_(String(b.text || '').replace(/\s+/g, ' ').trim(), 500);
+    if (text.length < 2) return { ok: false, msg: 'Type your comment.' };
+    if (!tab_('Videos').rows.some(r => vid_(r) === id && String(r.Audience).toUpperCase() === 'PREMIUM')) return { ok: false, msg: 'Video not found.' };
+    const cache = CacheService.getScriptCache(), k = 'cm_' + String(m.ID), n = Number(cache.get(k) || 0);
+    if (n >= 20) return { ok: false, msg: 'You have posted many comments. Try again in an hour.' };
+    cache.put(k, String(n + 1), 3600);
+    ensureCols_('Comments');
+    append_('Comments', { Time: new Date(), CID: 'C' + Date.now().toString(36) + randDigits_(3), VideoID: id, MemberID: String(m.ID), Name: String(m.Name), Text: text, Hidden: '', Staff: '' });
+    return MEMBER_API.videoComments(b, m);
   },
 
   result(b, m) {
@@ -1928,6 +2034,35 @@ const STAFF_API = {
   },
 
   /** Add or edit a book's details. Prices are set separately, by the owner only (adminBookPrice). */
+  /** Staff read every comment on a video (hidden ones too), hide/show them, and reply as PSA. */
+  adminVideoComments(b) {
+    ensureCols_('Comments');
+    const id = String(b.id || '');
+    const vids = tab_('Videos').rows.filter(r => String(r.Audience).toUpperCase() === 'PREMIUM').map(videoView_).reverse(), title = {}; vids.forEach(v => title[v.id] = v.title);
+    return { ok: true, videos: vids.map(v => ({ id: v.id, title: v.title })), comments: tab_('Comments').rows.filter(r => !id || String(r.VideoID) === id).slice(-300).reverse().map(r => ({ id: String(r.CID), video: String(r.VideoID), title: title[String(r.VideoID)] || '', name: String(r.Name), staff: !!String(r.Staff), text: String(r.Text), hidden: String(r.Hidden).toUpperCase() === 'YES', time: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0 })) };
+  },
+  adminCommentHide(b) {
+    const t = tab_('Comments'), r = t.rows.find(x => String(x.CID) === String(b.cid));
+    if (!r) return { ok: false, msg: 'Comment not found.' };
+    setCell_(t, r, 'Hidden', b.hide ? 'YES' : ''); return { ok: true };
+  },
+  adminVideoComment(b, staff) {
+    const id = String(b.id || ''), text = clean_(String(b.text || '').replace(/\s+/g, ' ').trim(), 500);
+    if (text.length < 2) return { ok: false, msg: 'Type your reply.' };
+    if (!tab_('Videos').rows.some(r => vid_(r) === id)) return { ok: false, msg: 'Video not found.' };
+    ensureCols_('Comments');
+    append_('Comments', { Time: new Date(), CID: 'C' + Date.now().toString(36) + randDigits_(3), VideoID: id, MemberID: 'STAFF-' + staff.id, Name: (staff.name || staff.id) + ' (PSA)', Text: text, Hidden: '', Staff: staff.id });
+    return STAFF_API.adminVideoComments({ id });
+  },
+  /** Saves a book's table of contents (made from its PDF in the browser, or typed by staff). */
+  adminBookContents(b) {
+    ensureCols_('Books');
+    const t = tab_('Books'), row = t.rows.find(r => String(r.BookID) === String(b.id));
+    if (!row) return { ok: false, msg: 'Book not found.' };
+    setCell_(t, row, 'Contents', cleanContents_(b.contents));
+    return { ok: true, contents: contentsOf_(cleanContents_(b.contents)) };
+  },
+
   adminBookSave(b) {
     ensureCols_('Books');
     const title = clean_(b.title, 150).trim();
@@ -2221,7 +2356,7 @@ function bookCatImgs_() {
 }
 function bookView_(r) {
   return { id: String(r.BookID), title: String(r.Title), price: Number(r.Price) || 0, desc: String(r.Description || ''), cover: String(r.Cover || ''), status: String(r.Status || 'SOON').toUpperCase(),
-    sample: !!(String(r.Sample || '') || String(r.SampleID || '')), series: String(r.Series || '') || 'PSA Books', subject: String(r.Subject || ''), no: String(r.BookNo || ''), pages: Number(r.Pages) || 0 };
+    sample: !!(String(r.Sample || '') || String(r.SampleID || '')), series: String(r.Series || '') || 'PSA Books', subject: String(r.Subject || ''), no: String(r.BookNo || ''), pages: Number(r.Pages) || 0, contents: contentsOf_(r.Contents) };
 }
 function bookFolder_() {
   const props = PropertiesService.getScriptProperties(), id = props.getProperty('BOOK_FOLDER');
@@ -2241,7 +2376,7 @@ function bookPdf_(bk, fileId, sample, part) {
 }
 
 /** Admin "student view": everything unlocked, and nothing the admin does is saved as a student record. */
-const PREVIEW_READ_ = ['me', 'notesList', 'note', 'rapid', 'book', 'topics', 'questions', 'fullMock', 'weekBoard', 'result', 'mockResult'];
+const PREVIEW_READ_ = ['me', 'notesList', 'note', 'rapid', 'book', 'topics', 'questions', 'fullMock', 'weekBoard', 'result', 'mockResult', 'boards', 'challenge', 'challengeSubmit', 'videoComments'];
 function previewApi_(a, b, staff) {
   if (staff.role !== 'OWNER' && staff.perms.indexOf('preview') < 0) return { ok: false, msg: 'Your staff role does not include student view.' };
   if (a === 'practiceLog' || a === 'report' || a === 'avatar') return { ok: true, preview: true };
@@ -2267,7 +2402,8 @@ const ACTION_PERM_ = {
   adminOverview: 'over', adminPayments: 'pay', adminPayDecide: 'pay', adminCashPay: 'pay', adminPayUndo: 'pay', adminMembers: 'students', adminMemberPin: 'students', adminMemberAccess: 'access', adminImportStudents: 'addstudent', adminMemberEdit: 'students', adminNotesAdmin: 'learn', adminNoteFree: 'learn', adminQFind: 'bank', adminQSave: 'bank', adminPinRequests: 'students', adminPinDecide: 'students', adminAddMember: 'addstudent',
   startClass: 'class', sessionList: 'class', adminSaveMock: 'mocks', adminMockResults: 'mocks', mockQs: 'mockq', saveMockQ: 'mockq', deleteMockQ: 'mockq', uploadMockQs: 'mockq',
   adminUpload: 'bank', adminRetireBank: 'bank', adminReportDone: 'bank', adminNotesUpload: 'learn', adminBookChunk: 'learn', adminBookLinks: 'learn', adminBookList: 'learn', adminBookSave: 'learn', adminBookCats: 'learn', adminBookCatImg: 'learn',
-  adminTimetable: 'learn', adminTimetableAdd: 'learn', adminTimetableSave: 'learn', adminTimetableRemove: 'learn',
+  adminTimetable: 'learn', adminTimetableAdd: 'learn', adminTimetableSave: 'learn', adminTimetableRemove: 'learn', adminBookContents: 'learn',
+  adminVideoComments: 'posts', adminCommentHide: 'posts', adminVideoComment: 'posts',
   adminPost: 'posts', adminBanners: 'posts', adminBannerEnd: 'posts', adminNewsList: 'posts', adminNewsHide: 'posts', adminNewsRefresh: 'posts'
 };
 const NEW_QID_ = /^(PHY|CHM|MTH|BIO|ENG)\d+-\d{4}$/; // IDs of the new PSA question bank
