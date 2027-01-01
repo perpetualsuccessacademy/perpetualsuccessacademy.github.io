@@ -9,7 +9,7 @@
  */
 
 const TZ = 'Africa/Lagos';
-const VERSION = '2.6';
+const VERSION = '2.6.1';
 
 const TABS = {
   Members: ['ID', 'Type', 'Name', 'Phone', 'PIN', 'Subjects', 'ClassExpiry', 'AppExpiry', 'Avatar', 'Badge', 'Active', 'Joined', 'Email', 'PassHash', 'Salt'],
@@ -1839,35 +1839,36 @@ const STAFF_API = {
     return { ok: true };
   },
 
-  /** Book PDFs come up in pieces (base64, about 2 MB each) and are joined into one private Drive file. */
+  /** Book PDFs come up in pieces (base64, about 2.4 MB each). The pieces are kept as they are in the private Drive
+      folder and the book's row lists them ("pc:" + ids), so even very big books never have to be joined in memory. */
   adminBookChunk(b) {
     const id = String(b.id || ''), kind = b.kind === 'sample' ? 'sample' : 'full', up = String(b.up || '').replace(/[^\w-]/g, '').slice(0, 40);
     const i = Number(b.i), n = Number(b.n), data = String(b.data || '');
-    if (!up || !(n >= 1 && n <= 40) || !(i >= 0 && i < n) || !/^[A-Za-z0-9+/=]*$/.test(data) || data.length > 3000000) return { ok: false, msg: 'That upload piece was not valid. Try again.' };
+    if (!up || !(n >= 1 && n <= 60) || !(i >= 0 && i < n) || !/^[A-Za-z0-9+/=]*$/.test(data) || data.length > 3000000 || (i < n - 1 && data.length % 4)) return { ok: false, msg: 'That upload piece was not valid. Try again.' };
     ensureCols_('Books');
     const t = tab_('Books'), row = t.rows.find(r => String(r.BookID) === id);
     if (!row) return { ok: false, msg: 'Book not found.' };
     const folder = bookFolder_();
+    if (i === 0) {
+      let head = '';
+      try { head = Utilities.newBlob(Utilities.base64Decode(data.slice(0, 1368))).getDataAsString('ISO-8859-1'); } catch (e) { }
+      if (head.indexOf('%PDF') < 0) return { ok: false, msg: 'That file is not a PDF.' };
+    }
     folder.createFile(Utilities.newBlob(data, 'text/plain', 'psa_up_' + up + '_' + i));
     if (i < n - 1) return { ok: true, done: false };
-    let all = '';
-    const parts = [];
+    const ids = []; let size = 0;
     for (let k = 0; k < n; k++) {
       const it = folder.getFilesByName('psa_up_' + up + '_' + k);
       if (!it.hasNext()) return { ok: false, msg: 'A piece of the upload is missing. Please upload the file again.' };
-      const f = it.next(); parts.push(f); all += f.getBlob().getDataAsString();
+      const f = it.next(); ids.push(f.getId()); size += f.getSize();
     }
-    const bytes = Utilities.base64Decode(all);
-    parts.forEach(f => f.setTrashed(true));
-    if (!(bytes.length > 4 && bytes[0] === 37 && bytes[1] === 80 && bytes[2] === 68 && bytes[3] === 70)) return { ok: false, msg: 'That file is not a PDF.' };
     const col = kind === 'sample' ? 'SampleID' : 'FileID';
     const old = String(row[col] || '');
-    const file = folder.createFile(Utilities.newBlob(bytes, 'application/pdf', id + '-' + kind + '.pdf'));
-    setCell_(t, row, col, file.getId());
+    setCell_(t, row, col, 'pc:' + ids.join(','));
     const pages = Math.round(Number(b.pages) || 0);
     if (kind === 'full' && pages > 0 && pages <= 5000) setCell_(t, row, 'Pages', pages);
-    if (old) { try { DriveApp.getFileById(old).setTrashed(true); } catch (e) { } }
-    return { ok: true, done: true, size: bytes.length, pages: kind === 'full' && pages > 0 ? pages : 0 };
+    bookFileIds_(old).forEach(fid => { try { DriveApp.getFileById(fid).setTrashed(true); } catch (e) { } });
+    return { ok: true, done: true, size: Math.round(size * 3 / 4), pages: kind === 'full' && pages > 0 ? pages : 0 };
   },
 
   adminStaffList(b, staff) {
@@ -2577,8 +2578,16 @@ function bookFolder_() {
   props.setProperty('BOOK_FOLDER', f.getId());
   return f;
 }
-/** Sends a book PDF in base64 parts of up to 2.7 MB of text, so big books still load. */
+/** A book's stored file: either one PDF file id (older uploads) or "pc:" + the ids of its base64 pieces. */
+function bookFileIds_(v) { v = String(v || ''); return !v ? [] : v.indexOf('pc:') === 0 ? v.slice(3).split(',').filter(String) : [v]; }
+/** Sends a book PDF in base64 parts, so big books still load. Pieced books send one stored piece per request. */
 function bookPdf_(bk, fileId, sample, part) {
+  const ids = bookFileIds_(fileId);
+  if (String(fileId).indexOf('pc:') === 0) {
+    const p = Math.min(ids.length - 1, Math.max(0, Number(part) || 0));
+    try { return { ok: true, pdf: true, title: String(bk.Title), sample: !!sample, parts: ids.length, part: p, data: DriveApp.getFileById(ids[p]).getBlob().getDataAsString() }; }
+    catch (e) { return { ok: false, msg: 'This book file could not be opened. Please tell PSA.' }; }
+  }
   const PART = 2700000;
   let b64;
   try { b64 = Utilities.base64Encode(DriveApp.getFileById(fileId).getBlob().getBytes()); }

@@ -1062,16 +1062,23 @@
     $('bookReader').classList.remove('hide'); document.body.style.overflow = 'hidden';
     const token = BR = { id };
     try {
-      let b64 = first.data;
-      for (let p = 1; p < first.parts; p++) {
-        box.innerHTML = `<p class="note brload">Loading your book… ${Math.round(p / first.parts * 100)}%</p>`;
-        const d = await api('book', { bookId: id, sample: first.sample, part: p }, 'member');
-        if (!d.ok) throw new Error(d.msg || 'Could not load the book.');
-        if (BR !== token) return;
-        b64 += d.data;
-      }
-      const bin = atob(b64), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      b64 = null;
+      // each part is decoded on its own (less memory on phones) and 3 parts load at a time (big books open faster)
+      const dec = t => { const bin = atob(t), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+      const got = new Array(first.parts); got[0] = dec(first.data); let done = 1, next = 1;
+      const show = () => { box.innerHTML = `<p class="note brload">Loading your book… ${Math.round(done / first.parts * 100)}%</p>`; };
+      const worker = async () => {
+        while (next < first.parts && BR === token) {
+          const p = next++;
+          let d;
+          for (let tries = 0; ; tries++) { try { d = await api('book', { bookId: id, sample: first.sample, part: p }, 'member'); break; } catch (e) { if (tries >= 2) throw e; await new Promise(z => setTimeout(z, 2000)); } }
+          if (!d.ok) throw new Error(d.msg || 'Could not load the book.');
+          got[p] = dec(d.data); done++; show();
+        }
+      };
+      if (first.parts > 1) { show(); await Promise.all([worker(), worker(), worker()]); }
+      if (BR !== token) return;
+      const total = got.reduce((a, u) => a + u.length, 0), bytes = new Uint8Array(total);
+      let at = 0; got.forEach(u => { bytes.set(u, at); at += u.length; });
       const lib = await pdfLib(); wmLogo();
       const doc = await lib.getDocument({ data: bytes }).promise;
       if (BR !== token) return;
@@ -2796,12 +2803,16 @@
     c.disabled = false;
   });
   document.addEventListener('click', async e => { const b = e.target.closest('[data-ttx]'); if (!b) return; try { const r = await api('adminTimetableRemove', { id: b.dataset.ttx }, 'staff'); if (r.ok) { toast('Removed'); loadPub(); pLearn(); } else toast(r.msg); } catch (err) { toast(errMsg(err)); } });
+  const BOOK_MAX_MB = 80;
   document.addEventListener('change', async e => {
     const inp = e.target.closest('[data-up]'); if (!inp) return;
     const form = inp.closest('[data-bkl]'), kind = inp.dataset.up, st = form.querySelector(`[data-st="${kind}"]`), f = inp.files[0];
     if (!f) return;
-    if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') { st.innerHTML = '<span class="err">Pick a PDF file.</span>'; inp.value = ''; return; }
-    if (f.size > 25 * 1024 * 1024) { st.innerHTML = '<span class="err">That PDF is over 25 MB. Compress it first (e.g. ilovepdf.com → Compress PDF).</span>'; inp.value = ''; return; }
+    // Phones often hide a file's type and name (files from Google Drive or WhatsApp), so look inside the file instead: every PDF starts with %PDF
+    let head = '';
+    try { head = String.fromCharCode.apply(null, new Uint8Array(await f.slice(0, 1024).arrayBuffer())); } catch (e) { head = ''; }
+    if (head.indexOf('%PDF') < 0) { st.innerHTML = `<span class="err">This file is not a PDF${f.name ? ` ("${esc(f.name)}")` : ''}. If it is a Word document, save it as PDF first (File → Save as → PDF), then pick it here.</span>`; inp.value = ''; return; }
+    if (f.size > BOOK_MAX_MB * 1024 * 1024) { st.innerHTML = `<span class="err">That PDF is ${(f.size / 1048576).toFixed(0)} MB. The limit is ${BOOK_MAX_MB} MB. Compress it first (e.g. ilovepdf.com → Compress PDF, "recommended" level keeps it sharp).</span>`; inp.value = ''; return; }
     form.querySelectorAll('input,select,button,textarea').forEach(x => x.disabled = true);
     try {
       st.textContent = 'Reading the file…';
@@ -2812,10 +2823,10 @@
       const CH = 2400000, n = Math.ceil(b64.length / CH), up = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       let r;
       for (let i = 0; i < n; i++) {
-        st.textContent = `Uploading… ${Math.round(i / n * 100)}% (don't close the app)`;
+        st.textContent = `Uploading… ${Math.round(i / n * 100)}% of ${(f.size / 1048576).toFixed(1)} MB (don't close the app or lock the phone)`;
         for (let tries = 0; ; tries++) {
           try { r = await api('adminBookChunk', { id: form.dataset.bkl, kind, up, i, n, pages: i === n - 1 ? pages : 0, data: b64.slice(i * CH, (i + 1) * CH) }, 'staff'); break; }
-          catch (err) { if (tries >= 2) throw err; await new Promise(z => setTimeout(z, 2000)); }
+          catch (err) { if (tries >= 4) throw err; st.textContent = `Connection slow, trying again… (${Math.round(i / n * 100)}%)`; await new Promise(z => setTimeout(z, 3000 * (tries + 1))); }
         }
         if (!r.ok) throw new Error(r.msg);
       }
