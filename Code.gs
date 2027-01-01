@@ -402,7 +402,7 @@ function tempPassword_() { const a = 'abcdefghjkmnpqrstuvwxyz23456789'; let t = 
 function sendResetMail_(to, name, code) {
   const first = (String(name || '').split(' ')[0] || 'there').replace(/[<>&"]/g, '');
   MailApp.sendEmail({
-    to, name: 'Perpetual Success Academy', subject: 'Your PSA password reset code: ' + code,
+    to, name: 'Perpetual Success Academy', subject: 'Reset your PSA app password',
     body: 'Hello ' + first + ',\n\nYour PSA app code is ' + code + '\nIt works for 15 minutes.\n\nIf you did not ask to reset your password, ignore this email. Your password stays the same.\n\nPerpetual Success Academy\nPerpetual growth in academics and in life',
     htmlBody: '<div style="font-family:Arial,sans-serif;max-width:460px;margin:auto;padding:24px;border:1px solid #e3e6ef;border-radius:14px">'
       + '<p style="margin:0 0 4px;font-weight:bold;color:#0c1c46;font-size:18px">Perpetual Success Academy</p>'
