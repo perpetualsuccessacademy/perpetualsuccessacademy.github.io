@@ -1891,3 +1891,28 @@ html[data-theme="dark"] em.g,html[data-theme="dark"] .pr7-big.g{color:#3ccf6e}
 .d14-c small{font-size:10px;color:var(--mut)}
 .d14-key i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 8px;vertical-align:middle}
 .d14-tab{margin-top:8px}.d14-tab summary{cursor:pointer;font-weight:700;color:var(--or)}
+
+/* v3.7 — report a question, reports list, speed check */
+.repr{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}
+.repc{position:relative;cursor:pointer}
+.repc input{position:absolute;opacity:0;pointer-events:none}
+.repc span{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;border-radius:999px;border:2px solid var(--line);background:var(--surf,#fff);color:var(--txt,var(--ink));font-size:14px;font-weight:600}
+.repc input:checked+span{border-color:var(--or);background:#fff1e8;color:var(--ord)}
+.repc input:focus-visible+span{outline:3px solid var(--yl);outline-offset:2px}
+html[data-theme="dark"] .repc input:checked+span{background:rgba(247,88,14,.18);color:#ffb38a}
+.ri .rrep{margin-left:auto;min-height:32px;padding:0 10px;border-radius:999px;background:transparent;border:1.5px solid var(--line);color:var(--mut);font-size:12px;font-weight:700}
+.ri .rrep:hover{border-color:var(--or);color:var(--or)}
+.repg{border:2px solid var(--line);border-radius:14px;padding:14px;margin-top:12px;background:var(--surf,#fff)}
+.reph{display:flex;align-items:center;gap:12px}
+.reph small{display:block;color:var(--mut);font-size:12px}
+.rcount{flex:none;min-width:38px;height:38px;border-radius:12px;background:var(--bad);color:#fff;font-weight:800;display:grid;place-items:center;font-size:16px}
+.rpills{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.rpill{font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;background:#ffe9e0;color:#a33a0b}
+html[data-theme="dark"] .rpill{background:rgba(247,88,14,.2);color:#ffb38a}
+.repq{font-weight:600;white-space:pre-line;margin:6px 0}
+.repo{display:grid;gap:4px;margin:8px 0;font-size:14px}
+.repo .ans{color:var(--ok);font-weight:700}
+.rnotes{margin:8px 0 0;padding-left:18px;font-size:14px}
+.rnotes small{color:var(--mut)}
+.speedbox{margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--soft,#fff3ec);font-size:14px}
+.speedbox p{margin:4px 0}

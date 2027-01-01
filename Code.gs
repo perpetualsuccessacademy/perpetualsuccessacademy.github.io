@@ -9,7 +9,7 @@
  */
 
 const TZ = 'Africa/Lagos';
-const VERSION = '2.5';
+const VERSION = '2.6';
 
 const TABS = {
   Members: ['ID', 'Type', 'Name', 'Phone', 'PIN', 'Subjects', 'ClassExpiry', 'AppExpiry', 'Avatar', 'Badge', 'Active', 'Joined', 'Email', 'PassHash', 'Salt'],
@@ -38,7 +38,7 @@ const TABS = {
   PracticeLog: ['Time', 'MemberID', 'Name', 'Week', 'Answered', 'Correct'],
   PracticeTotals: ['MemberID', 'Name', 'Answered', 'Correct', 'Updated'],
   Messages: ['Date', 'Type', 'Text'],
-  Reports: ['Time', 'QID', 'MemberID', 'Note', 'Status'],
+  Reports: ['Time', 'QID', 'MemberID', 'Note', 'Status', 'Reason', 'Where', 'Subject'],
   PinRequests: ['Time', 'MemberID', 'Name', 'Phone', 'Typed', 'Status'],
   AccessLog: ['Time', 'MemberID', 'Name', 'Change', 'By'],
   Settings: ['Key', 'Value']
@@ -292,6 +292,7 @@ function onEdit(e) {
   try {
     const sh = e.range.getSheet(), name = sh.getName();
     if (name === 'Payments') { processPayments_(); return; }
+    if (name === 'Questions') { bankChanged_(); return; }
     if (name === 'Staff' && e.range.getRow() >= 2) {
       const st = tab_('Staff'), r = st.rows.find(x => x._r === e.range.getRow());
       if (r && String(r.Name || '').trim()) {
@@ -579,7 +580,7 @@ const API = {
     const cache = CacheService.getScriptCache(), dk = 'wrd_' + (dev || 'none'), dn = Number(cache.get(dk) || 0), all = Number(cache.get('wr_all') || 0);
     if (dn >= 8) return { ok: false, msg: 'You have opened many War Rooms today. Try again tomorrow.' };
     if (all >= 400) return { ok: false, msg: 'Many War Rooms are open right now. Try again in an hour.' };
-    const pool = tab_('Questions').rows.filter(r => String(r.Status).toUpperCase() !== 'OFF' && !String(r.Passage || '') && NEW_QID_.test(String(r.QID)));
+    const pool = bankAll_().filter(r => String(r.Status).toUpperCase() !== 'OFF' && !String(r.Passage || '') && NEW_QID_.test(String(r.QID)));
     const per = subs.map((sj, i) => Math.floor(count / subs.length) + (i < count % subs.length ? 1 : 0));
     let qids = [];
     subs.forEach((sj, i) => { qids = qids.concat(shuffle_(pool.filter(r => String(r.Subject) === sj)).slice(0, per[i]).map(r => String(r.QID))); });
@@ -618,13 +619,13 @@ const API = {
     const closes = asDate_(room.Closes).getTime();
     let st = asDate_(p.StartedAt) ? asDate_(p.StartedAt).getTime() : 0;
     if (!st) { if (Date.now() >= closes) return { ok: false, msg: 'This War Room has closed.' }; st = Date.now(); setCell_(t, p, 'StartedAt', new Date(st)); }
-    const byId = {}; tab_('Questions').rows.forEach(r => byId[String(r.QID)] = r);
+    const byId = {}; bankAll_().forEach(r => byId[String(r.QID)] = r);
     const qs = String(room.QIDs).split(',').map(id => byId[id]).filter(Boolean).map(r => { const q = qView_(r); delete q.a; delete q.e; return q; });
     return { ok: true, questions: qs, endsAt: Math.min(closes + 60000, st + qs.length * 30000), subjects: String(room.Subjects).split(',') };
   },
   warSubmit(b) {
     const room = warRoom_(b.room); if (!room) return { ok: false, msg: 'War Room not found.' };
-    const byId = {}; tab_('Questions').rows.forEach(r => byId[String(r.QID)] = r);
+    const byId = {}; bankAll_().forEach(r => byId[String(r.QID)] = r);
     const qs = String(room.QIDs).split(',').map(id => byId[id]).filter(Boolean).map(qView_);
     const ans = b.answers && typeof b.answers === 'object' ? b.answers : {};
     let right = 0; const key = qs.map(q => { if (Number(ans[q.id]) === q.a) right++; return { id: q.id, a: q.a, e: q.e }; });
@@ -804,7 +805,7 @@ const CH_N = 40, CH_MIN = 20, CH_MAX = 400; // 40 questions, 20 minutes, marked 
 /** The same 40 questions for everyone this week: 8 per subject, picked from the week's date (no passage questions). */
 function challengeQs_(wk) {
   const cache = CacheService.getScriptCache(), hit = cache.get('chq_' + wk);
-  const all = tab_('Questions').rows.filter(r => String(r.Status).toUpperCase() !== 'OFF' && !String(r.Passage || '') && NEW_QID_.test(String(r.QID)));
+  const all = bankAll_().filter(r => String(r.Status).toUpperCase() !== 'OFF' && !String(r.Passage || '') && NEW_QID_.test(String(r.QID)));
   const byId = {}; all.forEach(r => byId[String(r.QID)] = r);
   if (hit) { const ids = JSON.parse(hit); if (ids.every(id => byId[id])) return ids.map(id => byId[id]); }
   let seed = 0; for (const ch of wk) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
@@ -932,7 +933,7 @@ const MEMBER_API = {
   rapid(b, m) {
     if (!canStudy_(m)) return { ok: false, locked: true, msg: 'The rapid-fire quiz is part of App Access.' };
     const subj = String(b.subject || 'Mixed'), subs = SUBJECTS.indexOf(subj) >= 0 ? [subj] : String(m.Subjects || '').split(',').map(x => x.trim()).filter(x => SUBJECTS.indexOf(x) >= 0);
-    const pool = tab_('Questions').rows.filter(r => String(r.Status).toUpperCase() !== 'OFF' && !String(r.Image) && !String(r.Passage || '') && String(r.Question).length <= 220 && [r.A, r.B, r.C, r.D].every(o => String(o).length <= 60) && (subs.length ? subs.indexOf(String(r.Subject)) >= 0 : true) && String(r.Topic) !== 'Comprehension' && String(r.Topic) !== 'Cloze test');
+    const pool = bankAll_().filter(r => String(r.Status).toUpperCase() !== 'OFF' && !String(r.Image) && !String(r.Passage || '') && String(r.Question).length <= 220 && [r.A, r.B, r.C, r.D].every(o => String(o).length <= 60) && (subs.length ? subs.indexOf(String(r.Subject)) >= 0 : true) && String(r.Topic) !== 'Comprehension' && String(r.Topic) !== 'Cloze test');
     for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
     return { ok: true, questions: pool.slice(0, 60).map(qView_) };
   },
@@ -972,7 +973,8 @@ const MEMBER_API = {
   questions(b, m) {
     if (!memberView_(m).appActive) return { ok: false, locked: true, msg: 'Topic practice is part of App Access. Subscribe to unlock every topic.' };
     const subj = String(b.subject), topic = String(b.topic);
-    const qs = tab_('Questions').rows.filter(r => String(r.Subject) === subj && String(r.Topic) === topic && String(r.Status).toUpperCase() !== 'OFF');
+    if (SUBJECTS.indexOf(subj) < 0) return { ok: false, msg: 'Pick a subject.' };
+    const qs = bankPool_(subj).filter(r => r.Topic === topic);
     qs.sort((x, y) => (Number(x.Level) || 2) - (Number(y.Level) || 2));
     return { ok: true, questions: qs.map(qView_) };
   },
@@ -982,12 +984,11 @@ const MEMBER_API = {
     const subs = String(b.subjects || '').split(',').filter(x => SUBJECTS.indexOf(x) >= 0);
     if (subs.length !== 4 || subs.indexOf('English') < 0) return { ok: false, msg: 'Pick English and 3 other subjects.' };
     const seen = {}; (b.seen || []).forEach(id => seen[id] = 1);
-    const all = tab_('Questions').rows.filter(r => String(r.Status).toUpperCase() !== 'OFF');
     let out = [];
     subs.forEach(sj => {
       const half = String(b.size) === 'half';
       const need = sj === 'English' ? (half ? 30 : 60) : (half ? 20 : 40);
-      const pool = all.filter(r => String(r.Subject) === sj);
+      const pool = bankPool_(sj);
       // a passage and its questions count as one unit, so they are never split up or scattered
       const units = qUnits_(pool), isNew = u => u.some(r => !seen[String(r.QID)]);
       const order = shuffle_(units.filter(isNew)).concat(shuffle_(units.filter(u => !isNew(u))));
@@ -998,18 +999,34 @@ const MEMBER_API = {
         for (let w = 0; w < want.length; w += 2) multi.filter(u => want[w].indexOf(String(u[0].Topic)) >= 0).slice(0, want[w + 1]).forEach(u => { if (got + u.length <= need) { pick.push(u); got += u.length; } });
         order.filter(u => u.length === 1).forEach(u => { if (got < need) { pick.push(u); got += u.length; } });
       } else {
-        order.forEach(u => { if (got >= need) return; if (u.length > 1 && got + u.length > need + 2) return; pick.push(u); got += u.length; });
+        // like the real UTME: a couple of diagram questions per subject (2 in a full paper, 1 in a half), never more
+        const pics = order.filter(u => u.length === 1 && String(u[0].Image || '')).slice(0, half ? 1 : 2);
+        pics.forEach(u => { pick.push(u); got += 1; });
+        order.forEach(u => { if (got >= need) return; if (u.length === 1 && String(u[0].Image || '')) return; if (u.length > 1 && got + u.length > need + 2) return; pick.push(u); got += u.length; });
       }
-      if (got < need) order.forEach(u => { if (got < need && pick.indexOf(u) < 0 && got + u.length <= need + 2) { pick.push(u); got += u.length; } });
+      if (got < need) order.forEach(u => { if (got < need && pick.indexOf(u) < 0 && !(sj !== 'English' && u.length === 1 && String(u[0].Image || '')) && got + u.length <= need + 2) { pick.push(u); got += u.length; } });
       // passages first, as in the real exam, then the single questions
-      const multi = pick.filter(u => u.length > 1), single = pick.filter(u => u.length === 1);
+      const multi = pick.filter(u => u.length > 1), single = sj === 'English' ? pick.filter(u => u.length === 1) : shuffle_(pick.filter(u => u.length === 1));
       out = out.concat([].concat.apply([], multi.concat(single)).map(qView_));
     });
     return { ok: true, questions: out };
   },
 
   report(b, m) {
-    append_('Reports', { Time: new Date(), QID: clean_(b.qid, 60), MemberID: String(m.ID), Note: clean_(b.note, 400), Status: 'NEW' });
+    const qid = clean_(b.qid, 60).trim();
+    if (!qid) return { ok: false, msg: 'No question to report.' };
+    const reason = REPORT_REASONS_.indexOf(String(b.reason)) >= 0 ? String(b.reason) : 'Something else';
+    const where = ['practice', 'full', 'mock', 'free', 'challenge', 'war', 'saved'].indexOf(String(b.where)) >= 0 ? String(b.where) : 'practice';
+    const note = clean_(b.note, 400).trim();
+    const cache = CacheService.getScriptCache(), ck = 'rep_' + m.ID, n = Number(cache.get(ck) || 0);
+    if (n >= 20) return { ok: false, msg: 'You have sent many reports this hour. Thank you! Please try again later.' };
+    cache.put(ck, String(n + 1), 3600);
+    ensureCols_('Reports');
+    const t = tab_('Reports');
+    // one open report per student per question: a second one updates the first
+    const ex = t.rows.find(r => String(r.QID) === qid && String(r.MemberID) === String(m.ID) && String(r.Status).toUpperCase() !== 'DONE');
+    if (ex) { setCell_(t, ex, 'Reason', reason); if (note) setCell_(t, ex, 'Note', note); setCell_(t, ex, 'Time', new Date()); return { ok: true, already: true }; }
+    append_('Reports', { Time: new Date(), QID: qid, MemberID: String(m.ID), Note: note, Status: 'NEW', Reason: reason, Where: where, Subject: clean_(b.subject, 30) });
     return { ok: true };
   },
 
@@ -1174,7 +1191,7 @@ const MEMBER_API = {
       const r = byId[p[0]] || {};
       const opts = [r.A, r.B, r.C, r.D].map(x => String(x == null ? '' : x));
       const correct = 'ABCD'.indexOf(String(r.Answer || '').trim().toUpperCase());
-      return { s: String(r.Subject), t: String(r.Topic || ''), q: String(r.Question || ''), img: String(r.Image || ''), o: p[1].map(i => opts[i]), a: p[1].indexOf(correct), mine: answers[p[0]] === undefined ? null : Number(answers[p[0]]), e: String(r.Explanation || '') };
+      return { id: String(p[0]), s: String(r.Subject), t: String(r.Topic || ''), q: String(r.Question || ''), img: String(r.Image || ''), o: p[1].map(i => opts[i]), a: p[1].indexOf(correct), mine: answers[p[0]] === undefined ? null : Number(answers[p[0]]), e: String(r.Explanation || '') };
     });
     // topic breakdown: how this student did in each topic of each subject
     const topics = {};
@@ -1205,13 +1222,57 @@ function qUnits_(rows) {
   return units;
 }
 
+/* ============================== QUESTION BANK CACHE ==============================
+   Reading the whole Questions sheet takes seconds once the bank is big, so each subject's live questions are kept
+   in the script cache (6 hours). Any change to the bank (upload, edit, hide, a hand edit in the sheet) bumps a
+   version number, so students never see an old copy. If the cache is empty or too small, the sheet is read as before. */
+const BANK_SECS_ = 21600;
+let BANK_MEMO_ = null;
+function bankVersion_() {
+  const p = PropertiesService.getScriptProperties();
+  let v = p.getProperty('bankv'); if (!v) { v = String(Date.now()); p.setProperty('bankv', v); }
+  return v;
+}
+function bankChanged_() {
+  BANK_MEMO_ = null;
+  try { PropertiesService.getScriptProperties().setProperty('bankv', Date.now().toString(36) + Math.random().toString(36).slice(2, 7)); } catch (e) { }
+  try { CacheService.getScriptCache().remove('topics'); } catch (e) { }
+}
+/** Live questions of one subject as row objects (the same fields as the sheet), from the cache when possible. */
+function bankPool_(subj) {
+  const v = bankVersion_();
+  if (BANK_MEMO_ && BANK_MEMO_.v === v && BANK_MEMO_.pools[subj]) return BANK_MEMO_.pools[subj];
+  if (!BANK_MEMO_ || BANK_MEMO_.v !== v) BANK_MEMO_ = { v, pools: {} };
+  const hit = cacheGetBig_('bk' + v + '_' + subj);
+  if (hit) { try { BANK_MEMO_.pools[subj] = bankUnpack_(subj, JSON.parse(hit)); return BANK_MEMO_.pools[subj]; } catch (e) { } }
+  // not cached: read the sheet once and keep every subject
+  const by = {}; SUBJECTS.forEach(sj => by[sj] = []);
+  tab_('Questions').rows.forEach(r => { if (String(r.Status).toUpperCase() !== 'OFF' && by[String(r.Subject)]) by[String(r.Subject)].push(r); });
+  SUBJECTS.forEach(sj => {
+    const rows = by[sj].map(r => ({ QID: String(r.QID), Subject: sj, Topic: String(r.Topic), Level: Number(r.Level) || 2, Question: String(r.Question), A: String(r.A), B: String(r.B), C: String(r.C), D: String(r.D), Answer: String(r.Answer), Explanation: String(r.Explanation || ''), Image: String(r.Image || ''), Passage: String(r.Passage || '') }));
+    BANK_MEMO_.pools[sj] = rows;
+    const txt = JSON.stringify(bankPack_(rows));
+    if (txt.length < 1900000) cachePutBig_('bk' + v + '_' + sj, txt, BANK_SECS_);
+  });
+  return BANK_MEMO_.pools[subj] || [];
+}
+function bankPack_(rows) { // passages are stored once, not once per question
+  const ps = [], at = {};
+  const q = rows.map(r => { let pi = -1; if (r.Passage) { if (at[r.Passage] === undefined) { at[r.Passage] = ps.length; ps.push(r.Passage); } pi = at[r.Passage]; }
+    return [r.QID, r.Topic, r.Level, r.Question, r.A, r.B, r.C, r.D, r.Answer, r.Explanation, r.Image, pi]; });
+  return { ps, q };
+}
+function bankUnpack_(subj, d) {
+  return d.q.map(x => ({ QID: x[0], Subject: subj, Topic: x[1], Level: x[2], Question: x[3], A: x[4], B: x[5], C: x[6], D: x[7], Answer: x[8], Explanation: x[9], Image: x[10], Passage: x[11] >= 0 ? d.ps[x[11]] : '' }));
+}
+function bankAll_(subs) { return [].concat.apply([], (subs || SUBJECTS).map(bankPool_)); }
+
 function topicCounts_() {
   const c = CacheService.getScriptCache();
   const hit = c.get('topics');
   if (hit) return JSON.parse(hit);
   const out = {};
-  tab_('Questions').rows.forEach(r => {
-    if (String(r.Status).toUpperCase() === 'OFF') return;
+  bankAll_().forEach(r => {
     const k = String(r.Subject) + '|' + String(r.Topic);
     out[k] = (out[k] || 0) + 1;
   });
@@ -1556,13 +1617,13 @@ const STAFF_API = {
       const a = attendanceSummary_(r);
       if (a.missedRow >= 3) atRisk.push({ id: v.id, name: v.name, phone: v.phone, missedRow: a.missedRow, pct: a.pct });
     });
-    const reports = tab_('Reports').rows.filter(r => String(r.Status).toUpperCase() !== 'DONE').map(r => ({ qid: String(r.QID), note: String(r.Note), by: String(r.MemberID), time: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0 })).reverse().slice(0, 50);
+    const reports = tab_('Reports').rows.filter(r => String(r.QID) && String(r.Status).toUpperCase() !== 'DONE').map(r => ({ qid: String(r.QID), note: String(r.Note), reason: String(r.Reason || ''), by: String(r.MemberID), time: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0 })).reverse().slice(0, 50);
     const expiring = members.filter(v => (v.classActive || v.appActive)).filter(v => {
       const soon = Date.now() + 3 * 86400000;
       return (v.classActive && endOfDay_(v.classExpiry).getTime() < soon) || (v.appActive && endOfDay_(v.appExpiry).getTime() < soon);
     }).map(v => ({ id: v.id, name: v.name, phone: v.phone, classExpiry: v.classExpiry, appExpiry: v.appExpiry }));
     return {
-      ok: true, counts: { premium: members.filter(v => v.classActive).length, app: members.filter(v => v.appActive).length, all: members.length, questions: tab_('Questions').rows.length },
+      ok: true, counts: { premium: members.filter(v => v.classActive).length, app: members.filter(v => v.appActive).length, all: members.length, questions: Math.max(0, SpreadsheetApp.getActive().getSheetByName('Questions').getLastRow() - 1) },
       pending, atRisk, reports, expiring, settings: settings_(), dateNews: dateNews_()
     };
   },
@@ -1651,7 +1712,7 @@ const STAFF_API = {
     });
     upd.forEach(u => t.sh.getRange(u.r, 1, 1, u.vals.length).setValues([u.vals]));
     if (out.length) { const r0 = nextRow_(t.sh); room_(t.sh, r0 + out.length + 50); t.sh.getRange(r0, 1, out.length, out[0].length).setValues(out); }
-    CacheService.getScriptCache().remove('topics');
+    if (out.length || upd.length) bankChanged_();
     return { ok: true, added: out.length, updated: upd.length, same, skipped };
   },
 
@@ -1663,7 +1724,7 @@ const STAFF_API = {
     const keep = t.rows.filter(r => NEW_QID_.test(String(r.QID))).length;
     if (b.check) return { ok: true, old: old.length, keep };
     old.forEach(r => t.sh.getRange(r._r, col).setValue('OFF'));
-    CacheService.getScriptCache().remove('topics');
+    bankChanged_();
     return { ok: true, retired: old.length, keep };
   },
 
@@ -2109,13 +2170,14 @@ const STAFF_API = {
   adminQSave(b) {
     const t = tab_('Questions'), r = t.rows.find(x => String(x.QID) === String(b.id));
     if (!r) return { ok: false, msg: 'Question not found.' };
-    if (b.off !== undefined && b.q === undefined) { setCell_(t, r, 'Status', b.off ? 'OFF' : ''); CacheService.getScriptCache().remove('topics'); return { ok: true }; }
+    if (b.off !== undefined && b.q === undefined) { setCell_(t, r, 'Status', b.off ? 'OFF' : ''); bankChanged_(); return { ok: true }; }
     const o = (b.o || []).map(x => clean_(x, 600).trim()), a = String(b.a || '').toUpperCase();
     if (!clean_(b.q, 3000).trim()) return { ok: false, msg: 'Type the question.' };
     if (o.length !== 4 || o.some(x => !x)) return { ok: false, msg: 'Fill all four options.' };
     if ('ABCD'.indexOf(a) < 0 || !a) return { ok: false, msg: 'Pick the answer (A to D).' };
     textCols_('Questions', ['Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation']);
     setCell_(t, r, 'Question', clean_(b.q, 3000)); ['A', 'B', 'C', 'D'].forEach((k, i) => setCell_(t, r, k, o[i])); setCell_(t, r, 'Answer', a); setCell_(t, r, 'Explanation', clean_(b.e, 2000));
+    bankChanged_();
     return { ok: true };
   },
 
@@ -2240,6 +2302,15 @@ const STAFF_API = {
     props.setProperty('clean_at', String(Date.now())); props.setProperty('clean_moved', String(n)); props.setProperty('clean_tidy', JSON.stringify(x)); props.setProperty('clean_error', '');
     return { ok: true, upkeep: upkeepInfo_() };
   },
+  /** Owner: times reading the question bank the old way (whole sheet) and the new way (saved copy), on the real account. */
+  adminSpeedCheck() {
+    const t0 = Date.now(); const rows = tab_('Questions').rows.length; const sheetMs = Date.now() - t0;
+    bankAll_(); // makes sure the saved copy exists
+    BANK_MEMO_ = null; const t1 = Date.now(); const one = bankPool_('Physics').length; const topicMs = Date.now() - t1;
+    BANK_MEMO_ = null; const t2 = Date.now(); bankAll_(['English', 'Physics', 'Chemistry', 'Biology']); const cbtMs = Date.now() - t2;
+    const v = bankVersion_(), cached = SUBJECTS.filter(sj => !!CacheService.getScriptCache().get('bk' + v + '_' + sj + '_n')).length;
+    return { ok: true, rows, sheetMs, topicMs, cbtMs, cached, physics: one };
+  },
   adminBackupNow() {
     try { backupNow_(); } catch (err) { return { ok: false, msg: 'Backup failed: ' + err.message }; }
     return { ok: true, upkeep: upkeepInfo_() };
@@ -2261,7 +2332,40 @@ const STAFF_API = {
 
   adminReportDone(b) {
     const t = tab_('Reports');
-    t.rows.filter(r => String(r.QID) === String(b.qid)).forEach(r => setCell_(t, r, 'Status', 'DONE'));
+    t.rows.filter(r => String(r.QID) === String(b.qid) && String(r.Status).toUpperCase() !== 'DONE').forEach(r => setCell_(t, r, 'Status', 'DONE'));
+    return { ok: true };
+  },
+
+  /** Open reports grouped by question, most-reported first, with the question itself so staff can judge quickly. */
+  adminReports() {
+    ensureCols_('Reports');
+    const open = tab_('Reports').rows.filter(r => String(r.QID) && String(r.Status).toUpperCase() !== 'DONE');
+    const groups = {};
+    open.forEach(r => {
+      const id = String(r.QID), g = groups[id] || (groups[id] = { id, n: 0, reasons: {}, notes: [], last: 0, where: {} });
+      const when = asDate_(r.Time) ? asDate_(r.Time).getTime() : 0, rs = String(r.Reason || '') || 'Not given';
+      g.n++; g.reasons[rs] = (g.reasons[rs] || 0) + 1; g.last = Math.max(g.last, when); g.where[String(r.Where || 'practice')] = 1;
+      g.notes.push({ note: String(r.Note || ''), by: String(r.MemberID), reason: rs, time: when });
+    });
+    const list = Object.values(groups).sort((a, b) => b.n - a.n || b.last - a.last).slice(0, 80);
+    if (!list.length) return { ok: true, reports: [], total: 0 };
+    const want = {}; list.forEach(g => want[g.id] = g);
+    const names = {}; tab_('Members').rows.forEach(r => names[String(r.ID)] = shortName_(r.Name));
+    const view = (r, src) => ({ src, s: String(r.Subject || ''), t: String(r.Topic || ''), q: String(r.Question || ''), o: [r.A, r.B, r.C, r.D].map(x => String(x == null ? '' : x)), a: String(r.Answer || '').trim().toUpperCase(), e: String(r.Explanation || ''), img: String(r.Image || ''), off: String(r.Status || '').toUpperCase() === 'OFF', p: String(r.Passage || '').slice(0, 600) });
+    tab_('Questions').rows.forEach(r => { const g = want[String(r.QID)]; if (g && !g.qn) g.qn = view(r, 'bank'); });
+    const mq = SpreadsheetApp.getActive().getSheetByName('MockQuestions') ? tab_('MockQuestions').rows : [];
+    const mocks = {}; (SpreadsheetApp.getActive().getSheetByName('Mocks') ? tab_('Mocks').rows : []).forEach(r => mocks[String(r.MockID)] = String(r.Title || ''));
+    mq.forEach(r => { const g = want[String(r.QID)]; if (g && !g.qn) { g.qn = view(r, 'mock'); g.qn.mock = mocks[String(r.MockID)] || 'a mock'; } });
+    list.forEach(g => { g.notes = g.notes.sort((a, b) => b.time - a.time).slice(0, 6).map(x => Object.assign(x, { by: names[x.by] || 'A student' })); g.where = Object.keys(g.where); });
+    return { ok: true, reports: list, total: open.length };
+  },
+
+  /** Hides a reported bank question from students and closes its reports. */
+  adminReportHide(b) {
+    const t = tab_('Questions'), r = t.rows.find(x => String(x.QID) === String(b.qid));
+    if (!r) return { ok: false, msg: 'This question is not in the question bank (it may be in a mock). Fix it in the Mocks tab.' };
+    setCell_(t, r, 'Status', 'OFF'); bankChanged_();
+    const rt = tab_('Reports'); rt.rows.filter(x => String(x.QID) === String(b.qid) && String(x.Status).toUpperCase() !== 'DONE').forEach(x => setCell_(rt, x, 'Status', 'DONE'));
     return { ok: true };
   },
 
@@ -2375,7 +2479,7 @@ function dateNews_() {
 function qod_() {
   const today = today_(), cache = CacheService.getScriptCache(), hit = cache.get('qod_' + today);
   if (hit) return JSON.parse(hit);
-  const rows = tab_('Questions').rows.filter(r => String(r.Status).toUpperCase() !== 'OFF' && !String(r.Image) && !String(r.Passage || '') && (Number(r.Level) || 2) <= 2 && String(r.Question).length <= 300);
+  const rows = bankAll_().filter(r => String(r.Status).toUpperCase() !== 'OFF' && !String(r.Image) && !String(r.Passage || '') && (Number(r.Level) || 2) <= 2 && String(r.Question).length <= 300);
   if (!rows.length) return null;
   const day = Math.floor(new Date(today + 'T12:00:00Z').getTime() / 86400000);
   let pool = rows.filter(r => String(r.Subject) === SUBJECTS[day % SUBJECTS.length]);
@@ -2509,13 +2613,14 @@ const ROLE_DEFAULTS_ = {
 const ACTION_PERM_ = {
   adminOverview: 'over', adminPayments: 'pay', adminPayDecide: 'pay', adminCashPay: 'pay', adminPayUndo: 'pay', adminMembers: 'students', adminMemberPin: 'students', adminMemberAccess: 'access', adminImportStudents: 'addstudent', adminMemberEdit: 'students', adminNotesAdmin: 'learn', adminNoteFree: 'learn', adminQFind: 'bank', adminQSave: 'bank', adminPinRequests: 'students', adminPinDecide: 'students', adminAddMember: 'addstudent',
   startClass: 'class', sessionList: 'class', adminSaveMock: 'mocks', adminMockResults: 'mocks', mockQs: 'mockq', saveMockQ: 'mockq', deleteMockQ: 'mockq', uploadMockQs: 'mockq',
-  adminUpload: 'bank', adminRetireBank: 'bank', adminReportDone: 'bank', adminNotesUpload: 'learn', adminBookChunk: 'learn', adminBookLinks: 'learn', adminBookList: 'learn', adminBookSave: 'learn', adminBookCats: 'learn', adminBookCatImg: 'learn',
+  adminUpload: 'bank', adminRetireBank: 'bank', adminReportDone: 'bank', adminReports: 'bank', adminReportHide: 'bank', adminNotesUpload: 'learn', adminBookChunk: 'learn', adminBookLinks: 'learn', adminBookList: 'learn', adminBookSave: 'learn', adminBookCats: 'learn', adminBookCatImg: 'learn',
   adminTimetable: 'learn', adminTimetableAdd: 'learn', adminTimetableSave: 'learn', adminTimetableRemove: 'learn', adminBookContents: 'learn',
   adminVideoComments: 'posts', adminCommentHide: 'posts', adminVideoComment: 'posts',
   adminPost: 'posts', adminBanners: 'posts', adminBannerEnd: 'posts', adminNewsList: 'posts', adminNewsHide: 'posts', adminNewsRefresh: 'posts'
 };
+const REPORT_REASONS_ = ['Wrong answer', 'Typo or spelling', 'Picture or diagram unclear', 'Question unclear', 'Something else'];
 const NEW_QID_ = /^(PHY|CHM|MTH|BIO|ENG)\d+-\d{4}$/; // IDs of the new PSA question bank
-const OWNER_ONLY_ = ['adminRetireBank', 'adminBookPrice', 'adminSetting', 'adminStaffList', 'adminStaffAdd', 'adminStaffPin', 'adminStaffRemove', 'adminStaffRole', 'adminRoles', 'adminRoleSave', 'adminRoleDelete', 'adminUpkeep', 'adminBackupNow', 'adminTidyNow', 'adminRevenue', 'adminStartFresh'];
+const OWNER_ONLY_ = ['adminRetireBank', 'adminBookPrice', 'adminSetting', 'adminStaffList', 'adminStaffAdd', 'adminStaffPin', 'adminStaffRemove', 'adminStaffRole', 'adminRoles', 'adminRoleSave', 'adminRoleDelete', 'adminUpkeep', 'adminBackupNow', 'adminTidyNow', 'adminSpeedCheck', 'adminRevenue', 'adminStartFresh'];
 function rolesAll_() {
   const out = {};
   Object.keys(ROLE_DEFAULTS_).forEach(k => { out[k] = { key: k, name: ROLE_DEFAULTS_[k].name, perms: ROLE_DEFAULTS_[k].perms.slice(), builtIn: true }; });

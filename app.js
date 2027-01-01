@@ -566,6 +566,17 @@
     $('modalRow').innerHTML = '<button class="btn-line" id="modalNo" type="button">Go back</button><button class="btn-or" id="modalYes" type="button" style="background:var(--bad)">Yes, submit</button>';
     $('modalNo').onclick = () => closeModal(); $('modalYes').onclick = () => finish(true);
   }
+  const REP_REASONS = ['Wrong answer', 'Typo or spelling', 'Picture or diagram unclear', 'Question unclear', 'Something else'];
+  /** "Report this question": a reason, an optional note, sent to the tutors' list in Admin → Question bank. */
+  function reportBox(qid, subj, where) {
+    if (!qid) return;
+    if (!S.tok) { toast('Sign in to report a question.'); return; }
+    confirmBox('Report this question', `<p class="note">What is wrong? A tutor will check it and fix it.</p><div class="repr">${REP_REASONS.map((r, i) => `<label class="repc"><input type="radio" name="repR" value="${esc(r)}" ${i === 0 ? 'checked' : ''}><span>${esc(r)}</span></label>`).join('')}</div><label class="f" for="repNote">Details (optional)</label><textarea id="repNote" rows="3" maxlength="400" placeholder="e.g. The answer should be B because…"></textarea>`, 'Send report', async () => {
+      const reason = (document.querySelector('input[name="repR"]:checked') || {}).value || 'Something else', note = ($('repNote') || {}).value || '';
+      try { const r = await api('report', { qid, reason, note, where: where || 'practice', subject: subj || '' }, 'member'); toast(r.ok ? (r.preview ? 'Student view: report not sent.' : r.already ? 'Report updated. Thank you!' : 'Thank you! A tutor will check it.') : (r.msg || 'Could not send the report.'), 4000); } catch (err) { toast(NET); }
+    });
+  }
+  document.addEventListener('click', e => { const b = e.target.closest('[data-rq]'); if (!b) return; e.preventDefault(); reportBox(b.dataset.rq, b.dataset.rs, b.dataset.rw); });
   function confirmBox(title, html, yes, onYes) {
     $('modalH').textContent = title; $('modalTxt').innerHTML = html;
     $('modalRow').innerHTML = `<button class="btn-line" type="button" data-close>Cancel</button><button class="btn-or" type="button" id="cfYes">${esc(yes)}</button>`;
@@ -1651,7 +1662,7 @@
       const seen = store.get('seen', {}), wr = new Set(store.get('wrongs', []).map(x => x.id));
       let qs = [];
       for (const w of weak) {
-        const d = await api('questions', { subject: w.s, topic: w.t }, 'member');
+        const d = await topicQsGet(w.s, w.t);
         if (!d.ok) continue;
         const rank = q => (wr.has(q.id) ? 0 : !seen[q.id] ? 1 : 2) + Math.random() * 0.5;
         qs = qs.concat(d.questions.slice().sort((a, b) => rank(a) - rank(b)).slice(0, 10));
@@ -1715,9 +1726,18 @@
     prOpen = prOpen === b.dataset.t ? null : b.dataset.t; drawPractice();
   });
   let topicQs = [];
+  // a topic's questions are kept for 20 minutes, so reopening it does not download it again
+  const TQ = {};
+  async function topicQsGet(s, t) {
+    const k = s + '|' + t, hit = TQ[k];
+    if (hit && Date.now() - hit.at < 20 * 60000) return hit.d;
+    const d = await api('questions', { subject: s, topic: t }, 'member');
+    if (d.ok) TQ[k] = { at: Date.now(), d };
+    return d;
+  }
   async function loadTopic(t) {
     try {
-      const d = await api('questions', { subject: prSub, topic: t }, 'member');
+      const d = await topicQsGet(prSub, t);
       const box = $('lvBox'); if (!box) return;
       if (!d.ok) { box.innerHTML = `<p class="err">${esc(d.msg)}</p>`; return; }
       topicQs = d.questions;
@@ -1844,7 +1864,7 @@
     }).join('');
     if (reveal) {
       const saved = store.get('saved', []).some(x => x.id === q.id);
-      $('exFeed').innerHTML = `<div class="feed ${mine === q.a ? 'ok' : 'no'}"><b>${mine === q.a ? 'Correct!' : 'Not quite. The answer is ' + OPT[q.a] + '.'}</b>${q.e ? `<div class="ex">${fmtExpl(q.e)}</div>` : ''}<div class="fb"><button type="button" class="btn-line sm" id="exSave">${saved ? '★ Saved' : '☆ Save'}</button><button type="button" class="btn-line sm" id="exReport">Report a mistake</button></div></div>`;
+      $('exFeed').innerHTML = `<div class="feed ${mine === q.a ? 'ok' : 'no'}"><b>${mine === q.a ? 'Correct!' : 'Not quite. The answer is ' + OPT[q.a] + '.'}</b>${q.e ? `<div class="ex">${fmtExpl(q.e)}</div>` : ''}<div class="fb"><button type="button" class="btn-line sm" id="exSave">${saved ? '★ Saved' : '☆ Save'}</button><button type="button" class="btn-line sm" id="exReport">⚑ Report this question</button></div></div>`;
     } else $('exFeed').innerHTML = '';
     $('exMap').innerHTML = list.map((qq, j) => {
       const a = EX.ans[key(s, j)];
@@ -2008,13 +2028,14 @@
     $('resRevN').textContent = `${list.length - wrongN} right · ${wrongN} wrong`;
     $('resFilt').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.f === 'all'));
     $('resReview').className = '';
-    $('resReview').innerHTML = reviewHtml(list, false);
+    $('resReview').innerHTML = reviewHtml(list, false, ex.mode);
   }
   $('resFilt').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; $('resFilt').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); $('resReview').className = b.dataset.f === 'all' ? '' : 'f-' + b.dataset.f; });
-  function reviewHtml(list, skipUnanswered) {
+  function reviewHtml(list, skipUnanswered, where) {
+    const canRep = !!S.tok;
     return list.filter(q => !(skipUnanswered && q.mine === undefined)).map((q, i) => {
       const a = q.mine, ok = a === q.a;
-      return `<div class="ri ${ok ? 'ok' : 'x'}"><div class="rh"><span class="rn">${i + 1}</span><span class="rs">${esc(q.s)}</span><span class="rv ${ok ? 'ok' : 'no'}">${ok ? 'Correct' : a === undefined || a === null ? 'Skipped' : 'Wrong'}</span></div>${q.p ? `<details class="psg sm"><summary><b>Passage</b><em class="psg-t">Show</em></summary><div class="psg-b">${psgHtml(q.p)}</div></details>` : ''}<div class="q">${esc(q.q)}</div>${q.img ? `<img class="qimg" src="${esc(q.img)}" alt="" loading="lazy">` : ''}<div class="a"><div><span>Your answer</span><b class="${ok ? 'ok' : 'no'}">${a === undefined || a === null ? 'Not answered' : OPT[a] + '. ' + esc(q.o[a])}</b></div>${ok ? '' : `<div><span>Correct answer</span><b class="ok">${OPT[q.a]}. ${esc(q.o[q.a])}</b></div>`}</div>${q.e ? `<div class="e">${fmtExpl(q.e)}</div>` : ''}</div>`;
+      return `<div class="ri ${ok ? 'ok' : 'x'}"><div class="rh"><span class="rn">${i + 1}</span><span class="rs">${esc(q.s)}</span><span class="rv ${ok ? 'ok' : 'no'}">${ok ? 'Correct' : a === undefined || a === null ? 'Skipped' : 'Wrong'}</span>${canRep && q.id ? `<button type="button" class="rrep" data-rq="${esc(q.id)}" data-rs="${esc(q.s)}" data-rw="${esc(where || '')}" aria-label="Report this question">⚑ Report</button>` : ''}</div>${q.p ? `<details class="psg sm"><summary><b>Passage</b><em class="psg-t">Show</em></summary><div class="psg-b">${psgHtml(q.p)}</div></details>` : ''}<div class="q">${esc(q.q)}</div>${q.img ? `<img class="qimg" src="${esc(q.img)}" alt="" loading="lazy">` : ''}<div class="a"><div><span>Your answer</span><b class="${ok ? 'ok' : 'no'}">${a === undefined || a === null ? 'Not answered' : OPT[a] + '. ' + esc(q.o[a])}</b></div>${ok ? '' : `<div><span>Correct answer</span><b class="ok">${OPT[q.a]}. ${esc(q.o[q.a])}</b></div>`}</div>${q.e ? `<div class="e">${fmtExpl(q.e)}</div>` : ''}</div>`;
     }).join('');
   }
   $('exTabs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (b) { EX.cur = { s: b.dataset.s, i: 0 }; drawExam(); } });
@@ -2032,13 +2053,7 @@
       if (saved.some(x => x.id === q.id)) saved = saved.filter(x => x.id !== q.id); else saved.unshift({ id: q.id, s: q.s, t: q.t, l: q.l, q: q.q, o: q.o, a: q.a, e: q.e, img: q.img });
       store.set('saved', saved.slice(0, 300)); drawExam();
     }
-    if (e.target.id === 'exReport') {
-      confirmBox('Report a mistake', '<label class="f" for="repNote">What is wrong with this question?</label><textarea id="repNote" rows="3" placeholder="e.g. The answer should be B because…"></textarea>', 'Send report', async () => {
-        const note = ($('repNote') || {}).value || '';
-        try { await api('report', { qid: q.id, note: q.s + ' · ' + q.t + ' · ' + note }, 'member'); toast('Thank you! The tutor will check it.'); } catch (err) { toast(NET); }
-      });
-      setTimeout(() => $('repNote') && $('repNote').focus(), 50);
-    }
+    if (e.target.id === 'exReport') reportBox(q.id, q.s, EX.mode || 'practice');
   });
   $('exPrev').onclick = () => { move(-1); scrollTo(0, 0); }; $('exNext').onclick = () => { if ($('exNext').dataset.last) { if (EX.mode === 'practice') askSubmit(); else $('exSheet').classList.remove('hide'); return; } move(1); scrollTo(0, 0); };
   $('exSubmit').onclick = askSubmit;
@@ -2164,7 +2179,7 @@
         <div class="rs5-acts"><button class="btn-or" type="button" id="slipBtn">Get my result slip</button><a class="btn btn-line" href="#mock">Back</a></div>
         <div id="slipOut"></div>
         <div class="r5-sech"><h4 class="mhd">Top 10</h4></div><div class="lb">${d.top.map((r, i) => `<div class="r ${r.name === me.name ? 'me' : ''}"><b>${i + 1}</b><span>${esc(r.name)}</span><span class="s">${r.total}</span></div>`).join('')}</div>
-        <div class="r5-sech"><h4 class="mhd">Corrections</h4></div>${reviewHtml(d.review.map(q => Object.assign({}, q, { mine: q.mine === null ? undefined : q.mine })))}`;
+        <div class="r5-sech"><h4 class="mhd">Corrections</h4></div>${reviewHtml(d.review.map(q => Object.assign({}, q, { mine: q.mine === null ? undefined : q.mine })), false, 'mock')}`;
       $('slipBtn').onclick = () => makeSlip(d, me, ord(d.position));
     } catch (err) { box.innerHTML = `<div class="card"><p class="err">${esc(errMsg(err))}</p></div>`; }
   }
@@ -2693,7 +2708,7 @@
         <div class="card"><h3 class="h3">Missed 3+ classes in a row</h3>${d.atRisk.map(a => `<div class="sess"><div><b>${esc(a.name)}</b> · ${esc(a.id)}<small>Missed ${a.missedRow} in a row · attendance ${a.pct == null ? '–' : a.pct + '%'}</small></div>${waL(a.phone, `Hello ${a.name.split(' ')[0]}, this is PSA. We noticed you've missed ${a.missedRow} classes in a row. Is everything okay?`)}</div>`).join('') || '<p class="note">Everyone is attending. 🔥</p>'}</div>
         <div class="card"><h3 class="h3">Expiring in 3 days</h3>${d.expiring.map(a => `<div class="sess"><div><b>${esc(a.name)}</b><small>${a.classExpiry ? 'Class ' + esc(fmtD(a.classExpiry)) : ''} ${a.appExpiry ? '· App ' + esc(fmtD(a.appExpiry)) : ''}</small></div>${waL(a.phone, `Hello ${a.name.split(' ')[0]}, your PSA plan ends soon. Renew in the app so nothing locks. 🔥`)}</div>`).join('') || '<p class="note">None.</p>'}</div>
         <div class="card"><h3 class="h3">JAMB date news to check</h3><p class="note">Automatic news that may mean a JAMB date changed. If it's true, update the date in Settings and every countdown changes.</p>${(d.dateNews || []).map(n => `<div class="sess"><div><b>${esc(n.title)}</b><small>${esc(n.source)} · ${esc(fmtD(n.time))}</small></div>${/^https:/.test(n.link) ? `<a class="btn btn-line sm" href="${esc(n.link)}" target="_blank" rel="noopener">Read</a>` : ''}</div>`).join('') || '<p class="note">Nothing new about dates.</p>'}</div>
-        <div class="card"><h3 class="h3">Question reports</h3>${d.reports.map(r => `<div class="sess"><div><b>${esc(r.qid)}</b><small>${esc(r.note)}</small></div><span class="row" style="gap:6px">${PN.role === 'OWNER' || (PN.perms || []).includes('bank') ? `<button class="btn-nv sm" type="button" data-qfix="${esc(r.qid)}">Fix</button>` : ''}<button class="btn-line sm" type="button" data-rep="${esc(r.qid)}">Done</button></span></div>`).join('') || '<p class="note">No reports.</p>'}</div>
+        <div class="card"><h3 class="h3">Question reports</h3>${d.reports.length ? `<p><b>${d.reports.length}</b> report${d.reports.length === 1 ? '' : 's'} waiting.</p>${d.reports.slice(0, 4).map(r => `<div class="sess"><div><b>${esc(r.reason || 'Report')}</b><small>${esc(r.qid)}${r.note ? ' · ' + esc(r.note.slice(0, 80)) : ''}</small></div></div>`).join('')}${PN.role === 'OWNER' || (PN.perms || []).includes('bank') ? '<button type="button" class="btn-nv sm" data-goto="bank" style="margin-top:8px">Open reported questions</button>' : ''}` : '<p class="note">No reports.</p>'}</div>
       </div>`;
   }
   document.addEventListener('click', e => { const b = e.target.closest('[data-qfix]'); if (!b) return; PN.tab = 'bank'; drawPanel(); setTimeout(() => pBank(b.dataset.qfix), 0); });
@@ -2958,8 +2973,45 @@
       sp.disabled = false;
     }
   });
+  async function loadReports() {
+    const box = $('repList'); if (!box) return;
+    try {
+      const r = await api('adminReports', {}, 'staff');
+      if (!$('repList')) return;
+      if (!r.ok) { box.innerHTML = `<p class="err">${esc(r.msg)}</p>`; return; }
+      if (!r.reports.length) { box.innerHTML = '<p class="note">No reports waiting. When a student taps "⚑ Report this question", it appears here with the most-reported first. 🎉</p>'; return; }
+      const when = t => t ? new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
+      box.innerHTML = `<p class="note">${r.total} open report${r.total === 1 ? '' : 's'} on ${r.reports.length} question${r.reports.length === 1 ? '' : 's'}. Fix the question, or hide it, then tap <b>Done</b>.</p>` + r.reports.map(g => {
+        const q = g.qn;
+        const reasons = Object.entries(g.reasons).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<span class="rpill">${esc(k)}${n > 1 ? ' ×' + n : ''}</span>`).join('');
+        const qhtml = !q ? `<p class="err">This question is no longer in the bank or any mock (ID ${esc(g.id)}).</p>` : `${q.off ? '<p class="note">🙈 Already hidden from students.</p>' : ''}${q.src === 'mock' ? `<p class="note">From the mock "${esc(q.mock)}". Fix it in the Mocks tab.</p>` : ''}
+          ${q.p ? `<details class="psg sm"><summary><b>Passage</b><em class="psg-t">Show</em></summary><div class="psg-b">${esc(q.p)}${q.p.length >= 600 ? '…' : ''}</div></details>` : ''}
+          <div class="repq">${esc(q.q)}</div>${q.img ? `<img class="qimg" src="${esc(q.img)}" alt="">` : ''}
+          <div class="repo">${['A', 'B', 'C', 'D'].map((k, i) => `<div class="${q.a === k ? 'ans' : ''}"><b>${k}.</b> ${esc(q.o[i])}${q.a === k ? ' ✓' : ''}</div>`).join('')}</div>
+          ${q.e ? `<div class="e">${fmtExpl(q.e)}</div>` : ''}`;
+        return `<div class="repg" data-rg="${esc(g.id)}"><div class="reph"><span class="rcount">${g.n}</span><div><b>${esc(q ? q.s + (q.t ? ' · ' + q.t : '') : 'Question')}</b><small>ID ${esc(g.id)} · last ${esc(when(g.last))}</small></div></div>
+          <div class="rpills">${reasons}</div>${qhtml}
+          ${g.notes.filter(x => x.note).length ? `<ul class="rnotes">${g.notes.filter(x => x.note).map(x => `<li>“${esc(x.note)}” <small>— ${esc(x.by)}, ${esc(when(x.time))}</small></li>`).join('')}</ul>` : ''}
+          <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">${q && q.src === 'bank' ? `<button class="btn-or sm" type="button" data-rfix="${esc(g.id)}">✏️ Fix it</button>${q.off ? '' : `<button class="btn-line sm" type="button" data-rhide="${esc(g.id)}">🙈 Hide from students</button>`}` : ''}<button class="btn-line sm" type="button" data-rdone="${esc(g.id)}">✓ Done</button></div></div>`;
+      }).join('');
+    } catch (err) { if ($('repList')) box.innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; }
+  }
+  document.addEventListener('click', async e => {
+    const fx = e.target.closest('[data-rfix]'), hd = e.target.closest('[data-rhide]'), dn = e.target.closest('[data-rdone]');
+    if (!fx && !hd && !dn) return;
+    if (fx) { $('qfQ').value = fx.dataset.rfix; $('qfSub').value = ''; $('qfGo').click(); $('qfCard').scrollIntoView({ behavior: 'smooth' }); setTimeout(() => { const d = document.querySelector('#qfOut details'); if (d) d.open = true; }, 1200); return; }
+    const b = hd || dn, id = b.dataset.rhide || b.dataset.rdone; b.disabled = true;
+    try {
+      const r = await api(hd ? 'adminReportHide' : 'adminReportDone', { qid: id }, 'staff');
+      if (!r.ok) { toast(r.msg); b.disabled = false; return; }
+      toast(hd ? 'Hidden from students and marked done' : 'Marked done');
+      const g = b.closest('.repg'); if (g) g.remove();
+      if (!document.querySelector('.repg')) loadReports();
+    } catch (err) { toast(errMsg(err)); b.disabled = false; }
+  });
   function pBank(findQ) {
-    body().innerHTML = `<div class="card"><h3 class="h3">Find and fix a question</h3><p class="note">Search by words in the question, or paste its ID from a student's report. Fix a typo or the answer, or hide a question students shouldn't see.</p>
+    body().innerHTML = `<div class="card" id="repCard"><h3 class="h3">Reported questions</h3><div id="repList"><p class="note">Loading reports…</p></div></div>
+      <div class="card" id="qfCard"><h3 class="h3">Find and fix a question</h3><p class="note">Search by words in the question, or paste its ID from a student's report. Fix a typo or the answer, or hide a question students shouldn't see.</p>
       <div class="accrow"><select id="qfSub" style="max-width:150px"><option value="">All subjects</option>${SUBJECTS.map(x => `<option>${esc(x)}</option>`).join('')}</select><input id="qfQ" placeholder="Words or question ID" value="${esc(findQ || '')}"><button type="button" class="btn-nv sm" id="qfGo">Find</button></div><div id="qfOut" style="margin-top:12px"></div></div>
       <div class="grid2" style="align-items:start"><div class="card"><h3 class="h3">Upload questions</h3>
       <p>Pick the question file (.csv) Claude sends each week. The questions go live for students immediately.</p>
@@ -2993,6 +3045,7 @@
       const b = e.target.closest('[data-qoff]'); if (!b) return; const f = b.closest('.qfe'), off = b.dataset.qoff === '1';
       try { const r = await api('adminQSave', { id: f.dataset.qid, off }, 'staff'); if (!r.ok) { toast(r.msg); return; } toast(off ? 'Hidden from students' : 'Visible to students again'); qfFind(); } catch (err) { toast(errMsg(err)); }
     };
+    loadReports();
     if ($('rtChk')) {
       const rtOut = $('rtOut');
       $('rtChk').onclick = async () => {
@@ -3476,7 +3529,7 @@
       ${u.cleanError ? `<p class="err">Last clean-up failed: ${esc(u.cleanError)}</p>` : ''}
       ${tidy && (tidy.warRooms || tidy.challenge) ? `<p class="note">Last tidy-up removed ${tidy.warRooms || 0} old War Rooms and ${tidy.challenge || 0} old challenge rows.</p>` : ''}
       ${big.length ? `<p class="note"><b>Biggest tabs:</b> ${big.map(([k, n]) => esc(k) + ' ' + n.toLocaleString('en-NG')).join(' · ')} rows</p>` : ''}
-      <div class="accrow" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn-or sm" type="button" data-backup>💾 Back up now</button><button class="btn-line sm" type="button" data-tidy>🧹 Tidy up now</button></div>`;
+      <div class="accrow" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn-or sm" type="button" data-backup>💾 Back up now</button><button class="btn-line sm" type="button" data-tidy>🧹 Tidy up now</button><button class="btn-line sm" type="button" data-speed>⚡ Speed check</button></div><div id="speedOut"></div>`;
   }
   async function drawUpkeep() {
     const box = $('upk'); if (!box) return;
@@ -3487,6 +3540,20 @@
     b.disabled = true; b.textContent = 'Tidying…';
     try { const r = await api('adminTidyNow', {}, 'staff'); if (!r.ok) { toast(r.msg); } else { toast('✅ Tidied up'); if ($('upk')) $('upk').innerHTML = upkeepCard(r.upkeep); } } catch (err) { toast(errMsg(err)); }
     b.disabled = false; b.textContent = '🧹 Tidy up now';
+  });
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-speed]'); if (!b) return;
+    const out = $('speedOut'); b.disabled = true; b.textContent = 'Checking…';
+    try {
+      const r = await api('adminSpeedCheck', {}, 'staff');
+      if (!r.ok) { toast(r.msg); return; }
+      const sec = ms => (ms / 1000).toFixed(ms < 1000 ? 2 : 1) + ' s';
+      out.innerHTML = `<div class="speedbox"><p><b>Question bank:</b> ${r.rows.toLocaleString('en-NG')} questions</p>
+        <p>Reading the whole bank from the Sheet (the old way): <b>${sec(r.sheetMs)}</b></p>
+        <p>Opening one subject for topic practice (new saved copy): <b>${sec(r.topicMs)}</b></p>
+        <p>Preparing a 4-subject CBT (new saved copy): <b>${sec(r.cbtMs)}</b></p>
+        <p class="note">${r.cached === 5 ? 'All 5 subjects are saved for quick use.' : r.cached + ' of 5 subjects are saved; the rest are read from the Sheet (this is normal if a subject is very large).'} The saved copy refreshes by itself whenever the bank changes.</p></div>`;
+    } catch (err) { toast(errMsg(err)); } finally { b.disabled = false; b.textContent = '⚡ Speed check'; }
   });
   document.addEventListener('click', async e => {
     const b = e.target.closest('[data-backup]'); if (!b) return;
