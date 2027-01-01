@@ -9,7 +9,7 @@
  */
 
 const TZ = 'Africa/Lagos';
-const VERSION = '2.1';
+const VERSION = '2.2';
 
 const TABS = {
   Members: ['ID', 'Type', 'Name', 'Phone', 'PIN', 'Subjects', 'ClassExpiry', 'AppExpiry', 'Avatar', 'Badge', 'Active', 'Joined', 'Email', 'PassHash', 'Salt'],
@@ -336,11 +336,18 @@ function classTotal_(months, s) {
   const fixed = { 1: s.price_class, 2: s.price_class_2, 3: s.price_class_3 }[m];
   return Number(fixed) > 0 ? Number(fixed) : Number(s.price_class) * m;
 }
+/** App Access is paid once and lasts till UTME ends. Premium Class is 1, 2 or 3 months. */
 function itemTotal_(item, months, s) {
   if (/^(BOOK|NOTE):/.test(item)) return priceOf_(item, s);
   if (item === 'CLASS') return classTotal_(months, s);
-  if (item === 'CLASS_APP') return classTotal_(months, s) + Number(s.price_app) * months;
+  if (item === 'CLASS_APP') return classTotal_(months, s) + Number(s.price_app);
+  if (item === 'APP' || item === 'APP_PREMIUM') return Number(s.price_app);
   return priceOf_(item, s) * months;
+}
+/** App Access ends on the UTME end date in Settings. If that date has already passed (not yet updated for the new year), it lasts 12 months. */
+function appUntil_() {
+  const end = asYmd_(settings_().utme_end), today = today_();
+  return end && end >= today ? end : addMonths_(today, 12);
 }
 /** One-time switch to the January 2027 prices (₦2,000 App Access for everyone; class plans 6k / 11k / 16k). */
 function migratePricing_() {
@@ -389,6 +396,23 @@ function settlePaystack_(ref) {
 function emailKey_(e) { return String(e || '').trim().toLowerCase(); }
 function okEmail_(e) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e) && e.length <= 120; }
 function passHash_(pw, salt) { let h = String(salt) + ':' + String(pw); for (let i = 0; i < 300; i++) h = hash_(h); return h; }
+function nameWords_(s) { return String(s || '').toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(w => w.length > 1); }
+function tempPassword_() { const a = 'abcdefghjkmnpqrstuvwxyz23456789'; let t = ''; for (let i = 0; i < 8; i++) t += a[Math.floor(Math.random() * a.length)]; return t; }
+/** Sends the password-reset code. Needs the loader's mail permission (PSA loader v3). */
+function sendResetMail_(to, name, code) {
+  const first = (String(name || '').split(' ')[0] || 'there').replace(/[<>&"]/g, '');
+  MailApp.sendEmail({
+    to, name: 'Perpetual Success Academy', subject: 'Your PSA password reset code: ' + code,
+    body: 'Hello ' + first + ',\n\nYour PSA app code is ' + code + '\nIt works for 15 minutes.\n\nIf you did not ask to reset your password, ignore this email. Your password stays the same.\n\nPerpetual Success Academy\nPerpetual growth in academics and in life',
+    htmlBody: '<div style="font-family:Arial,sans-serif;max-width:460px;margin:auto;padding:24px;border:1px solid #e3e6ef;border-radius:14px">'
+      + '<p style="margin:0 0 4px;font-weight:bold;color:#0c1c46;font-size:18px">Perpetual Success Academy</p>'
+      + '<p style="margin:0 0 18px;color:#f7580e;font-size:13px">Perpetual growth in academics and in life</p>'
+      + '<p>Hello ' + first + ',</p><p>Here is your code to reset your PSA app password:</p>'
+      + '<p style="font-size:34px;letter-spacing:8px;font-weight:bold;color:#0c1c46;margin:10px 0 14px">' + code + '</p>'
+      + '<p style="color:#555">It works for 15 minutes. If you did not ask for this, ignore this email; your password stays the same.</p></div>'
+  });
+}
+
 function setPassword_(mt, m, email, pw) {
   const salt = Utilities.getUuid().replace(/-/g, '');
   setCell_(mt, m, 'Email', email); setCell_(mt, m, 'Salt', salt); setCell_(mt, m, 'PassHash', passHash_(pw, salt));
@@ -438,7 +462,7 @@ function applyPayment_(p, mt) {
   if (info.app) {
     if (!m) m = createMember_(mt, 'APP', p);
     else if (String(m.Type).toUpperCase() === 'FREE') setCell_(mt, m, 'Type', 'APP');
-    setCell_(mt, m, 'AppExpiry', ext(m.AppExpiry));
+    setCell_(mt, m, 'AppExpiry', appUntil_());
   }
   setCell_(mt, m, 'Active', 'YES');
   return 'DONE · ' + m.ID + ' · PIN ' + m.PIN;
@@ -462,7 +486,7 @@ function doPost(e) {
   return handle_(b);
 }
 
-const PUBLIC = { pub: 1, login: 1, signup: 1, staffLogin: 1, pay: 1, checkPay: 1, leaderboard: 1, pinRequest: 1 };
+const PUBLIC = { pub: 1, login: 1, signup: 1, resetStart: 1, resetFinish: 1, staffLogin: 1, pay: 1, checkPay: 1, leaderboard: 1, pinRequest: 1 };
 
 function handle_(b) {
   try {
@@ -524,6 +548,8 @@ const API = {
       if (blocked_(em)) return { ok: false, msg: 'This account is paused. Please contact PSA.' };
       return { ok: true, token: sign_({ k: String(em.ID), r: 'member', x: Date.now() + 60 * 86400000 }), me: memberView_(em) };
     }
+    // Students no longer log in with a PIN (Jan 2027): everyone uses email and password.
+    return { ok: false, msg: 'PSA now uses email and password. Tap "Create account" and use the same phone number you registered with. What you paid for stays on your account.' };
     const id = String(b.id || '').trim().toUpperCase(), pin = String(b.pin || '').trim();
     if (!id || !pin) return { ok: false, msg: 'Enter your reg number (or phone) and PIN.' };
     if (tooManyTries_(id)) return { ok: false, msg: 'Too many wrong tries. Wait 15 minutes, or ask Miss Dumsie for your PIN.' };
@@ -537,7 +563,9 @@ const API = {
 
   /** New students create their own account with email and password; they start FREE and see the offers. */
   signup(b) {
-    const name = clean_(b.name, 80).trim(), email = emailKey_(b.email), phone = phoneKey_(b.phone), pw = String(b.password || '');
+    const first = clean_(b.first, 40).trim(), last = clean_(b.last, 40).trim();
+    const name = (first && last ? first + ' ' + last : clean_(b.name, 80)).replace(/\s+/g, ' ').trim(), email = emailKey_(b.email), phone = phoneKey_(b.phone), pw = String(b.password || '');
+    if (b.first !== undefined && (first.length < 2 || last.length < 2)) return { ok: false, msg: 'Type your first name and last name.' };
     if (name.length < 3) return { ok: false, msg: 'Type your full name.' };
     if (!okEmail_(email)) return { ok: false, msg: 'Type a correct email address.' };
     if (phone.length !== 10) return { ok: false, msg: 'Type a correct phone number, e.g. 0803 123 4567.' };
@@ -553,19 +581,56 @@ const API = {
       if (mt.rows.some(r => emailKey_(r.Email) === email)) return { ok: false, msg: 'This email already has a PSA account. Log in instead.' };
       let m = findMember_(mt, phone);
       if (m) {
-        // An existing student: link the email only if they prove it's them with their PIN.
-        if (String(m.PassHash || '')) return { ok: false, msg: 'This phone number already has a PSA account. Log in instead.' };
-        if (!b.pin) return { ok: false, needPin: true, msg: 'You are already a PSA student. Type your PIN to link this email to your account.' };
-        if (tooManyTries_(String(m.ID))) return { ok: false, msg: 'Too many wrong tries. Wait 15 minutes.' };
-        if (String(m.PIN) !== String(b.pin).trim()) { failTry_(String(m.ID)); return { ok: false, needPin: true, msg: 'That PIN is wrong. Check it and try again.' }; }
+        // An existing student (paid before, or added by PSA): the account is theirs if the name matches the one PSA has.
+        if (String(m.PassHash || '')) return { ok: false, msg: 'This phone number already has a PSA account. Log in, or tap "Forgot password".' };
+        const have = nameWords_(m.Name), typed = nameWords_(name);
+        if (have.length && !typed.some(w => have.indexOf(w) >= 0)) return { ok: false, msg: 'This phone number is already on a PSA account under another name. Please message Miss Dumsie on WhatsApp.' };
       } else {
         append_('Members', { ID: phone, Type: 'FREE', Name: name, Phone: phone, PIN: randDigits_(4), Active: 'YES', Joined: today_() });
         const fresh = tab_('Members'); mt.rows = fresh.rows; m = fresh.rows.find(r => String(r.ID) === phone);
       }
       if (blocked_(m)) return { ok: false, msg: 'This account is paused. Please contact PSA.' };
       setPassword_(mt, m, email, pw);
-      return { ok: true, token: sign_({ k: String(m.ID), r: 'member', x: Date.now() + 60 * 86400000 }), me: memberView_(m), pin: String(m.PIN) };
+      return { ok: true, token: sign_({ k: String(m.ID), r: 'member', x: Date.now() + 60 * 86400000 }), me: memberView_(m), linked: !!(m.AppExpiry || m.ClassExpiry) };
     } finally { lock.releaseLock(); }
+  },
+
+  /** Forgot password, step 1: emails a 6-digit code (valid 15 minutes). Says the same thing whether or not the email exists. */
+  resetStart(b) {
+    const email = emailKey_(b.email);
+    if (!okEmail_(email)) return { ok: false, msg: 'Type the email you signed up with.' };
+    const sent = { ok: true, msg: 'If this email has a PSA account, a 6-digit code is on its way. Check your inbox and spam folder.' };
+    const cache = CacheService.getScriptCache(), key = hash_(email).slice(0, 24), k = 'rs_' + key, nk = 'rsn_' + key;
+    const n = Number(cache.get(nk) || 0);
+    if (n >= 3) return { ok: false, msg: 'We have sent 3 codes already. Check your spam folder, or try again in an hour.' };
+    const m = tab_('Members').rows.find(r => emailKey_(r.Email) === email && String(r.PassHash || ''));
+    if (!m) { cache.put(nk, String(n + 1), 3600); return sent; }
+    if (blocked_(m)) return sent;
+    let left = 100; try { left = MailApp.getRemainingDailyQuota(); } catch (err) { return { ok: false, msg: 'Password reset by email is not switched on yet. Please message Miss Dumsie on WhatsApp.' }; }
+    if (left < 3) return { ok: false, msg: 'Too many reset emails today. Please message Miss Dumsie on WhatsApp, or try again tomorrow.' };
+    const code = randDigits_(6);
+    try { sendResetMail_(email, String(m.Name), code); } catch (err) { return { ok: false, msg: 'We could not send the email. Please try again, or message Miss Dumsie.' }; }
+    cache.put(k, JSON.stringify({ h: hash_(code + ':' + email), t: 0 }), 900);
+    cache.put(nk, String(n + 1), 3600);
+    return sent;
+  },
+  /** Forgot password, step 2: the code and a new password. Five wrong codes and the code stops working. */
+  resetFinish(b) {
+    const email = emailKey_(b.email), code = String(b.code || '').replace(/\D/g, ''), pw = String(b.password || '');
+    if (code.length !== 6) return { ok: false, msg: 'Type the 6-digit code from the email.' };
+    if (pw.length < 6) return { ok: false, msg: 'Choose a new password of at least 6 characters.' };
+    const cache = CacheService.getScriptCache(), k = 'rs_' + hash_(email).slice(0, 24);
+    let st = null; try { st = JSON.parse(cache.get(k) || 'null'); } catch (err) { }
+    if (!st) return { ok: false, msg: 'This code has expired or was not sent. Tap "Send code" again.' };
+    if (st.h !== hash_(code + ':' + email)) {
+      st.t++; if (st.t >= 5) cache.remove(k); else cache.put(k, JSON.stringify(st), 900);
+      return { ok: false, msg: st.t >= 5 ? 'Too many wrong codes. Tap "Send code" again.' : 'That code is wrong. Check the email and try again.' };
+    }
+    cache.remove(k);
+    const mt = tab_('Members'), m = mt.rows.find(r => emailKey_(r.Email) === email && String(r.PassHash || ''));
+    if (!m || blocked_(m)) return { ok: false, msg: 'Account not found. Please message Miss Dumsie.' };
+    setPassword_(mt, m, email, pw);
+    return { ok: true, token: sign_({ k: String(m.ID), r: 'member', x: Date.now() + 60 * 86400000 }), me: memberView_(m) };
   },
 
   staffLogin(b) {
@@ -612,6 +677,7 @@ const API = {
   },
 
   pinRequest(b) {
+    return { ok: false, msg: 'PINs are no longer used. On the login page, tap "Forgot password" to get a code by email.' };
     const id = String(b.id || '').trim().toUpperCase(), typed = clean_(b.name, 80).trim();
     if (!id) return { ok: false, msg: 'Type your reg number or phone number.' };
     if (typed.length < 3) return { ok: false, msg: 'Type your full name.' };
@@ -648,7 +714,7 @@ const MEMBER_API = {
     if (!/^pk_(test|live)_\w+$/.test(pk) || !paystackSecret_()) return { ok: false, msg: 'Card payment is not switched on yet. Please pay by bank transfer.' };
     const item = String(b.item || '');
     if (['APP', 'CLASS'].indexOf(item) < 0 && !/^(BOOK|NOTE):/.test(item)) return { ok: false, msg: 'Pick what you are paying for.' };
-    const months = /^(BOOK|NOTE):/.test(item) ? 1 : Math.min(item === 'CLASS' ? 3 : 6, Math.max(1, Number(b.months) || 1));
+    const months = item === 'CLASS' ? Math.min(3, Math.max(1, Number(b.months) || 1)) : 1;
     let subjects = '';
     if (item === 'CLASS') {
       const subs = String(b.subjects || '').split(',').map(x => x.trim()).filter(x => SUBJECTS.indexOf(x) >= 0);
@@ -1294,7 +1360,7 @@ const STAFF_API = {
   },
 
   adminMembers(b) {
-    return { ok: true, members: tab_('Members').rows.map(r => Object.assign(memberView_(r), { pin: String(r.PIN), active: String(r.Active || 'YES') })) };
+    return { ok: true, members: tab_('Members').rows.map(r => Object.assign(memberView_(r), { active: String(r.Active || 'YES') })) };
   },
 
   adminAddMember(b) {
@@ -1845,11 +1911,13 @@ const STAFF_API = {
     return { ok: true };
   },
 
+  /** Gives a student a temporary password (they can change it in Me). Only for students who have signed up. */
   adminMemberPin(b) {
     const mt = tab_('Members'), m = mt.rows.find(r => String(r.ID) === String(b.id));
     if (!m) return { ok: false, msg: 'Student not found.' };
-    const pin = randDigits_(4); setCell_(mt, m, 'PIN', pin);
-    return { ok: true, id: String(m.ID), pin, name: String(m.Name) };
+    if (!String(m.PassHash || '') || !String(m.Email || '')) return { ok: false, msg: 'This student has not created an account yet. Ask them to tap "Create account" with the phone number they registered with.' };
+    const temp = tempPassword_(); setPassword_(mt, m, emailKey_(m.Email), temp);
+    return { ok: true, id: String(m.ID), temp, email: String(m.Email), name: String(m.Name), phone: String(m.Phone) };
   },
 
   adminBookList(b) {

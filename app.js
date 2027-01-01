@@ -210,8 +210,8 @@
   function planCards(items, pickable) {
     const pr = settings().prices;
     const info = {
-      APP: { name: 'App Access', price: pr.APP, tag: 'CBT + summary notes', pts: ['All summary notes, unlocked the moment you pay', 'Unlimited practice questions with explanations', 'Full 180-question CBT mocks', '60-second rapid fire, weak-topic finder', 'Weekly leaderboard and progress tracker'], star: true },
-      CLASS: { name: 'Premium Class', price: pr.CLASS, tag: 'Live classes', pts: ['Classes Monday to Saturday, 7pm & 9pm', '2 months ' + naira(pr.CLASS2 || 11000) + ' · 3 months ' + naira(pr.CLASS3 || 16000), 'Reg number and PSA student ID', 'Biweekly PSA mock with ranking', 'Premium class videos', 'App Access is separate: ' + naira(pr.APP) + '/month'] },
+      APP: { name: 'App Access', price: pr.APP, tag: 'CBT + summary notes', pts: ['Pay once, use it till UTME ends', 'All summary notes, unlocked the moment you pay', 'Unlimited practice questions with explanations', 'Full 180-question CBT mocks', '60-second rapid fire, weak-topic finder', 'Weekly leaderboard and progress tracker'], star: true },
+      CLASS: { name: 'Premium Class', price: pr.CLASS, tag: 'Live classes', pts: ['Classes Monday to Saturday, 7pm & 9pm', '2 months ' + naira(pr.CLASS2 || 11000) + ' · 3 months ' + naira(pr.CLASS3 || 16000), 'Reg number and PSA student ID', 'Biweekly PSA mock with ranking', 'Premium class videos', 'App Access is separate: ' + naira(pr.APP) + ' till UTME'] },
       CLASS_APP: { name: 'Premium + App', price: pr.CLASS_APP, tag: 'Class + app', pts: ['Everything in Premium Class', 'Plus full App Access: notes, practice and CBT', 'App at ' + naira(pr.APP_PREMIUM) + ' instead of ' + naira(pr.APP)], star: true },
       APP_PREMIUM: { name: 'Add App Access', price: pr.APP_PREMIUM, tag: 'Premium student rate', pts: ['All detailed summary notes', 'Practice in every topic and full CBT mocks', 'Runs on its own monthly date'] }
     };
@@ -219,7 +219,7 @@
       const i = info[k];
       return `<div class="plan ${i.star ? 'star' : ''} ${pickable && S.plan === k ? 'on' : ''}" ${pickable ? `role="button" tabindex="0" data-plan="${k}"` : ''}>
         <div class="ph"><span>${esc(i.tag)}</span>${i.star ? '<i>MOST POPULAR</i>' : ''}</div>
-        <h3>${esc(i.name)}</h3><div class="pp">${naira(i.price)}<small>/month</small></div>
+        <h3>${esc(i.name)}</h3><div class="pp">${naira(i.price)}<small>${k === 'APP' ? ' once · till UTME' : '/month'}</small></div>
         <ul>${i.pts.map(p => `<li>${esc(p)}</li>`).join('')}</ul>
         ${pickable ? `<span class="pick-ind">${S.plan === k ? '✓ Selected' : 'Tap to choose'}</span>` : `<a class="btn btn-or" href="#join" data-go="${k}">Choose</a>`}
       </div>`;
@@ -263,12 +263,12 @@
 
   // ---------- login ----------
   function drawLogin() {
-    $('forgotPin').href = wa(C.contacts.dsa.phone, 'Hello Miss Dumsie, I need my PSA app PIN. My name is ');
+    $('fpwDumsie').href = wa(C.contacts.dsa.phone, 'Hello Miss Dumsie, I cannot log in to the PSA app. My name is ');
     acTab(S.wantSignup ? 'up' : 'in'); S.wantSignup = false;
   }
   function acTab(k) {
     $('acTabs').querySelectorAll('[data-ac]').forEach(b => b.classList.toggle('on', b.dataset.ac === k));
-    $('emailForm').classList.toggle('hide', k !== 'in'); $('signForm').classList.toggle('hide', k !== 'up');
+    $('emailForm').classList.toggle('hide', k !== 'in'); $('signForm').classList.toggle('hide', k !== 'up'); $('fpwForm').classList.add('hide');
   }
   $('acTabs').addEventListener('click', e => { const b = e.target.closest('[data-ac]'); if (b) acTab(b.dataset.ac); });
   document.addEventListener('click', e => { if (e.target.closest('[data-signup]')) { S.wantSignup = true; if (location.hash === '#login') acTab('up'); } }, true);
@@ -290,48 +290,51 @@
   });
   $('signForm').addEventListener('submit', async e => {
     e.preventDefault();
-    const name = $('suName').value.trim(), email = $('suEmail').value.trim(), phone = $('suPhone').value.trim(), password = $('suPass').value, pin = $('suPin').value.trim();
-    if (name.length < 3) { $('suErr').textContent = 'Type your full name.'; return; }
+    const first = $('suFirst').value.trim(), last = $('suLast').value.trim(), email = $('suEmail').value.trim(), phone = $('suPhone').value.trim(), password = $('suPass').value;
+    if (first.length < 2 || last.length < 2) { $('suErr').textContent = 'Type your first name and last name.'; return; }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { $('suErr').textContent = 'Type a correct email address.'; return; }
     if (phone.replace(/\D/g, '').length < 10) { $('suErr').textContent = 'Type your phone number, e.g. 0803 123 4567.'; return; }
     if (password.length < 6) { $('suErr').textContent = 'Choose a password of at least 6 characters.'; return; }
     $('suErr').textContent = 'Creating your account…';
     try {
-      const d = await api('signup', { name, email, phone, password, pin: $('suPinBox').classList.contains('hide') ? '' : pin });
-      if (!d.ok) { $('suErr').textContent = d.msg; if (d.needPin) { $('suPinBox').classList.remove('hide'); $('suPin').focus(); } return; }
-      $('suErr').textContent = ''; $('suPass').value = ''; $('suPin').value = '';
-      toast('Welcome to PSA, ' + name.split(' ')[0] + '!');
+      const d = await api('signup', { first, last, email, phone, password });
+      if (!d.ok) { $('suErr').textContent = d.msg; return; }
+      $('suErr').textContent = ''; $('suPass').value = '';
+      toast('Welcome to PSA, ' + first + '!');
       loggedIn(d, d.me.appActive || d.me.classActive ? '#dash' : '#join');
     } catch (err) { $('suErr').textContent = errMsg(err); }
   });
+  // ---------- forgot password: a code by email ----------
+  function fpwShow(on) { $('fpwForm').classList.toggle('hide', !on); $('emailForm').classList.toggle('hide', on); if (on) { $('fpwStep1').classList.remove('hide'); $('fpwStep2').classList.add('hide'); $('fpwErr').textContent = ''; if ($('lgEmail').value.trim()) $('fpwEmail').value = $('lgEmail').value.trim(); } }
+  $('fpwOpen').addEventListener('click', e => { e.preventDefault(); fpwShow(true); });
+  $('fpwBack').addEventListener('click', e => { e.preventDefault(); fpwShow(false); });
+  async function fpwSend() {
+    const email = $('fpwEmail').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { $('fpwErr').textContent = 'Type the email you signed up with.'; return; }
+    $('fpwErr').textContent = 'Sending…'; $('fpwSend').disabled = true;
+    try {
+      const d = await api('resetStart', { email });
+      if (!d.ok) { $('fpwErr').textContent = d.msg; return; }
+      $('fpwErr').textContent = ''; $('fpwSent').textContent = d.msg;
+      $('fpwStep1').classList.add('hide'); $('fpwStep2').classList.remove('hide'); $('fpwCode').focus();
+    } catch (err) { $('fpwErr').textContent = errMsg(err); } finally { $('fpwSend').disabled = false; }
+  }
+  $('fpwSend').addEventListener('click', fpwSend);
+  $('fpwAgain').addEventListener('click', e => { e.preventDefault(); $('fpwStep1').classList.remove('hide'); $('fpwStep2').classList.add('hide'); });
+  $('fpwForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const email = $('fpwEmail').value.trim(), code = $('fpwCode').value.replace(/\D/g, ''), password = $('fpwNew').value;
+    if (code.length !== 6) { $('fpwErr').textContent = 'Type the 6-digit code from the email.'; return; }
+    if (password.length < 6) { $('fpwErr').textContent = 'Choose a new password of at least 6 characters.'; return; }
+    $('fpwErr').textContent = 'Saving…';
+    try {
+      const d = await api('resetFinish', { email, code, password });
+      if (!d.ok) { $('fpwErr').textContent = d.msg; return; }
+      $('fpwCode').value = ''; $('fpwNew').value = ''; $('fpwErr').textContent = '';
+      toast('Password changed. Welcome back!'); loggedIn(d);
+    } catch (err) { $('fpwErr').textContent = errMsg(err); }
+  });
   function drawTerms() { $('trContacts').innerHTML = Object.values(C.contacts).map(c => `${esc(c.name)} (${esc(c.role)}): <a href="${wa(c.phone)}" target="_blank" rel="noopener">${esc(showPhone(c.phone))}</a>`).join('<br>'); }
-  $('fpOpen').addEventListener('click', e => { e.preventDefault(); $('fpForm').classList.toggle('hide'); if (!$('fpForm').classList.contains('hide')) { if ($('lgId').value.trim()) $('fpId').value = $('lgId').value.trim(); $('fpId').focus(); } });
-  $('fpForm').addEventListener('submit', async e => {
-    e.preventDefault();
-    const id = $('fpId').value.trim(), name = $('fpName').value.trim();
-    if (!id || name.length < 3) { $('fpErr').textContent = 'Type your reg number (or phone) and your full name.'; return; }
-    $('fpErr').textContent = 'Sending…';
-    try {
-      const d = await api('pinRequest', { id, name });
-      if (!d.ok) { $('fpErr').textContent = d.msg; return; }
-      $('fpErr').textContent = '';
-      $('fpForm').innerHTML = `<h3 class="h3">✅ Request sent</h3><p>${d.already ? 'You already have a request waiting.' : 'Miss Dumsie will check it soon.'} Your new PIN will come to the <b>WhatsApp number you registered with</b>, usually within a day.</p><p class="note">Still waiting after a day? <a href="${wa(C.contacts.dsa.phone, 'Hello Miss Dumsie, I asked for a new PSA app PIN in the app. My name is ' + name + '.')}" target="_blank" rel="noopener">Message Miss Dumsie</a>.</p>`;
-    } catch (err) { $('fpErr').textContent = errMsg(err); }
-  });
-  $('loginForm').addEventListener('submit', async e => {
-    e.preventDefault();
-    const id = $('lgId').value.trim(), pin = $('lgPin').value.trim();
-    if (!id || !pin) { $('lgErr').textContent = 'Enter your reg number (or phone) and PIN.'; return; }
-    $('lgErr').textContent = 'Checking…';
-    try {
-      const d = await api('login', { id, pin });
-      if (!d.ok) { $('lgErr').textContent = d.msg; return; }
-      S.tok = d.token; store.set('tok', d.token); S.me = { me: d.me }; store.set('me', S.me);
-      $('lgErr').textContent = ''; $('lgPin').value = '';
-      drawNav(); location.hash = '#dash';
-    } catch (err) { $('lgErr').textContent = errMsg(err); }
-  });
-
   // ---------- join / pay ----------
   let payMonths = 1, paySubs = ['English'];
   function claim() { let c = store.get('claim', ''); if (!c) { c = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join(''); store.set('claim', c); } return c; }
@@ -358,7 +361,7 @@
     if (oneOff(it)) return itemPrice(it);
     const pr = settings().prices;
     if (it === 'CLASS') return months === 3 ? (pr.CLASS3 || 16000) : months === 2 ? (pr.CLASS2 || 11000) : pr.CLASS;
-    return itemPrice(it) * months;
+    return itemPrice(it); // App Access: once, till UTME ends
   }
   const paystackKey = () => settings().paystackKey || '';
   function drawJoin() {
@@ -391,7 +394,9 @@
     const needSubs = S.plan === 'CLASS' || S.plan === 'CLASS_APP';
     $('paySubsBox').classList.toggle('hide', !needSubs);
     if (needSubs) drawSubs($('paySubs'), paySubs);
-    $('payTotal').innerHTML = S.plan ? `<span>${esc(itemLabel(S.plan))}${isBook ? '' : ' × ' + payMonths + ' month' + (payMonths > 1 ? 's' : '')}</span><b>${naira(itemTotal(S.plan, isBook ? 1 : payMonths))}</b>` : '<span>Choose a plan above</span>';
+    const once = isBook || S.plan === 'APP';
+    $('payTotal').innerHTML = S.plan ? `<span>${esc(itemLabel(S.plan))}${isBook ? '' : once ? ' · till UTME ends' : ' × ' + payMonths + ' month' + (payMonths > 1 ? 's' : '')}</span><b>${naira(itemTotal(S.plan, once ? 1 : payMonths))}</b>` : '<span>Choose a plan above</span>';
+    $('payMonthsBox').classList.toggle('hide', once);
     const me = meV(), pk = paystackKey() && !S.preview;
     $('payStack').classList.toggle('hide', !pk);
     $('payBankBtn').textContent = pk ? 'Pay by bank transfer to Miss Dumsie instead' : 'Continue to bank transfer';
@@ -412,7 +417,7 @@
     if (needSubs && paySubs.length !== 4) { $('payErr').textContent = 'Pick English and 3 other subjects.'; return; }
     $('payErr').textContent = 'Saving…';
     try {
-      const months = oneOff(S.plan) ? 1 : payMonths;
+      const months = oneOff(S.plan) || S.plan === 'APP' ? 1 : payMonths;
       const d = await api('pay', { name, phone, item: S.plan, months, subjects: needSubs ? paySubs.join(',') : '', claim: claim() });
       if (!d.ok) { $('payErr').textContent = d.msg; return; }
       $('payErr').textContent = '';
@@ -433,7 +438,7 @@
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { $('payErr').textContent = 'Type your email. Paystack sends your receipt there.'; return; }
     const btn = $('payStack'); btn.disabled = true; $('payErr').textContent = 'Opening Paystack…';
     try {
-      const months = oneOff(S.plan) ? 1 : payMonths;
+      const months = oneOff(S.plan) || S.plan === 'APP' ? 1 : payMonths;
       const d = await api('payInit', { item: S.plan, months, subjects: needSubs ? paySubs.join(',') : '', email }, 'member');
       if (!d.ok) { $('payErr').textContent = d.msg; return; }
       const Pop = await paystackLib();
@@ -460,7 +465,7 @@
       store.set('pendRef', null);
       if (d.token) { S.tok = d.token; store.set('tok', d.token); }
       S.me = Object.assign({}, S.me, { me: d.me }); store.set('me', S.me); drawNav();
-      const what = itemLabel(d.item) + (oneOff(d.item) ? '' : ' (' + d.months + ' month' + (d.months > 1 ? 's' : '') + ')');
+      const what = itemLabel(d.item) + (oneOff(d.item) ? '' : d.item === 'APP' ? ' (till UTME ends)' : ' (' + d.months + ' month' + (d.months > 1 ? 's' : '') + ')');
       const isClass = d.item === 'CLASS' || d.item === 'CLASS_APP';
       const ceo = C.contacts.ceo;
       const msg = `Hello Perpetual Success, I've made payment for PSA ${what} through Paystack.\nName: ${d.me.name}\nPhone: ${showPhone(d.me.phone)}\nAmount: ${naira(d.amount)}\nReference: ${ref}`;
@@ -472,10 +477,10 @@
   function showPayStep2(last) {
     $('joinStep1').classList.add('hide'); $('joinStep2').classList.remove('hide');
     $('payAmt').textContent = naira(last.amount);
-    $('payWhat').textContent = last.label + (oneOff(last.item) ? '' : ' · ' + last.months + ' month' + (last.months > 1 ? 's' : ''));
+    $('payWhat').textContent = last.label + (oneOff(last.item) ? '' : last.item === 'APP' ? ' · till UTME ends' : ' · ' + last.months + ' month' + (last.months > 1 ? 's' : ''));
     $('payBank').innerHTML = bankRows();
-    $('payWa').href = wa(C.contacts.dsa.phone, `Hello Miss Dumsie, I just paid ${naira(last.amount)} for PSA ${last.label}${oneOff(last.item) ? '' : ' (' + last.months + ' month' + (last.months > 1 ? 's' : '') + ')'}.\nName: ${last.name}\nPhone: ${last.phone}\nMy receipt is attached.`);
-    const clsMsg = `Hello Perpetual Success, I've made payment of ${naira(last.amount)} to Miss Dumsie's account for the PSA ${last.label}${oneOff(last.item) ? '' : ' (' + last.months + ' month' + (last.months > 1 ? 's' : '') + ')'}.\nName: ${last.name}\nPhone: ${last.phone}`;
+    $('payWa').href = wa(C.contacts.dsa.phone, `Hello Miss Dumsie, I just paid ${naira(last.amount)} for PSA ${last.label}${oneOff(last.item) ? '' : last.item === 'APP' ? ' (till UTME ends)' : ' (' + last.months + ' month' + (last.months > 1 ? 's' : '') + ')'}.\nName: ${last.name}\nPhone: ${last.phone}\nMy receipt is attached.`);
+    const clsMsg = `Hello Perpetual Success, I've made payment of ${naira(last.amount)} to Miss Dumsie's account for the PSA ${last.label}${oneOff(last.item) ? '' : last.item === 'APP' ? ' (till UTME ends)' : ' (' + last.months + ' month' + (last.months > 1 ? 's' : '') + ')'}.\nName: ${last.name}\nPhone: ${last.phone}`;
     $('payCeo').innerHTML = last.item === 'CLASS' || last.item === 'CLASS_APP' ? `<a class="btn btn-line" style="width:100%;margin-top:8px" href="${wa(C.contacts.ceo.phone, clsMsg)}" target="_blank" rel="noopener">Also tell Perpetual Success you've paid</a>` : '';
     $('payStatus').innerHTML = C.apiUrl === 'demo' ? `<button class="btn-line sm" type="button" id="demoTick">Demo only: tick the box as Miss Dumsie</button>` : '';
     if ($('demoTick')) $('demoTick').onclick = () => { window.PSA_DEMO.tick(last.name); toast('Ticked. Now tap "Check my payment".'); };
@@ -689,7 +694,7 @@
         ${mrow('news', 'c-sk', 'JAMB news', 'Updates from trusted sources', 'href="#news"')}
       </div>
       <h4 class="mhd">Login</h4><div class="mgroup">
-        ${mrow('lock', 'c-bl', me.hasPassword ? 'Email & password' : 'Add email & password', me.hasPassword ? me.email + ' · tap to change password' : 'Log in with your email next time', 'data-act="setpw"')}
+        ${mrow('lock', 'c-bl', 'Change password', esc(me.email || ''), 'data-act="setpw"')}
         <form class="pwform hide" id="pwForm"><label class="f" for="pwEmail">Email</label><input id="pwEmail" type="email" autocomplete="email" value="${esc(me.email || '')}"><label class="f" for="pwNew">New password</label><input id="pwNew" type="password" autocomplete="new-password" placeholder="At least 6 characters"><div class="err" id="pwErr"></div><button class="btn-or" type="submit" style="width:100%">Save</button></form>
       </div>
       <h4 class="mhd">App</h4><div class="mgroup">
@@ -883,7 +888,7 @@
     $('ntBody').classList.remove('bookmode'); $('ntBody').innerHTML = '<p class="note">Loading…</p>'; $('ntNext').innerHTML = ''; $('ntBarT').textContent = ''; $('ntBarSub').textContent = '';
     try {
       const d = await api('note', { id: NT.cur }, 'member');
-      if (!d.ok) { $('ntBody').innerHTML = `<div class="card"><h3 class="h3">🔒 Part of App Access</h3><p>${esc(d.msg)}</p>${d.locked ? `<a class="btn btn-or" href="#join" data-renew="${appItem()}">Get App Access · ${naira(settings().prices[appItem()])}/month</a>` : ''}</div>`; return; }
+      if (!d.ok) { $('ntBody').innerHTML = `<div class="card"><h3 class="h3">🔒 Part of App Access</h3><p>${esc(d.msg)}</p>${d.locked ? `<a class="btn btn-or" href="#join" data-renew="${appItem()}">Get App Access · ${naira(settings().prices[appItem()])} till UTME</a>` : ''}</div>`; return; }
       const n = d.note, me = meV(), canP = me && me.appActive;
       const ch = Math.max(1, ((window.SYLLABUS[n.s] || []).indexOf(n.t)) + 1), bk = bookLite(n.body, ch);
       $('ntBarSub').textContent = n.s + ' · Chapter ' + ch; $('ntBarT').textContent = titleCase(n.t); store.set('nlast', NT.cur);
@@ -1120,7 +1125,7 @@
     const lock = !me.appActive;
     // continue card
     const lt = store.get('lastTopic', null), seen = store.get('seen', {});
-    if (lock) $('dCont').innerHTML = `<a class="d5-cont" href="#join" data-renew="${appItem()}"><span class="mic c-or">${icon('lock')}</span><span class="d5-ct"><small>Unlock every topic</small><b>Get App Access · ${naira(settings().prices[appItem()])}/month</b></span><i>›</i></a>`;
+    if (lock) $('dCont').innerHTML = `<a class="d5-cont" href="#join" data-renew="${appItem()}"><span class="mic c-or">${icon('lock')}</span><span class="d5-ct"><small>Unlock every topic</small><b>Get App Access · ${naira(settings().prices[appItem()])} till UTME</b></span><i>›</i></a>`;
     else if (lt && lt.s && lt.t) {
       const done = (lt.ids || []).filter(id => seen[id]).length, tot = lt.ids && lt.ids.length || 1, pc = Math.min(100, Math.round(done / tot * 100));
       $('dCont').innerHTML = `<button type="button" class="d5-cont" data-cont><span class="mic c-or">${icon('play')}</span><span class="d5-ct"><small>Continue where you stopped</small><b>${esc(lt.s)} · ${esc(lt.t)}</b><em><i style="width:${pc}%"></i></em><small>${done} of ${tot} questions tried</small></span><i>›</i></button>`;
@@ -2294,14 +2299,18 @@
     const canAcc = PN.role === 'OWNER' || (PN.perms || []).includes('access');
     const paintList = () => {
       const q = $('stuFind').value.trim().toLowerCase();
-      $('stuList').innerHTML = d.members.filter(m => !q || (m.name + ' ' + m.id + ' 0' + m.phone).toLowerCase().includes(q)).map(m => `<div class="sess"><div><b>${esc(m.name)}</b> · ${esc(m.type === 'PREMIUM' ? m.id : showPhone(m.phone))}<small>${['PIN ' + esc(m.pin), m.type === 'PREMIUM' ? 'Class ' + (m.classActive ? 'till ' + esc(fmtD(m.classExpiry)) : 'expired') : '', m.appExpiry ? 'App ' + (m.appActive ? 'till ' + esc(fmtD(m.appExpiry)) : 'expired') : '', m.badge ? '⭐' : '', String(m.active).toUpperCase() === 'NO' ? '<b class="err">⏸ Paused</b>' : ''].filter(Boolean).join(' · ')}</small></div><button class="btn-line sm" type="button" data-macc="${esc(m.id)}">Manage</button><a class="btn btn-line sm" target="_blank" rel="noopener" href="${wa(m.phone, `Hello ${m.name.split(' ')[0]}, here is your PSA app login 🔥\n- Link: https://perpetualsuccessacademy.github.io\n- ${m.type === 'PREMIUM' ? 'Reg number: ' + m.id : 'Phone: ' + showPhone(m.phone)}\n- PIN: ${m.pin}\nKeep your PIN private.`)}">Send login</a><button class="btn-line sm" type="button" data-mpin="${esc(m.id)}" data-mname="${esc(m.name)}">New PIN</button></div>`).join('') || '<p class="note">No students yet.</p>';
+      $('stuList').innerHTML = d.members.filter(m => !q || (m.name + ' ' + m.id + ' 0' + m.phone).toLowerCase().includes(q)).map(m => `<div class="sess"><div><b>${esc(m.name)}</b> · ${esc(m.type === 'PREMIUM' ? m.id : showPhone(m.phone))}<small>${[m.hasPassword ? '✉️ ' + esc(m.email) : '⚠️ No account yet', m.type === 'PREMIUM' ? 'Class ' + (m.classActive ? 'till ' + esc(fmtD(m.classExpiry)) : 'expired') : '', m.appExpiry ? 'App ' + (m.appActive ? 'till ' + esc(fmtD(m.appExpiry)) : 'expired') : '', m.badge ? '⭐' : '', String(m.active).toUpperCase() === 'NO' ? '<b class="err">⏸ Paused</b>' : ''].filter(Boolean).join(' · ')}</small></div><button class="btn-line sm" type="button" data-macc="${esc(m.id)}">Manage</button><a class="btn btn-line sm" target="_blank" rel="noopener" href="${wa(m.phone, loginMsg(m.name, m.phone, m.hasPassword ? m.email : ''))}">Send login</a>${m.hasPassword ? `<button class="btn-line sm" type="button" data-mpin="${esc(m.id)}" data-mname="${esc(m.name)}">Reset password</button>` : ''}</div>`).join('') || '<p class="note">No students yet.</p>';
     };
     paintList(); $('stuFind').oninput = paintList;
     $('stuList').onclick = e => {
       const ac = e.target.closest('[data-macc]'); if (ac) { const m = d.members.find(x => x.id === ac.dataset.macc); if (m) openAccess(m, upd => { Object.assign(m, upd); paintList(); }, canAcc); return; }
       const b = e.target.closest('[data-mpin]'); if (!b) return;
-      confirmBox('Make a new PIN?', `${esc(b.dataset.mname)}'s old PIN will stop working. Send the new one to them privately.`, 'Make new PIN', async () => {
-        try { const r = await api('adminMemberPin', { id: b.dataset.mpin }, 'staff'); if (!r.ok) { toast(r.msg); return; } const m = d.members.find(x => x.id === r.id); if (m) m.pin = r.pin; paintList(); toast('New PIN for ' + r.name + ': ' + r.pin); } catch (err) { toast(errMsg(err)); }
+      confirmBox('Give a temporary password?', `${esc(b.dataset.mname)}'s old password will stop working. Send the new one to them privately; they can change it in Me.`, 'Make password', async () => {
+        try {
+          const r = await api('adminMemberPin', { id: b.dataset.mpin }, 'staff'); if (!r.ok) { toast(r.msg); return; }
+          const msg = `Hello ${r.name.split(' ')[0]}, here is a new password for the PSA app 🔥\n- Link: ${location.origin + location.pathname}#login\n- Email: ${r.email}\n- Password: ${r.temp}\nPlease change it in Me → Change password.`;
+          confirmBox('Temporary password', `<b style="font-size:20px;letter-spacing:2px">${esc(r.temp)}</b><br><small>For ${esc(r.email)}. Send it privately.</small>`, 'Send on WhatsApp', () => { window.open(wa(r.phone, msg), '_blank', 'noopener'); });
+        } catch (err) { toast(errMsg(err)); }
       });
     };
     drawSubs($('stuSubs'), stuSubs); subClick($('stuSubs'), $('stuErr'), () => stuSubs, v => stuSubs = v);
@@ -2340,7 +2349,7 @@
           }
         } catch (err) { $('stuRes').innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; go.disabled = false; go.textContent = 'Try again'; return; }
         box.innerHTML = `<div class="okbox" style="margin-top:12px"><b>✅ ${added.length} students added.</b> Send each their login below (WhatsApp opens with the message ready).</div>${bad.length ? `<ul class="err">${bad.map(p => `<li>Row ${p.n}${p.name ? ' (' + esc(p.name) + ')' : ''}: ${esc(p.why)}</li>`).join('')}</ul>` : ''}
-          <div class="implist">${added.map(a => `<div class="sess"><div><b>${esc(a.name)}</b><small>${esc(a.id)} · PIN ${esc(a.pin)}</small></div><a class="btn btn-or sm" target="_blank" rel="noopener" href="${wa(a.phone, loginMsg(a.name, a.id, a.pin))}" data-sent>Send login</a></div>`).join('')}</div>`;
+          <div class="implist">${added.map(a => `<div class="sess"><div><b>${esc(a.name)}</b><small>${esc(a.id)}</small></div><a class="btn btn-or sm" target="_blank" rel="noopener" href="${wa(a.phone, loginMsg(a.name, a.phone, ''))}" data-sent>Send sign-up message</a></div>`).join('')}</div>`;
         $('stuCsv').value = '';
         const m = await api('adminMembers', {}, 'staff'); if (m.ok) { d.members = m.members; paintList(); }
       };
@@ -2353,7 +2362,7 @@
         const r = await api('adminAddMember', { member: { type: ty, id: ty === 'PREMIUM' ? $('stuReg').value.trim() : '', name: $('stuName').value, phone: $('stuPhone').value, subjects: stuSubs.join(','), classExpiry: $('stuCe').value, appExpiry: $('stuAe').value, founding: $('stuFound').checked } }, 'staff');
         if (!r.ok) { $('stuErr').textContent = r.msg; return; }
         $('stuErr').textContent = '';
-        $('stuOut').innerHTML = `<div class="okbox" style="margin-top:12px"><b>✅ ${esc(r.name)} added.</b><div class="cred"><span>Login</span><b>${esc(/^\d{10}$/.test(r.id) ? showPhone(r.id) : r.id)}</b><span>PIN</span><b>${esc(r.pin)}</b></div><a class="btn btn-or sm" target="_blank" rel="noopener" href="${wa($('stuPhone').value, loginMsg(r.name, r.id, r.pin))}" style="margin-top:8px">Send login on WhatsApp</a></div>`;
+        $('stuOut').innerHTML = `<div class="okbox" style="margin-top:12px"><b>✅ ${esc(r.name)} added.</b><p class="note">They create their account with this phone number and name. Their access is already on it.</p><a class="btn btn-or sm" target="_blank" rel="noopener" href="${wa($('stuPhone').value, loginMsg(r.name, $('stuPhone').value, ''))}" style="margin-top:8px">Send sign-up message on WhatsApp</a></div>`;
         $('stuName').value = ''; $('stuPhone').value = ''; $('stuReg').value = '';
         const m = await api('adminMembers', {}, 'staff'); if (m.ok) { d.members = m.members; paintList(); }
       } catch (err) { $('stuErr').textContent = errMsg(err); }
@@ -2787,7 +2796,8 @@
     try { const r = await api('adminPost', data, 'staff'); btn.textContent = lab; if (!r.ok) { toast(r.msg); return; } toast('✅ Posted'); f.reset(); loadPub(); if (data.kind === 'banner') drawBannerList(); } catch (err) { btn.textContent = lab; toast(errMsg(err)); }
   });
 
-  const loginMsg = (name, id, pin) => `Hello ${String(name).split(' ')[0]}, welcome to the PSA app 🔥\n- Link: ${location.origin + location.pathname}#login\n- ${/^\d{10}$/.test(String(id)) ? 'Phone: ' + showPhone(id) : 'Reg number: ' + id}\n- PIN: ${pin}\nKeep your PIN private.`;
+  // Students create their own account; this message tells them how (or reminds them of their email).
+  const loginMsg = (name, phone, email) => `Hello ${String(name).split(' ')[0]}, welcome to the PSA app 🔥\n- Link: ${location.origin + location.pathname}#login\n` + (email ? `- Log in with your email: ${email}\n- Forgot your password? Tap "Forgot password" on the login page.` : `- Tap "Create account"\n- Use this phone number: ${showPhone(phone)}\n- Use the same name PSA has for you: ${name}\nYour payment is already on it.`);
   function dlCsv(name, rows) { const csv = rows.map(r => r.map(c => /[",\n]/.test(String(c)) ? '"' + String(c).replace(/"/g, '""') + '"' : c).join(',')).join('\r\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
   document.addEventListener('click', e => { const s = e.target.closest('[data-sent]'); if (s) setTimeout(() => { s.classList.remove('btn-or'); s.classList.add('btn-line'); s.textContent = '✓ Sent'; }, 300); });
   // ---------- a student's access (Owner, or roles given the 'access' permission) ----------
@@ -3046,7 +3056,7 @@
     waitBody();
     let d; try { d = await api('adminOverview', {}, 'staff'); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
     const s = d.settings || {};
-    const rows = [['utme_start', 'UTME starts', 'date'], ['utme_end', 'UTME ends', 'date'], ['jamb_mock', "JAMB's optional mock", 'date'], ['price_app', 'App Access, everyone (₦/month)', 'number'], ['price_class', 'Premium Class, 1 month (₦)', 'number'], ['price_class_2', 'Premium Class, 2 months (₦)', 'number'], ['price_class_3', 'Premium Class, 3 months (₦)', 'number'], ['price_note', 'Single topic note (₦)', 'number'], ['paystack_pk', 'Paystack PUBLIC key (pk_live_…)', 'text'], ['reg_start', 'UTME registration opens', 'date'], ['reg_end', 'UTME registration closes', 'date'], ['reg_year', 'Current set (year in new reg numbers)', 'number']];
+    const rows = [['utme_start', 'UTME starts', 'date'], ['utme_end', 'UTME ends', 'date'], ['jamb_mock', "JAMB's optional mock", 'date'], ['price_app', 'App Access, everyone (₦, once, till UTME ends)', 'number'], ['price_class', 'Premium Class, 1 month (₦)', 'number'], ['price_class_2', 'Premium Class, 2 months (₦)', 'number'], ['price_class_3', 'Premium Class, 3 months (₦)', 'number'], ['price_note', 'Single topic note (₦)', 'number'], ['paystack_pk', 'Paystack PUBLIC key (pk_live_…)', 'text'], ['reg_start', 'UTME registration opens', 'date'], ['reg_end', 'UTME registration closes', 'date'], ['reg_year', 'Current set (year in new reg numbers)', 'number']];
     body().innerHTML = `<div class="card"><h3 class="h3">Dates & prices</h3><p class="note">If JAMB changes a date, change it here and every student's countdown updates. <b>Current set:</b> new Premium students get reg numbers like PSA/UTME/<b>${esc(s.reg_year || '2027')}</b>/0001. When you start a new set, change it to the new year; numbering starts again at 0001 and old students keep their numbers.</p>${rows.map(([k, l, t]) => `<form class="setrow" data-set="${k}"><label for="set_${k}">${esc(l)}</label><input id="set_${k}" type="${t}" value="${esc(s[k] || '')}"><button class="btn-nv sm" type="submit">Save</button></form>`).join('')}</div><div class="card" id="upk"><p class="note">Loading backups…</p></div>
       <div class="card fresh"><h3 class="h3">Start fresh</h3><p class="note">Removes <b>every student and their records</b> (payments, mock attempts and results, attendance, class sessions, practice, purchases, PIN requests, access log, question reports) <b>and all mocks</b>. Keeps the question bank, notes, books, timetable, posts, staff, roles, prices and settings. A full backup copy is made first; if it can't be made, nothing is deleted.</p>
         <label class="f" for="freshIn">Type DELETE to confirm</label><div class="accrow"><input id="freshIn" autocomplete="off" placeholder="DELETE"><button type="button" class="btn-line sm danger" id="freshGo">Start fresh</button></div><div id="freshOut"></div></div>`;

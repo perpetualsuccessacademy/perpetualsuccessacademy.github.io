@@ -1756,3 +1756,5 @@ details#pinBox summary::after{content:' ▾';color:var(--or)}
 #ttPromo .promo{margin-top:12px}
 .pwform{padding:12px 14px 14px}
 #payDone .okbox p{margin:8px 0 12px}
+#signForm .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#fpwForm .h3{margin-top:0}
