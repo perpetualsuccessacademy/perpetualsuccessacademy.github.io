@@ -552,7 +552,7 @@ const API = {
     return { ok: false, msg: 'PSA now uses email and password. Tap "Create account" and use the same phone number you registered with. What you paid for stays on your account.' };
     const id = String(b.id || '').trim().toUpperCase(), pin = String(b.pin || '').trim();
     if (!id || !pin) return { ok: false, msg: 'Enter your reg number (or phone) and PIN.' };
-    if (tooManyTries_(id)) return { ok: false, msg: 'Too many wrong tries. Wait 15 minutes, or ask Miss Dumsie for your PIN.' };
+    if (tooManyTries_(id)) return { ok: false, msg: 'Too many wrong tries. Wait 15 minutes, or message Perpetual Success.' };
     processPayments_();
     const mt = tab_('Members');
     const m = findMember_(mt, id);
@@ -584,7 +584,7 @@ const API = {
         // An existing student (paid before, or added by PSA): the account is theirs if the name matches the one PSA has.
         if (String(m.PassHash || '')) return { ok: false, msg: 'This phone number already has a PSA account. Log in, or tap "Forgot password".' };
         const have = nameWords_(m.Name), typed = nameWords_(name);
-        if (have.length && !typed.some(w => have.indexOf(w) >= 0)) return { ok: false, msg: 'This phone number is already on a PSA account under another name. Please message Miss Dumsie on WhatsApp.' };
+        if (have.length && !typed.some(w => have.indexOf(w) >= 0)) return { ok: false, msg: 'This phone number is already on a PSA account under another name. Please message Perpetual Success on WhatsApp (0901 389 4715).' };
       } else {
         append_('Members', { ID: phone, Type: 'FREE', Name: name, Phone: phone, PIN: randDigits_(4), Active: 'YES', Joined: today_() });
         const fresh = tab_('Members'); mt.rows = fresh.rows; m = fresh.rows.find(r => String(r.ID) === phone);
@@ -606,10 +606,10 @@ const API = {
     const m = tab_('Members').rows.find(r => emailKey_(r.Email) === email && String(r.PassHash || ''));
     if (!m) { cache.put(nk, String(n + 1), 3600); return sent; }
     if (blocked_(m)) return sent;
-    let left = 100; try { left = MailApp.getRemainingDailyQuota(); } catch (err) { return { ok: false, msg: 'Password reset by email is not switched on yet. Please message Miss Dumsie on WhatsApp.' }; }
-    if (left < 3) return { ok: false, msg: 'Too many reset emails today. Please message Miss Dumsie on WhatsApp, or try again tomorrow.' };
+    let left = 100; try { left = MailApp.getRemainingDailyQuota(); } catch (err) { return { ok: false, msg: 'Password reset by email is not switched on yet. Please message Perpetual Success on WhatsApp (0901 389 4715).' }; }
+    if (left < 3) return { ok: false, msg: 'Too many reset emails today. Please message Perpetual Success on WhatsApp (0901 389 4715), or try again tomorrow.' };
     const code = randDigits_(6);
-    try { sendResetMail_(email, String(m.Name), code); } catch (err) { return { ok: false, msg: 'We could not send the email. Please try again, or message Miss Dumsie.' }; }
+    try { sendResetMail_(email, String(m.Name), code); } catch (err) { return { ok: false, msg: 'We could not send the email. Please try again, or message Perpetual Success on WhatsApp (0901 389 4715).' }; }
     cache.put(k, JSON.stringify({ h: hash_(code + ':' + email), t: 0 }), 900);
     cache.put(nk, String(n + 1), 3600);
     return sent;
@@ -628,7 +628,7 @@ const API = {
     }
     cache.remove(k);
     const mt = tab_('Members'), m = mt.rows.find(r => emailKey_(r.Email) === email && String(r.PassHash || ''));
-    if (!m || blocked_(m)) return { ok: false, msg: 'Account not found. Please message Miss Dumsie.' };
+    if (!m || blocked_(m)) return { ok: false, msg: 'Account not found. Please message Perpetual Success on WhatsApp (0901 389 4715).' };
     setPassword_(mt, m, email, pw);
     return { ok: true, token: sign_({ k: String(m.ID), r: 'member', x: Date.now() + 60 * 86400000 }), me: memberView_(m) };
   },
@@ -667,10 +667,10 @@ const API = {
     processPayments_();
     const phone = phoneKey_(b.phone), claim = hash_(b.claim || '');
     const mine = tab_('Payments').rows.filter(r => phoneKey_(r.Phone) === phone && String(r.Claim) === claim);
-    if (!mine.length) return { ok: false, msg: 'No payment from this phone on this device. If you paid on another phone, message Miss Dumsie.' };
+    if (!mine.length) return { ok: false, msg: 'No payment from this phone on this device. If you paid on another phone, message Perpetual Success on WhatsApp (0901 389 4715).' };
     const last = mine[mine.length - 1];
     if (!String(last.Status)) return { ok: true, status: 'pending' };
-    if (/^REJECTED/.test(String(last.Status))) return { ok: false, msg: 'Miss Dumsie could not confirm this payment. Please message her with your receipt.' };
+    if (/^REJECTED/.test(String(last.Status))) return { ok: false, msg: 'PSA could not confirm this payment. Please message Perpetual Success on WhatsApp (0901 389 4715) with your receipt.' };
     const m = findMember_(tab_('Members'), phone);
     if (!m) return { ok: true, status: 'pending' };
     return { ok: true, status: 'done', id: String(m.ID), pin: String(m.PIN), name: String(m.Name), type: String(m.Type) };
@@ -682,10 +682,10 @@ const API = {
     if (!id) return { ok: false, msg: 'Type your reg number or phone number.' };
     if (typed.length < 3) return { ok: false, msg: 'Type your full name.' };
     const cache = CacheService.getScriptCache(), ck = 'pinreq_' + (phoneKey_(id).length === 10 ? phoneKey_(id) : id), n = Number(cache.get(ck) || 0), all = Number(cache.get('pinreq_all') || 0);
-    if (n >= 3 || all >= 60) return { ok: false, msg: 'Too many requests. Please message Miss Dumsie on WhatsApp instead.' };
+    if (n >= 3 || all >= 60) return { ok: false, msg: 'Too many requests. Please message Perpetual Success on WhatsApp (0901 389 4715) instead.' };
     cache.put(ck, String(n + 1), 21600); cache.put('pinreq_all', String(all + 1), 3600);
     const m = findMember_(tab_('Members'), id);
-    if (!m) return { ok: false, msg: 'We could not find a student with that reg number or phone. Check it, or message Miss Dumsie.' };
+    if (!m) return { ok: false, msg: 'We could not find a student with that reg number or phone. Check it, or message Perpetual Success on WhatsApp (0901 389 4715).' };
     if (blocked_(m)) return { ok: false, msg: 'This account is paused. Please contact PSA.' };
     ensureTab_('PinRequests');
     if (tab_('PinRequests').rows.some(r => String(r.MemberID) === String(m.ID) && !String(r.Status))) return { ok: true, already: true };

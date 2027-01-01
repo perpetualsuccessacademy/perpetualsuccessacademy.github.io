@@ -263,7 +263,7 @@
 
   // ---------- login ----------
   function drawLogin() {
-    $('fpwDumsie').href = wa(C.contacts.dsa.phone, 'Hello Miss Dumsie, I cannot log in to the PSA app. My name is ');
+    $('fpwDumsie').href = wa(C.contacts.ceo.phone, 'Hello Perpetual Success, I cannot log in to the PSA app. My name is ');
     acTab(S.wantSignup ? 'up' : 'in'); S.wantSignup = false;
   }
   function acTab(k) {
@@ -399,7 +399,7 @@
     $('payMonthsBox').classList.toggle('hide', once);
     const me = meV(), pk = paystackKey() && !S.preview;
     $('payStack').classList.toggle('hide', !pk);
-    $('payBankBtn').textContent = pk ? 'Pay by bank transfer to Miss Dumsie instead' : 'Continue to bank transfer';
+    $('payBankBtn').textContent = pk ? 'Pay by bank transfer instead' : 'Continue to bank transfer';
     $('payBankBtn').className = pk ? 'btn-line' : 'btn-or';
     $('payEmailBox').classList.toggle('hide', !pk || !!(me && me.email));
   }
@@ -479,8 +479,8 @@
     $('payAmt').textContent = naira(last.amount);
     $('payWhat').textContent = last.label + (oneOff(last.item) ? '' : last.item === 'APP' ? ' · till UTME ends' : ' · ' + last.months + ' month' + (last.months > 1 ? 's' : ''));
     $('payBank').innerHTML = bankRows();
-    $('payWa').href = wa(C.contacts.dsa.phone, `Hello Miss Dumsie, I just paid ${naira(last.amount)} for PSA ${last.label}${oneOff(last.item) ? '' : last.item === 'APP' ? ' (till UTME ends)' : ' (' + last.months + ' month' + (last.months > 1 ? 's' : '') + ')'}.\nName: ${last.name}\nPhone: ${last.phone}\nMy receipt is attached.`);
-    const clsMsg = `Hello Perpetual Success, I've made payment of ${naira(last.amount)} to Miss Dumsie's account for the PSA ${last.label}${oneOff(last.item) ? '' : last.item === 'APP' ? ' (till UTME ends)' : ' (' + last.months + ' month' + (last.months > 1 ? 's' : '') + ')'}.\nName: ${last.name}\nPhone: ${last.phone}`;
+    $('payWa').href = wa(C.contacts.ceo.phone, `Hello Perpetual Success, I just paid ${naira(last.amount)} for PSA ${last.label}${oneOff(last.item) ? '' : last.item === 'APP' ? ' (till UTME ends)' : ' (' + last.months + ' month' + (last.months > 1 ? 's' : '') + ')'}.\nName: ${last.name}\nPhone: ${last.phone}\nMy receipt is attached.`);
+    const clsMsg = `Hello Perpetual Success, I've made payment of ${naira(last.amount)} by bank transfer for the PSA ${last.label}${oneOff(last.item) ? '' : last.item === 'APP' ? ' (till UTME ends)' : ' (' + last.months + ' month' + (last.months > 1 ? 's' : '') + ')'}.\nName: ${last.name}\nPhone: ${last.phone}`;
     $('payCeo').innerHTML = last.item === 'CLASS' || last.item === 'CLASS_APP' ? `<a class="btn btn-line" style="width:100%;margin-top:8px" href="${wa(C.contacts.ceo.phone, clsMsg)}" target="_blank" rel="noopener">Also tell Perpetual Success you've paid</a>` : '';
     $('payStatus').innerHTML = C.apiUrl === 'demo' ? `<button class="btn-line sm" type="button" id="demoTick">Demo only: tick the box as Miss Dumsie</button>` : '';
     if ($('demoTick')) $('demoTick').onclick = () => { window.PSA_DEMO.tick(last.name); toast('Ticked. Now tap "Check my payment".'); };
@@ -499,7 +499,7 @@
     try {
       const d = await api('checkPay', { phone: last.phone, claim: claim() });
       if (!d.ok) { $('payStatus').innerHTML = `<p class="err">${esc(d.msg)}</p>`; return; }
-      if (d.status === 'pending') { $('payStatus').innerHTML = `<div class="pend">⏳ <b>Not confirmed yet.</b> Miss Dumsie will confirm once she sees your payment. Check again in a little while.</div>`; return; }
+      if (d.status === 'pending') { $('payStatus').innerHTML = `<div class="pend">⏳ <b>Not confirmed yet.</b> PSA will confirm once the payment is seen. Check again in a little while.</div>`; return; }
       last.done = true; store.set('lastPay', last);
       $('payStatus').innerHTML = `<div class="okbox"><b>✅ Payment confirmed!</b><div class="cred"><span>${d.type === 'PREMIUM' ? 'Reg number' : 'Login'}</span><b>${esc(d.id.length === 10 && /^\d+$/.test(d.id) ? showPhone(d.id) : d.id)}</b><span>PIN</span><b>${esc(d.pin)}</b></div><p class="note">Write these down or screenshot them.</p><button class="btn-or" type="button" id="payLogin" style="width:100%">Log in now</button></div>`;
       $('payLogin').onclick = async () => {
@@ -700,7 +700,7 @@
       <h4 class="mhd">App</h4><div class="mgroup">
         ${mrow(isDark() ? 'sun' : 'moon', 'c-nv', 'Dark mode', 'Easier on the eyes at night', 'data-theme-row', `<label class="sw" onclick="event.stopPropagation()"><input type="checkbox" id="themeSw" ${isDark() ? 'checked' : ''} aria-label="Dark mode"><i></i></label>`)}
         ${standalone ? '' : mrow('phone', 'c-or', 'Install the PSA app', 'Put PSA on your home screen', 'data-install')}
-        ${mrow('chat', 'c-gr', 'Contact PSA', 'WhatsApp Miss Dumsie', `href="${wa(C.contacts.dsa.phone, 'Hello Miss Dumsie, this is ' + me.name + '. ')}" target="_blank" rel="noopener"`)}
+        ${mrow('chat', 'c-gr', 'Contact PSA', 'WhatsApp Perpetual Success', `href="${wa(C.contacts.ceo.phone, 'Hello Perpetual Success, this is ' + me.name + '. ')}" target="_blank" rel="noopener"`)}
         ${mrow('out', 'c-rd', 'Log out', '', 'data-act="logout"', '')}
       </div>`;
   }
@@ -1214,10 +1214,10 @@
     a = a || { total: 0, attended: 0, pct: null, missedRow: 0, streak: 0, recent: [], openNow: [] };
     const open = (a.openNow || []).map(o => `<div class="live ${o.checked ? 'done' : ''}"><span>${o.checked ? '✅' : '🟢'} <b>${esc(o.subject)}</b> · ${esc(o.slot)}</span><span>${o.checked ? 'Checked in' : 'Class on now'}</span></div>`).join('');
     let warn = '';
-    const dsa = wa(C.contacts.dsa.phone, `Hello Miss Dumsie, this is ${me.name} (${me.id}). I missed class because `);
-    if (a.missedRow >= 5) warn = `<div class="alert bad"><span><b>⚠️ You've missed ${a.missedRow} classes in a row.</b> Your UTME is almost here. Don't continue this way.</span><a class="btn btn-cr sm" href="${dsa}" target="_blank" rel="noopener">Talk to Miss Dumsie</a></div>`;
-    else if (a.missedRow >= 3) warn = `<div class="alert bad"><span><b>⚠️ You've missed ${a.missedRow} classes in a row.</b> Please don't fall behind. If something is wrong, tell us.</span><a class="btn btn-cr sm" href="${dsa}" target="_blank" rel="noopener">Message Miss Dumsie</a></div>`;
-    else if (a.missedRow >= 1 && a.last) warn = `<div class="alert soft"><span>You missed <b>${esc(a.last.subject)}</b> (${esc(fmtD(a.last.date))}). If anything is wrong, message Miss Dumsie, our Director of Students' Affairs.</span><a class="btn btn-nv sm" href="${dsa}" target="_blank" rel="noopener">Message her</a></div>`;
+    const dsa = wa(C.contacts.ceo.phone, `Hello Perpetual Success, this is ${me.name} (${me.id}). I missed class because `);
+    if (a.missedRow >= 5) warn = `<div class="alert bad"><span><b>⚠️ You've missed ${a.missedRow} classes in a row.</b> Your UTME is almost here. Don't continue this way.</span><a class="btn btn-cr sm" href="${dsa}" target="_blank" rel="noopener">Talk to Perpetual Success</a></div>`;
+    else if (a.missedRow >= 3) warn = `<div class="alert bad"><span><b>⚠️ You've missed ${a.missedRow} classes in a row.</b> Please don't fall behind. If something is wrong, tell us.</span><a class="btn btn-cr sm" href="${dsa}" target="_blank" rel="noopener">Message Perpetual Success</a></div>`;
+    else if (a.missedRow >= 1 && a.last) warn = `<div class="alert soft"><span>You missed <b>${esc(a.last.subject)}</b> (${esc(fmtD(a.last.date))}). If anything is wrong, message Perpetual Success.</span><a class="btn btn-nv sm" href="${dsa}" target="_blank" rel="noopener">Message her</a></div>`;
     return `<div class="card attend"><h3 class="h3">Class check-in</h3>
       ${open}
       <form id="ciForm" class="ci"><input id="ciCode" inputmode="numeric" maxlength="4" placeholder="4-digit code" aria-label="Class code" autocomplete="off"><button class="btn-or" type="submit">Check in</button></form>
@@ -2377,7 +2377,7 @@
     const waL = (p, msg) => `<a class="btn btn-line sm" href="${wa(p, msg)}" target="_blank" rel="noopener">WhatsApp</a>`;
     body().innerHTML = `<div class="kpis"><div><b>${d.counts.premium}</b><span>active Premium</span></div><div><b>${d.counts.app}</b><span>active App Access</span></div><div><b>${d.pending.length}</b><span>payments waiting</span></div><div><b>${d.counts.questions}</b><span>bank questions</span></div></div>
       <div class="grid2" style="align-items:start;margin-top:18px">
-        <div class="card"><h3 class="h3">Payments waiting for Miss Dumsie</h3><p class="note">She approves them in the Payments tab here (or ticks the box in the sheet) after checking the account.</p>${PN.role === 'OWNER' || (PN.perms || []).includes('pay') ? '<button type="button" class="btn-nv sm" data-goto="pay" style="margin-bottom:8px">Open Payments</button>' : ''}${d.pending.map(p => `<div class="sess"><div><b>${esc(p.name)}</b> · ${naira(p.amount)}<small>${esc(p.item)} · ${esc(showPhone(p.phone))} · ${esc(fmtT(p.time))}</small></div></div>`).join('') || '<p class="note">Nothing waiting.</p>'}</div>
+        <div class="card"><h3 class="h3">Payments waiting for approval</h3><p class="note">She approves them in the Payments tab here (or ticks the box in the sheet) after checking the account.</p>${PN.role === 'OWNER' || (PN.perms || []).includes('pay') ? '<button type="button" class="btn-nv sm" data-goto="pay" style="margin-bottom:8px">Open Payments</button>' : ''}${d.pending.map(p => `<div class="sess"><div><b>${esc(p.name)}</b> · ${naira(p.amount)}<small>${esc(p.item)} · ${esc(showPhone(p.phone))} · ${esc(fmtT(p.time))}</small></div></div>`).join('') || '<p class="note">Nothing waiting.</p>'}</div>
         <div class="card"><h3 class="h3">Missed 3+ classes in a row</h3>${d.atRisk.map(a => `<div class="sess"><div><b>${esc(a.name)}</b> · ${esc(a.id)}<small>Missed ${a.missedRow} in a row · attendance ${a.pct == null ? '–' : a.pct + '%'}</small></div>${waL(a.phone, `Hello ${a.name.split(' ')[0]}, this is PSA. We noticed you've missed ${a.missedRow} classes in a row. Is everything okay?`)}</div>`).join('') || '<p class="note">Everyone is attending. 🔥</p>'}</div>
         <div class="card"><h3 class="h3">Expiring in 3 days</h3>${d.expiring.map(a => `<div class="sess"><div><b>${esc(a.name)}</b><small>${a.classExpiry ? 'Class ' + esc(fmtD(a.classExpiry)) : ''} ${a.appExpiry ? '· App ' + esc(fmtD(a.appExpiry)) : ''}</small></div>${waL(a.phone, `Hello ${a.name.split(' ')[0]}, your PSA plan ends soon. Renew in the app so nothing locks. 🔥`)}</div>`).join('') || '<p class="note">None.</p>'}</div>
         <div class="card"><h3 class="h3">JAMB date news to check</h3><p class="note">Automatic news that may mean a JAMB date changed. If it's true, update the date in Settings and every countdown changes.</p>${(d.dateNews || []).map(n => `<div class="sess"><div><b>${esc(n.title)}</b><small>${esc(n.source)} · ${esc(fmtD(n.time))}</small></div>${/^https:/.test(n.link) ? `<a class="btn btn-line sm" href="${esc(n.link)}" target="_blank" rel="noopener">Read</a>` : ''}</div>`).join('') || '<p class="note">Nothing new about dates.</p>'}</div>
