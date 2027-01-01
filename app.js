@@ -191,13 +191,16 @@
     return main + reg + (jm > 0 ? `<em>JAMB's optional mock: ${esc(fmtD(st.jambMock))} (${jm} days)</em>` : '') + `<em class="fine">If JAMB changes any date, PSA updates it here.</em>`;
   }
   function ytId(url) { const m = String(url).match(/(?:youtu\.be\/|v=|shorts\/|embed\/|live\/)([\w-]{6,})/); return m ? m[1] : ''; }
+  /** Link attributes for a video: videos uploaded into the app play inside it, YouTube ones open YouTube. */
+  function vidAttrs(v) { return v.drive ? `href="#videos" data-play="${esc(v.id)}"` : `href="${esc(v.url)}" target="_blank" rel="noopener"`; }
+  function vidThumb(v) { const id = ytId(v.url); return v.drive ? `<img src="https://drive.google.com/thumbnail?id=${esc(v.drive)}&sz=w640" alt="" loading="lazy" onerror="this.remove()">` : id ? `<img src="https://i.ytimg.com/vi/${esc(id)}/hqdefault.jpg" alt="" loading="lazy">` : ''; }
   function drawBanners(p) {
     const z = $('bannerZone'), out = [];
     if (C.apiUrl === 'demo' && p !== 'exam') out.push(`<div class="banner demo"><span><b>DEMO</b> · Pretend data. Premium: <b>PSA/UTME/2027/0001</b> PIN <b>1234</b> · App: <b>0809 111 2222</b> PIN <b>5678</b> · Staff: <b>CEO</b> 999999, <b>AYODELE</b> 333333</span><button class="btn-cr sm" type="button" id="demoReset">Reset demo</button></div>`);
     if (p !== 'exam') {
       const v = S.pub && S.pub.videos && S.pub.videos[0];
       const seen = store.get('vidSeen', '');
-      if (v && p !== 'dash' && !APP5.includes(p) && Date.now() - v.time < 3 * 86400000 && seen !== v.url) out.push(`<div class="banner red"><span>🔴 <b>New video:</b> ${esc(v.title)}</span><span><a class="btn btn-cr sm" href="${esc(v.url)}" target="_blank" rel="noopener" data-vid="${esc(v.url)}">Watch</a><button class="x" type="button" data-vid="${esc(v.url)}" aria-label="Dismiss">×</button></span></div>`);
+      if (v && p !== 'dash' && !APP5.includes(p) && Date.now() - v.time < 3 * 86400000 && seen !== (v.drive || v.url)) out.push(`<div class="banner red"><span>🔴 <b>New video:</b> ${esc(v.title)}</span><span><a class="btn btn-cr sm" ${vidAttrs(v)} data-vid="${esc(v.drive || v.url)}">Watch</a><button class="x" type="button" data-vid="${esc(v.drive || v.url)}" aria-label="Dismiss">×</button></span></div>`);
       const me = meV();
       const h = lagosHour(), mi = lagosMin();
       if (me && me.classActive && ((h === 22 && mi >= 45) || h === 23)) out.push(`<div class="banner nv"><span>🔥 <b>Don't forget your night study tonight.</b> Quiet hours are golden hours.</span></div>`);
@@ -851,7 +854,7 @@
         if (block === 'answers') out.push('<details class="bk-ans"><summary>Show the answers</summary>');
         else if (block === 'revision') out.push('<aside class="bx kp"><div class="bxh">Quick Revision</div>');
         else if (/expects/i.test(t)) out.push('<aside class="bx lo"><div class="bxh">Learning Objectives</div><p class="bxs">By the end of this chapter you should be able to:</p>');
-        else if (/trap/i.test(t)) out.push('<aside class="bx tr"><div class="bxh">Exam Tips: Common Mistakes</div>');
+        else if (/trap/i.test(t)) out.push('<aside class="bx tr"><div class="bxh">JAMB loves this ★ Common mistakes</div>');
         else out.push(`<aside class="bx gen"><div class="bxh">${inline(t)}</div>`);
         return;
       }
@@ -911,9 +914,9 @@
       const nx = (NT.list || []).filter(x => x.s === n.s && x.id !== NT.cur).map(x => ({ x, k: (window.SYLLABUS[n.s] || []).indexOf(x.t) })).filter(o => o.k > ch - 1).sort((a, b) => a.k - b.k)[0];
       $('ntNext').innerHTML = nx ? `<button type="button" class="n5-cont n5-nx" data-nid="${esc(nx.x.id)}"><span class="mic c-bl">${icon('note')}</span><span class="n5-ct"><small>Next topic</small><b>${esc(nx.x.t)}</b><small>${noteMins(nx.x)} min read</small></span><i>›</i></button>` : '';
       $('ntBody').classList.add('bookmode');
-      $('ntBody').innerHTML = `<div class="bookpg" id="bookPg">
+      $('ntBody').innerHTML = `<div class="bookpg nbk" id="bookPg">
         <div class="bk-run"><span>PSA · UTME Detailed Notes</span><span>${esc(n.s)}</span></div>
-        <header class="bk-chap"><div class="bk-num">Chapter ${ch}</div><h1>${esc(titleCase(n.t))}</h1><div class="bk-sub">${esc(n.s)} · Perpetual Success Academy</div></header>
+        <header class="bk-chap"><div class="bk-num">${esc(n.s)} · Chapter ${ch}</div><h1>${esc(titleCase(n.t))}</h1><div class="bk-sub">${Math.max(1, Math.round(String(n.body || "").split(/\s+/).length / 200))} min read · Perpetual Success Academy</div></header>
         ${bk.toc.length ? `<nav class="bk-toc"><b>In this chapter</b><ol>${bk.toc.map(([no, t, id]) => `<li><a href="#" data-sec="${id}"><span>${no}</span> ${esc(t.replace(/\*\*/g, ''))}</a></li>`).join('')}</ol></nav>` : ''}
         ${bk.html}
         <div class="bk-end">— Perpetual Success Academy —</div></div>
@@ -1184,7 +1187,7 @@
     const q = dailyQ(), dst = store.get('daily', { ans: {} }), answered = dst.ans && dst.ans[lagosYmd()] != null;
     rows.push(row('star', 'c-or', 'Question of the day', esc(q.s) + (answered ? ' · done for today ✓' : ' · keep your streak alive'), 'data-drop="dDaily"', answered ? '' : 'Answer'));
     const v = S.pub && S.pub.videos && S.pub.videos[0];
-    if (v && Date.now() - v.time < 4 * 86400000) rows.push(row('play', 'c-rd', 'New video', esc(v.title), `href="${esc(v.url)}" target="_blank" rel="noopener"`, 'Watch'));
+    if (v && Date.now() - v.time < 4 * 86400000) rows.push(row('play', 'c-rd', 'New video', esc(v.title), vidAttrs(v), 'Watch'));
     if (nw[0]) rows.push(row('news', 'c-sk', 'JAMB news', esc(nw[0].title), 'href="#news"'));
     $('dToday').innerHTML = rows.join('');
     $('dAttend').innerHTML = attendBox(me, S.me.attendance);
@@ -2386,8 +2389,10 @@
     }
   });
   function vidCard(v) {
-    const id = ytId(v.url);
-    return `<a class="vid" href="${esc(v.url)}" target="_blank" rel="noopener"><div class="th">${id ? `<img src="https://i.ytimg.com/vi/${esc(id)}/hqdefault.jpg" alt="" loading="lazy">` : ''}<span>▶</span></div><b>${esc(v.title)}</b><small>${v.time ? esc(fmtD(v.time)) : ''}${Date.now() - v.time < 3 * 86400000 ? ' · <i>NEW</i>' : ''}</small></a>`;
+    return `<a class="vid" ${vidAttrs(v)}><div class="th">${vidThumb(v)}<span>▶</span>${v.drive ? '<em class="vid-in">In the app</em>' : ''}</div><b>${esc(v.title)}</b><small>${v.time ? esc(fmtD(v.time)) : ''}${Date.now() - v.time < 3 * 86400000 ? ' · <i>NEW</i>' : ''}</small></a>`;
+  }
+  function vidWithComments(v) {
+    return `<div class="vidc">${vidCard(v)}<button type="button" class="btn-line sm vcm-btn" data-vcm="${esc(v.id)}">💬 Comments</button><div class="vcm hide" id="vcm_${esc(v.id)}"></div></div>`;
   }
   async function drawVideos() {
     if (S.tok) loadMe().then(() => { if (location.hash === '#videos') paintVideos(); });
@@ -2395,17 +2400,16 @@
   }
   function paintVideos() {
     const gen = (S.pub && S.pub.videos) || [], prem = (S.me && S.me.premiumVideos) || [];
-    const me = meV();
-    $('vidPrem').innerHTML = me && me.classActive ? `<h2 class="h2" style="font-size:34px">Premium class videos</h2><p class="note">Watch, then ask questions or say thanks in the comments. Tutors reply here.</p><div class="vids">${prem.length ? prem.map(v => `<div class="vidc">${vidCard(v)}<button type="button" class="btn-line sm vcm-btn" data-vcm="${esc(v.id)}">💬 Comments</button><div class="vcm hide" id="vcm_${esc(v.id)}"></div></div>`).join('') : '<p class="note">Premium class videos will show here.</p>'}</div>` : (me ? `<div class="card vid-lock"><b>🎥 Premium class videos</b><p class="note">Premium Class students watch class recordings here and comment under them.</p><a class="btn btn-or sm" href="#join" data-renew="CLASS">Join Premium Class</a></div>` : '');
-    $('vidList').innerHTML = (gen.length ? gen.map(vidCard).join('') : '<p class="note">Our latest YouTube lessons will show here.</p>') ;
-    $('vidList').insertAdjacentHTML('afterend', '');
+    const me = meV(), canCm = !!(S.tok && me);
+    $('vidPrem').innerHTML = me && me.classActive ? `<h2 class="h2" style="font-size:34px">Premium class videos</h2><p class="note">Watch, then ask questions or say thanks in the comments. Tutors reply here.</p><div class="vids">${prem.length ? prem.map(vidWithComments).join('') : '<p class="note">Premium class videos will show here.</p>'}</div>` : (me ? `<div class="card vid-lock"><b>🎥 Premium class videos</b><p class="note">Premium Class students watch class recordings here and comment under them.</p><a class="btn btn-or sm" href="#join" data-renew="CLASS">Join Premium Class</a></div>` : '');
+    $('vidList').innerHTML = (gen.length ? gen.map(canCm ? vidWithComments : vidCard).join('') : '<p class="note">Our latest lessons will show here.</p>');
   }
   function cmList(list) {
     return list.length ? list.map(c => `<div class="cm ${c.staff ? 'staff' : ''} ${c.mine ? 'mine' : ''}"><b>${esc(c.name)}${c.staff ? ' <i>Tutor</i>' : ''}</b><p>${esc(c.text)}</p><small>${c.time ? esc(fmtT(c.time)) : ''}</small></div>`).join('') : '<p class="note">No comments yet. Be the first.</p>';
   }
-  async function openComments(id) {
-    const box = $('vcm_' + id); if (!box) return;
-    if (!box.classList.contains('hide')) { box.classList.add('hide'); return; }
+  async function openComments(id, boxEl) {
+    const box = boxEl || $('vcm_' + id); if (!box) return;
+    if (!boxEl && !box.classList.contains('hide')) { box.classList.add('hide'); return; }
     box.classList.remove('hide'); box.innerHTML = '<p class="note">Loading comments…</p>';
     try {
       const d = await api('videoComments', { id }, 'member');
@@ -2414,15 +2418,42 @@
     } catch (err) { box.innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; }
   }
   $('vidPrem').addEventListener('click', e => { const b = e.target.closest('[data-vcm]'); if (b) openComments(b.dataset.vcm); const r = e.target.closest('[data-renew]'); if (r) { S.plan = 'CLASS'; S.joinItem = null; } });
-  $('vidPrem').addEventListener('submit', async e => {
-    const f = e.target.closest('[data-vcf]'); if (!f) return;
+  $('vidList').addEventListener('click', e => { const b = e.target.closest('[data-vcm]'); if (b) openComments(b.dataset.vcm); });
+  // ---------- in-app video player (videos uploaded into the app) ----------
+  function findVid(id) { return [].concat((S.pub && S.pub.videos) || [], (S.me && S.me.premiumVideos) || []).find(v => v.id === id); }
+  function closePlayer() { const p = $('vPlayer'); if (p) { p.remove(); document.body.style.overflow = ''; } }
+  function openPlayer(v) {
+    closePlayer();
+    const me = meV(), canCm = !!(S.tok && me) && (v.audience !== 'PREMIUM' || me.classActive);
+    const el = document.createElement('div'); el.id = 'vPlayer'; el.className = 'vplayer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', v.title);
+    el.innerHTML = `<div class="vp-top"><button type="button" class="vp-x" aria-label="Close video">✕</button><b>${esc(v.title)}</b></div>
+      <div class="vp-frame"><iframe src="https://drive.google.com/file/d/${esc(v.drive)}/preview" allow="autoplay; fullscreen" allowfullscreen title="${esc(v.title)}"></iframe><div class="vp-cover" aria-hidden="true"></div></div>
+      <div class="vp-body"><p class="note vp-tip">If the video says it is still being processed, it was just uploaded: try again in a few minutes.</p>${canCm ? '<h3 class="vp-h">💬 Comments</h3><div class="vcm vp-cm"></div>' : (S.tok ? '' : '<p class="note">Log in to see and write comments.</p>')}</div>`;
+    document.body.appendChild(el); document.body.style.overflow = 'hidden';
+    el.querySelector('.vp-x').onclick = closePlayer;
+    const cm = el.querySelector('.vp-cm'); if (cm) { cm.id = 'vpc_' + v.id; openComments(v.id, cm); }
+  }
+  document.addEventListener('click', e => {
+    const a = e.target.closest('[data-play]'); if (!a) return;
     e.preventDefault();
+    const v = findVid(a.dataset.play); if (!v) { toast('Open Videos to watch it.'); location.hash = '#videos'; return; }
+    if (a.dataset.vid) store.set('vidSeen', a.dataset.vid);
+    openPlayer(v);
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('vPlayer')) closePlayer(); });
+  window.addEventListener('hashchange', closePlayer);
+  document.addEventListener('submit', async e => {
+    const f = e.target.closest('#vidList [data-vcf], #vPlayer [data-vcf]'); if (!f) return;
+    e.preventDefault(); postComment(f);
+  });
+  async function postComment(f) {
     if (S.preview) { toast('Student view: comments are not saved. Reply from Admin → Posts.'); return; }
     const ta = f.querySelector('textarea'), text = ta.value.trim(); if (text.length < 2) return;
     const btn = f.querySelector('button'); btn.disabled = true;
     try { const d = await api('videoComment', { id: f.dataset.vcf, text }, 'member'); if (!d.ok) { toast(d.msg); } else { f.previousElementSibling.innerHTML = cmList(d.comments); ta.value = ''; } } catch (err) { toast(errMsg(err)); }
     btn.disabled = false;
-  });
+  }
+  $('vidPrem').addEventListener('submit', e => { const f = e.target.closest('[data-vcf]'); if (!f) return; e.preventDefault(); postComment(f); });
   function newsItem(n) {
     const src = n.source && n.source !== 'PSA' ? n.source : 'PSA';
     const link = /^https:\/\//.test(n.link || '') ? `<a class="nlink" href="${esc(n.link)}" target="_blank" rel="noopener">Read the full story on ${esc(src)} →</a>` : '';
@@ -3212,24 +3243,83 @@
   }
   document.addEventListener('click', async e => { const b = e.target.closest('[data-bend]'); if (!b) return; try { const r = await api('adminBannerEnd', { id: b.dataset.bend }, 'staff'); if (r.ok) { toast('Banner removed'); loadPub(); drawBannerList(); } else toast(r.msg); } catch (err) { toast(errMsg(err)); } });
   function pPosts() {
-    setTimeout(drawAutoNews, 0); setTimeout(drawBannerList, 0);
+    setTimeout(drawAutoNews, 0); setTimeout(drawBannerList, 0); setTimeout(drawVidMine, 0);
     const today = lagosYmd();
     body().innerHTML = `<div class="grid2" style="align-items:start">
-      <form class="card" data-post="video"><h3 class="h3">Add a YouTube video</h3><label class="f">Title</label><input name="title" required><label class="f">YouTube link</label><input name="url" placeholder="https://youtu.be/…" required><label class="f">Who sees it</label><select name="audience"><option value="GENERAL">Everyone (new-video banner shows)</option><option value="PREMIUM">Premium Class students only</option></select><button class="btn-or" type="submit">Post video</button></form>
+      <div class="card" id="vidAdd"><h3 class="h3">Add a video</h3>
+        <div class="seg" id="vaMode" role="tablist"><button type="button" class="on" data-va="up">📤 Upload a video</button><button type="button" data-va="yt">▶ YouTube link</button></div>
+        <form id="vaUp" style="margin-top:10px"><p class="note">The video goes into the app itself. Students watch it inside PSA and comment under it. Up to 1.5 GB; smaller uploads faster (export at 720p if you can).</p>
+          <label class="f" for="vaTitle">Title</label><input id="vaTitle" maxlength="150" required placeholder="e.g. Projectile motion: class 3">
+          <label class="f" for="vaAud">Who sees it</label><select id="vaAud"><option value="GENERAL">Everyone (new-video banner shows)</option><option value="PREMIUM">Premium Class students only</option></select>
+          <label class="f" for="vaFile">Video file</label><input id="vaFile" type="file" accept="video/*" required>
+          <div class="bkst note" id="vaSt"></div><div class="vabar hide" id="vaBar"><i></i></div>
+          <button class="btn-or" type="submit" id="vaGo" style="margin-top:8px">Upload video</button></form>
+        <form class="hide" data-post="video" id="vaYt" style="margin-top:10px"><label class="f">Title</label><input name="title" required><label class="f">YouTube link</label><input name="url" placeholder="https://youtu.be/…" required><label class="f">Who sees it</label><select name="audience"><option value="GENERAL">Everyone (new-video banner shows)</option><option value="PREMIUM">Premium Class students only</option></select><button class="btn-or" type="submit">Post video</button></form>
+      </div>
+      <div class="card" id="vidMine"><h3 class="h3">Your videos</h3><p class="note">Loading…</p></div>
       <form class="card" data-post="banner"><h3 class="h3">Add a dashboard banner</h3><p class="note">Shows on every student's dashboard (the sliding cards) until the end date. Good for offers, mock reminders and greetings.</p><label class="f">Title</label><input name="title" maxlength="80" required placeholder="e.g. PSA Mock 2 is this Sunday"><label class="f">Text (optional)</label><input name="text" maxlength="200" placeholder="e.g. Opens 3pm. Results at 11pm."><label class="f">Button link (optional)</label><input name="link" placeholder="#mock or https://…"><label class="f">Show until</label><input name="until" type="date"><label class="f">Colour</label><select name="color"><option value="or">Orange</option><option value="nv">Navy</option><option value="gr">Green</option><option value="pu">Purple</option><option value="rd">Red</option></select><button class="btn-or" type="submit">Add banner</button><div id="bannerList" style="margin-top:12px"></div></form>
       <div class="card" id="autoNews"><h3 class="h3">Automatic JAMB news</h3><p class="note">Loading…</p></div>
       <form class="card" data-post="news"><h3 class="h3">Post JAMB news</h3><label class="f">Headline</label><input name="title" required><label class="f">Details</label><textarea name="body" rows="4"></textarea><button class="btn-or" type="submit">Post news</button></form>
       <form class="card" data-post="message"><h3 class="h3">Morning message or greeting</h3><p class="note">Replaces the automatic message for that day.</p><label class="f">Date</label><input name="date" type="date" value="${today}"><label class="f">Type</label><select name="type"><option value="MORNING">Morning message</option><option value="GREETING">Special greeting (holiday, Sallah, a student's win)</option></select><label class="f">Message</label><textarea name="text" rows="3" required></textarea><button class="btn-or" type="submit">Save message</button></form>
       <div class="card"><h3 class="h3">PSA books</h3><p>Books and Perpetual Materials are managed in the Books tab: add, upload, price and put on sale.</p><button type="button" class="btn-nv sm" data-goto="books">Open Books</button></div>
-      <div class="card" id="cmAdmin" style="grid-column:1/-1"><h3 class="h3">💬 Premium video comments</h3><p class="note">Loading…</p></div>
+      <div class="card" id="cmAdmin" style="grid-column:1/-1"><h3 class="h3">💬 Video comments</h3><p class="note">Loading…</p></div>
     </div>`;
     setTimeout(drawCmAdmin, 0);
   }
+  async function drawVidMine() {
+    const box = $('vidMine'); if (!box) return;
+    try {
+      const d = await api('adminVideoList', {}, 'staff'); if (!$('vidMine')) return;
+      if (!d.ok) { box.innerHTML = `<h3 class="h3">Your videos</h3><p class="err">${esc(d.msg)}</p>`; return; }
+      const mb = n => n ? (n / 1048576 >= 1024 ? (n / 1073741824).toFixed(1) + ' GB' : Math.round(n / 1048576) + ' MB') : '';
+      box.innerHTML = `<h3 class="h3">Your videos (${d.videos.length})</h3>${d.videos.length ? d.videos.map(v => `<div class="sess"><div><b>${esc(v.title)}</b><small>${v.drive ? '📤 In the app' : '▶ YouTube'} · ${v.audience === 'PREMIUM' ? 'Premium only' : 'Everyone'}${v.time ? ' · ' + esc(fmtD(v.time)) : ''}${v.size ? ' · ' + mb(v.size) : ''}</small></div><button type="button" class="btn-line sm" data-vdel="${esc(v.id)}" data-vt="${esc(v.title)}">Remove</button></div>`).join('') : '<p class="note">No videos yet.</p>'}`;
+    } catch (err) { if ($('vidMine')) box.innerHTML = `<h3 class="h3">Your videos</h3><p class="err">${esc(errMsg(err))}</p>`; }
+  }
+  document.addEventListener('click', e => {
+    const m = e.target.closest('[data-va]'); if (m) { const up = m.dataset.va === 'up'; $('vaMode').querySelectorAll('button').forEach(b => b.classList.toggle('on', b === m)); $('vaUp').classList.toggle('hide', !up); $('vaYt').classList.toggle('hide', up); return; }
+    const d = e.target.closest('[data-vdel]'); if (!d) return;
+    confirmBox('Remove this video?', `"${esc(d.dataset.vt)}" will disappear from the app, with its comments. An uploaded video also goes to the Drive bin (you can restore it from there for 30 days).`, 'Remove', async () => {
+      try { const r = await api('adminVideoRemove', { id: d.dataset.vdel }, 'staff'); if (!r.ok) { toast(r.msg); return; } toast('Removed'); loadPub(); drawVidMine(); } catch (err) { toast(errMsg(err)); }
+    });
+  });
+  document.addEventListener('submit', async e => {
+    const f = e.target.closest('#vaUp'); if (!f) return;
+    e.preventDefault();
+    const file = $('vaFile').files[0], title = $('vaTitle').value.trim(), st = $('vaSt'), bar = $('vaBar');
+    if (title.length < 3) { st.innerHTML = '<span class="err">Type a title.</span>'; return; }
+    if (!file) { st.innerHTML = '<span class="err">Pick the video file.</span>'; return; }
+    if (file.type && !/^video\//.test(file.type)) { st.innerHTML = '<span class="err">That is not a video file.</span>'; return; }
+    if (file.size > 1.5 * 1073741824) { st.innerHTML = `<span class="err">That video is ${(file.size / 1073741824).toFixed(1)} GB. The limit is 1.5 GB: export it at 720p, or cut it into parts.</span>`; return; }
+    const lock = on => f.querySelectorAll('input,select,button').forEach(x => x.disabled = on);
+    lock(true); bar.classList.remove('hide'); const setBar = p => { bar.firstElementChild.style.width = Math.round(p * 100) + '%'; };
+    try {
+      st.textContent = 'Starting the upload…'; setBar(0);
+      const s0 = await api('adminVideoStart', { title, audience: $('vaAud').value, size: file.size, mime: file.type || 'video/mp4' }, 'staff');
+      if (!s0.ok) throw new Error(s0.msg);
+      const CH = s0.chunk, n = Math.ceil(file.size / CH), t0 = Date.now();
+      const b64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(new Error('Could not read the video file.')); r.readAsDataURL(blob); });
+      for (let i = 0; i < n; i++) {
+        const data = await b64(file.slice(i * CH, Math.min(file.size, (i + 1) * CH)));
+        let r;
+        for (let tries = 0; ; tries++) {
+          try { r = await api('adminVideoChunk', { up: s0.up, i, data }, 'staff'); break; }
+          catch (err) { if (tries >= 5) throw err; st.textContent = `Connection slow, trying again… (${Math.round(i / n * 100)}%)`; await new Promise(z => setTimeout(z, 3000 * (tries + 1))); }
+        }
+        if (!r.ok) throw new Error(r.msg);
+        setBar((i + 1) / n);
+        const el = (Date.now() - t0) / 1000, left = Math.max(0, el / (i + 1) * (n - i - 1));
+        st.textContent = r.done ? 'Finishing…' : `Uploading… ${Math.round((i + 1) / n * 100)}% of ${(file.size / 1048576).toFixed(0)} MB · about ${left > 90 ? Math.round(left / 60) + ' min' : Math.round(left) + ' s'} left. Keep the app open and the phone unlocked.`;
+      }
+      st.innerHTML = '✅ Uploaded. Google takes a few minutes to prepare a new video; until then students may see "still processing".';
+      f.reset(); loadPub(); drawVidMine();
+    } catch (err) { st.innerHTML = `<span class="err">${esc(err.message || errMsg(err))} Pick the file and tap Upload to start again.</span>`; }
+    lock(false); setTimeout(() => bar.classList.add('hide'), 1500);
+  });
   async function drawCmAdmin() {
     const box = $('cmAdmin'); if (!box) return;
-    let d; try { d = await api('adminVideoComments', {}, 'staff'); } catch (err) { box.innerHTML = `<h3 class="h3">💬 Premium video comments</h3><p class="err">${esc(errMsg(err))}</p>`; return; }
+    let d; try { d = await api('adminVideoComments', {}, 'staff'); } catch (err) { box.innerHTML = `<h3 class="h3">💬 Video comments</h3><p class="err">${esc(errMsg(err))}</p>`; return; }
     if (!d.ok || !$('cmAdmin')) return;
-    box.innerHTML = `<h3 class="h3">💬 Premium video comments</h3><p class="note">Newest first. Reply as PSA, or hide a comment that shouldn't be there.</p>
+    box.innerHTML = `<h3 class="h3">💬 Video comments</h3><p class="note">Newest first. Reply as PSA, or hide a comment that shouldn't be there.</p>
       ${d.videos.length ? `<form class="cm-reply" id="cmReply"><select name="id">${d.videos.map(v => `<option value="${esc(v.id)}">${esc(v.title)}</option>`).join('')}</select><textarea name="text" rows="2" maxlength="500" placeholder="Reply to the students on this video…"></textarea><button class="btn-or sm" type="submit">Post reply</button></form>` : '<p class="note">No Premium videos yet. Add one above with "Premium Class students only".</p>'}
       <div class="cm-list">${d.comments.length ? d.comments.map(c => `<div class="cm ${c.staff ? 'staff' : ''} ${c.hidden ? 'hid' : ''}"><b>${esc(c.name)}</b> <small>on ${esc(c.title || 'a video')} · ${c.time ? esc(fmtT(c.time)) : ''}</small><p>${esc(c.text)}</p>${c.staff ? '' : `<button type="button" class="lnk" data-cmhide="${esc(c.id)}" data-h="${c.hidden ? 0 : 1}">${c.hidden ? 'Show again' : 'Hide'}</button>`}</div>`).join('') : '<p class="note">No comments yet.</p>'}</div>`;
     const f = $('cmReply'); if (f) f.onsubmit = async ev => { ev.preventDefault(); const v = Object.fromEntries(new FormData(f).entries()); if (String(v.text).trim().length < 2) return; try { const r = await api('adminVideoComment', v, 'staff'); if (!r.ok) { toast(r.msg); return; } toast('✅ Reply posted'); drawCmAdmin(); } catch (err) { toast(errMsg(err)); } };

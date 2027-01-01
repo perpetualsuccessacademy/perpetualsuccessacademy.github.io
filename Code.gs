@@ -9,7 +9,7 @@
  */
 
 const TZ = 'Africa/Lagos';
-const VERSION = '2.6.2';
+const VERSION = '2.7';
 
 const TABS = {
   Members: ['ID', 'Type', 'Name', 'Phone', 'PIN', 'Subjects', 'ClassExpiry', 'AppExpiry', 'Avatar', 'Badge', 'Active', 'Joined', 'Email', 'PassHash', 'Salt'],
@@ -25,7 +25,7 @@ const TABS = {
   Results: ['Time', 'MemberID', 'Name', 'Mode', 'Title', 'Subjects', 'Scores', 'Total'],
   Books: ['BookID', 'Title', 'Price', 'Description', 'Cover', 'FileURL', 'Status', 'Sample', 'FileID', 'SampleID', 'Series', 'Subject', 'BookNo', 'Pages', 'Updated', 'Contents'],
   Purchases: ['Time', 'MemberID', 'Phone', 'BookID'],
-  Videos: ['Time', 'Title', 'URL', 'Audience'],
+  Videos: ['Time', 'Title', 'URL', 'Audience', 'FileID', 'Size'],
   Comments: ['Time', 'CID', 'VideoID', 'MemberID', 'Name', 'Text', 'Hidden', 'Staff'],
   Challenge: ['Week', 'MemberID', 'Name', 'StartedAt', 'SubmittedAt', 'Answers', 'Score', 'Secs'],
   WarRooms: ['RoomID', 'Created', 'Host', 'Subjects', 'Count', 'Closes', 'QIDs', 'Device'],
@@ -796,7 +796,7 @@ const API = {
 
 /** A video's id: the time it was posted (rows have no ID column). */
 function vid_(r) { const d = asDate_(r.Time); return 'V' + (d ? d.getTime() : String(hash_(String(r.Title) + String(r.URL))).slice(0, 12)); }
-function videoView_(r) { return { id: vid_(r), time: r.Time instanceof Date ? r.Time.getTime() : 0, title: String(r.Title), url: String(r.URL), audience: String(r.Audience || 'GENERAL').toUpperCase() }; }
+function videoView_(r) { const f = String(r.FileID || ''); return { id: vid_(r), time: r.Time instanceof Date ? r.Time.getTime() : 0, title: String(r.Title), url: f ? '' : String(r.URL), drive: f, audience: String(r.Audience || 'GENERAL').toUpperCase() }; }
 /** "Ada Okafor" -> "Ada O." (the leaderboard and comments never show full names). */
 function shortName_(n) { const w = String(n || '').trim().split(/\s+/).filter(Boolean); if (!w.length) return 'Student'; return w.length > 1 ? w[0] + ' ' + w[w.length - 1][0].toUpperCase() + '.' : w[0]; }
 
@@ -1096,16 +1096,19 @@ const MEMBER_API = {
   },
   /** Comments under Premium Class videos (Premium students and staff only). */
   videoComments(b, m) {
-    if (!memberView_(m).classActive) return { ok: false, msg: 'Comments are for Premium Class students.' };
     const id = String(b.id || '');
+    const v = tab_('Videos').rows.find(r => vid_(r) === id);
+    if (!v) return { ok: false, msg: 'Video not found.' };
+    if (String(v.Audience).toUpperCase() === 'PREMIUM' && !memberView_(m).classActive) return { ok: false, msg: 'Comments on class videos are for Premium Class students.' };
     const rows = tab_('Comments').rows.filter(r => String(r.VideoID) === id && String(r.Hidden).toUpperCase() !== 'YES');
     return { ok: true, comments: rows.slice(-200).map(r => ({ id: String(r.CID), name: String(r.Staff) ? String(r.Name) : shortName_(r.Name), staff: !!String(r.Staff), text: String(r.Text), time: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0, mine: String(r.MemberID) === String(m.ID) })) };
   },
   videoComment(b, m) {
-    if (!memberView_(m).classActive) return { ok: false, msg: 'Comments are for Premium Class students.' };
     const id = String(b.id || ''), text = clean_(String(b.text || '').replace(/\s+/g, ' ').trim(), 500);
+    const v = tab_('Videos').rows.find(r => vid_(r) === id);
+    if (!v) return { ok: false, msg: 'Video not found.' };
+    if (String(v.Audience).toUpperCase() === 'PREMIUM' && !memberView_(m).classActive) return { ok: false, msg: 'Comments on class videos are for Premium Class students.' };
     if (text.length < 2) return { ok: false, msg: 'Type your comment.' };
-    if (!tab_('Videos').rows.some(r => vid_(r) === id && String(r.Audience).toUpperCase() === 'PREMIUM')) return { ok: false, msg: 'Video not found.' };
     const cache = CacheService.getScriptCache(), k = 'cm_' + String(m.ID), n = Number(cache.get(k) || 0);
     if (n >= 20) return { ok: false, msg: 'You have posted many comments. Try again in an hour.' };
     cache.put(k, String(n + 1), 3600);
@@ -1871,6 +1874,59 @@ const STAFF_API = {
     return { ok: true, done: true, size: Math.round(size * 3 / 4), pages: kind === 'full' && pages > 0 ? pages : 0 };
   },
 
+  /* ---------- videos uploaded into the app ----------
+     The video goes straight into a Google Drive upload session in pieces (about 2.25 MB each), so videos of any
+     size up to 1.5 GB never have to be held in memory. Students watch it inside the app with Google's player. */
+  adminVideoStart(b) {
+    const title = clean_(b.title, 150).trim(), size = Math.floor(Number(b.size) || 0), mime = /^video\/[\w.+-]+$/.test(String(b.mime || '')) ? String(b.mime) : 'video/mp4';
+    if (title.length < 3) return { ok: false, msg: 'Type a title for the video.' };
+    if (!(size > 0) || size > VIDEO_MAX_) return { ok: false, msg: 'That video is too big. The limit is 1.5 GB. Make it smaller first (e.g. export it at 720p).' };
+    const name = clean_(title, 80).replace(/[\\/:*?"<>|]/g, ' ') + ' (' + today_() + ')';
+    const res = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true', {
+      method: 'post', contentType: 'application/json; charset=UTF-8', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Upload-Content-Type': mime, 'X-Upload-Content-Length': String(size) },
+      payload: JSON.stringify({ name, mimeType: mime, parents: [videoFolder_().getId()] })
+    });
+    const hd = res.getAllHeaders(), loc = hd.Location || hd.location;
+    if (res.getResponseCode() !== 200 || !loc) return { ok: false, msg: 'Google Drive did not accept the upload (' + res.getResponseCode() + '). Try again in a minute.' };
+    const up = 'U' + Date.now().toString(36) + randDigits_(4);
+    CacheService.getScriptCache().put('vup_' + up, JSON.stringify({ loc, size, mime, title, aud: String(b.audience).toUpperCase() === 'PREMIUM' ? 'PREMIUM' : 'GENERAL', at: 0 }), 21600);
+    return { ok: true, up, chunk: VIDEO_CHUNK_ };
+  },
+  adminVideoChunk(b) {
+    const cache = CacheService.getScriptCache(), key = 'vup_' + String(b.up || '').replace(/[^\w]/g, '');
+    const raw = cache.get(key); if (!raw) return { ok: false, msg: 'This upload has expired. Please start it again.' };
+    const st = JSON.parse(raw), i = Math.floor(Number(b.i)), data = String(b.data || '');
+    if (!(i >= 0) || !/^[A-Za-z0-9+/=]*$/.test(data) || data.length > 3200000) return { ok: false, msg: 'That upload piece was not valid.' };
+    const start = i * VIDEO_CHUNK_;
+    if (start < st.at) return { ok: true, done: false, at: st.at };            // already sent (the app retried)
+    if (start > st.at) return { ok: false, msg: 'A piece of the upload is missing. Please start again.' };
+    const bytes = Utilities.base64Decode(data), end = start + bytes.length - 1;
+    if (!bytes.length || end >= st.size || (end < st.size - 1 && bytes.length !== VIDEO_CHUNK_)) return { ok: false, msg: 'That upload piece was the wrong size.' };
+    const res = UrlFetchApp.fetch(st.loc, { method: 'put', contentType: st.mime, payload: bytes, muteHttpExceptions: true, headers: { 'Content-Range': 'bytes ' + start + '-' + end + '/' + st.size } });
+    const code = res.getResponseCode();
+    if (code === 308) { st.at = end + 1; cache.put(key, JSON.stringify(st), 21600); return { ok: true, done: false, at: st.at }; }
+    if (code !== 200 && code !== 201) return { ok: false, msg: 'Google Drive stopped the upload (' + code + '). Tap upload again to retry.' };
+    const fileId = JSON.parse(res.getContentText()).id;
+    try { DriveApp.getFileById(fileId).setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { }
+    ensureCols_('Videos');
+    append_('Videos', { Time: new Date(), Title: st.title, URL: 'https://drive.google.com/file/d/' + fileId + '/view', Audience: st.aud, FileID: fileId, Size: st.size });
+    cache.remove(key);
+    return { ok: true, done: true };
+  },
+  adminVideoList() {
+    ensureCols_('Videos');
+    return { ok: true, videos: tab_('Videos').rows.map(r => Object.assign(videoView_(r), { size: Number(r.Size) || 0 })).reverse() };
+  },
+  adminVideoRemove(b) {
+    const t = tab_('Videos'), r = t.rows.find(x => vid_(x) === String(b.id));
+    if (!r) return { ok: false, msg: 'Video not found.' };
+    const f = String(r.FileID || '');
+    if (f) { try { DriveApp.getFileById(f).setTrashed(true); } catch (e) { } }
+    t.sh.deleteRow(r._r);
+    return { ok: true };
+  },
+
   adminStaffList(b, staff) {
     const all = rolesAll_();
     return { ok: true, me: staff.id, staff: tab_('Staff').rows.filter(r => String(r.StaffID)).map(r => ({ id: String(r.StaffID).toUpperCase(), name: String(r.Name), role: String(r.Role).toUpperCase(), roleName: roleInfo_(String(r.Role).toUpperCase(), all).name, subject: String(r.Subject || '') })), roles: Object.values(all).map(x => ({ key: x.key, name: x.name })) };
@@ -2203,7 +2259,7 @@ const STAFF_API = {
   adminVideoComments(b) {
     ensureCols_('Comments');
     const id = String(b.id || '');
-    const vids = tab_('Videos').rows.filter(r => String(r.Audience).toUpperCase() === 'PREMIUM').map(videoView_).reverse(), title = {}; vids.forEach(v => title[v.id] = v.title);
+    const vids = tab_('Videos').rows.map(videoView_).reverse(), title = {}; vids.forEach(v => title[v.id] = v.title);
     return { ok: true, videos: vids.map(v => ({ id: v.id, title: v.title })), comments: tab_('Comments').rows.filter(r => !id || String(r.VideoID) === id).slice(-300).reverse().map(r => ({ id: String(r.CID), video: String(r.VideoID), title: title[String(r.VideoID)] || '', name: String(r.Name), staff: !!String(r.Staff), text: String(r.Text), hidden: String(r.Hidden).toUpperCase() === 'YES', time: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0 })) };
   },
   adminCommentHide(b) {
@@ -2571,6 +2627,13 @@ function bookView_(r) {
   return { id: String(r.BookID), title: String(r.Title), price: Number(r.Price) || 0, desc: String(r.Description || ''), cover: String(r.Cover || ''), status: String(r.Status || 'SOON').toUpperCase(),
     sample: !!(String(r.Sample || '') || String(r.SampleID || '')), series: String(r.Series || '') || 'PSA Books', subject: String(r.Subject || ''), no: String(r.BookNo || ''), pages: Number(r.Pages) || 0, contents: contentsOf_(r.Contents) };
 }
+function videoFolder_() {
+  const props = PropertiesService.getScriptProperties(), id = props.getProperty('VIDEO_FOLDER');
+  if (id) { try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) { } }
+  const f = DriveApp.createFolder('PSA videos (do not move)');
+  props.setProperty('VIDEO_FOLDER', f.getId());
+  return f;
+}
 function bookFolder_() {
   const props = PropertiesService.getScriptProperties(), id = props.getProperty('BOOK_FOLDER');
   if (id) { try { return DriveApp.getFolderById(id); } catch (e) { } }
@@ -2624,9 +2687,10 @@ const ACTION_PERM_ = {
   startClass: 'class', sessionList: 'class', adminSaveMock: 'mocks', adminMockResults: 'mocks', mockQs: 'mockq', saveMockQ: 'mockq', deleteMockQ: 'mockq', uploadMockQs: 'mockq',
   adminUpload: 'bank', adminRetireBank: 'bank', adminReportDone: 'bank', adminReports: 'bank', adminReportHide: 'bank', adminNotesUpload: 'learn', adminBookChunk: 'learn', adminBookLinks: 'learn', adminBookList: 'learn', adminBookSave: 'learn', adminBookCats: 'learn', adminBookCatImg: 'learn',
   adminTimetable: 'learn', adminTimetableAdd: 'learn', adminTimetableSave: 'learn', adminTimetableRemove: 'learn', adminBookContents: 'learn',
-  adminVideoComments: 'posts', adminCommentHide: 'posts', adminVideoComment: 'posts',
+  adminVideoComments: 'posts', adminCommentHide: 'posts', adminVideoComment: 'posts', adminVideoStart: 'posts', adminVideoChunk: 'posts', adminVideoList: 'posts', adminVideoRemove: 'posts',
   adminPost: 'posts', adminBanners: 'posts', adminBannerEnd: 'posts', adminNewsList: 'posts', adminNewsHide: 'posts', adminNewsRefresh: 'posts'
 };
+const VIDEO_MAX_ = 1.5 * 1024 * 1024 * 1024, VIDEO_CHUNK_ = 9 * 262144;
 const REPORT_REASONS_ = ['Wrong answer', 'Typo or spelling', 'Picture or diagram unclear', 'Question unclear', 'Something else'];
 const NEW_QID_ = /^(PHY|CHM|MTH|BIO|ENG)\d+-\d{4}$/; // IDs of the new PSA question bank
 const OWNER_ONLY_ = ['adminRetireBank', 'adminBookPrice', 'adminSetting', 'adminStaffList', 'adminStaffAdd', 'adminStaffPin', 'adminStaffRemove', 'adminStaffRole', 'adminRoles', 'adminRoleSave', 'adminRoleDelete', 'adminUpkeep', 'adminBackupNow', 'adminTidyNow', 'adminSpeedCheck', 'adminRevenue', 'adminStartFresh'];
