@@ -272,6 +272,7 @@
     $('emailForm').classList.toggle('hide', k !== 'in'); $('signForm').classList.toggle('hide', k !== 'up'); $('fpwForm').classList.add('hide');
   }
   $('acTabs').addEventListener('click', e => { const b = e.target.closest('[data-ac]'); if (b) acTab(b.dataset.ac); });
+  document.addEventListener('click', e => { if (e.target.closest('[data-badges]')) setTimeout(() => { const el = $('meBadges'); if (el) el.scrollIntoView({ behavior: 'smooth' }); }, 300); });
   document.addEventListener('click', e => { if (e.target.closest('[data-signup]')) { S.wantSignup = true; if (location.hash === '#login') acTab('up'); } }, true);
   function loggedIn(d, go) {
     S.tok = d.token; store.set('tok', d.token); S.me = { me: d.me }; store.set('me', S.me);
@@ -683,6 +684,7 @@
     const sv = store.get('saved', []).length, nw = store.get('wrongs', []).length;
     const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
     $('meList').innerHTML = `
+      <h4 class="mhd" id="meBadges">My badges</h4><div class="mgroup bdg-box">${badgeGrid()}</div>
       <h4 class="mhd">My plan & learning</h4><div class="mgroup">
         ${mrow('card', 'c-or', 'My plan', plan, `href="#join" data-renew="${renew}"`)}
         ${mrow('chart', 'c-gr', 'My progress', 'Readiness, weak topics and scores', 'href="#tracker"')}
@@ -1107,6 +1109,8 @@
     $('dHero').innerHTML = heroHtml();
     $('dPromo').innerHTML = !me.classActive && store.get('promoDay', '') !== lagosYmd() ? promoCard('Premium Class is ongoing. Join today!', true) : '';
     $('dStats').innerHTML = statChips();
+    $('dPred').innerHTML = predCard(false) + badgeStrip();
+    checkNewBadges();
     drawSlides();
     const nw = (S.pub && S.pub.news) || [], seenN = store.get('newsSeen', 0);
     $('bellDot').classList.toggle('hide', !(nw[0] && nw[0].time > seenN));
@@ -1359,7 +1363,7 @@
     const left = d ? Math.max(0, Math.ceil((d.endsAt - Date.now()) / 86400000)) : 7;
     if (c && c.done) return `<a class="d7-chal done" href="#board"><span class="d7-ct"><small>⚡ WEEKLY CHALLENGE · DONE</small><b>You scored ${c.score}/${c.max || 400}</b><span>Rank ${c.rank} of ${c.players} · new challenge in ${left} day${left === 1 ? '' : 's'}</span></span><span class="d7-big">#${c.rank}</span></a>`;
     const top = c && c.top && c.top.length ? `<span class="d7-lead">Leading: ${esc(c.top[0].name)} · ${c.top[0].score}/${c.max || 400}</span>` : '<span class="d7-lead">Be the first on the board this week</span>';
-    return `<button type="button" class="d7-chal" data-chal><span class="d7-ct"><small>⚡ WEEKLY CHALLENGE · OUT OF 400</small><b>${c && c.started ? 'Finish your challenge' : '40 questions · 20 minutes'}</b>${top}</span><span class="d7-go">${c && c.started ? 'Continue' : 'Start'}</span></button>`;
+    return `<button type="button" class="d7-chal" data-chal><span class="d7-ct"><small>⚡ WEEKLY CHALLENGE</small><b>${c && c.started ? 'Finish your challenge' : '40 questions · out of 400'}</b>${top}</span><span class="d7-go">${c && c.started ? 'Continue' : 'Start'}</span></button>`;
   }
   $('dChal').addEventListener('click', e => { if (e.target.closest('[data-chal]')) challengeGo(); });
   async function challengeGo() {
@@ -1375,6 +1379,100 @@
     if (d.started) { go(); return; }
     confirmBox('Weekly Challenge ⚡', `<b>${d.n} questions · ${d.minutes} minutes · marked out of ${d.max || 400} · one try.</b><br>Everyone gets the same questions this week. The best score wins; if scores tie, the faster student wins.<br><small>The timer starts as soon as you tap Start.</small>`, 'Start', go);
   }
+  // ---------- PREDICTED UTME SCORE ----------
+  // For each of the student's 4 subjects: 60% their recent CBT mock scores + 40% their practice accuracy.
+  // With little practice, the estimate is pulled towards the middle, so it never promises too much from a few lucky answers.
+  function predictScore() {
+    const ts = store.get('tstat', {}), hist = store.get('history', []).filter(h => (h.mode === 'full' || h.mode === 'challenge') && h.per);
+    const me = meV();
+    const bySub = {}; Object.entries(ts).forEach(([k, v]) => { const s2 = k.split('|')[0]; const o = bySub[s2] || (bySub[s2] = { c: 0, n: 0 }); o.c += v.c || 0; o.n += v.n || 0; });
+    let subs = me && me.subjects && me.subjects.length === 4 ? me.subjects.slice() : null;
+    if (!subs) subs = ['English'].concat(Object.keys(bySub).filter(x => x !== 'English').sort((a, b) => bySub[b].n - bySub[a].n).slice(0, 3));
+    const answered = Object.values(bySub).reduce((a, v) => a + v.n, 0);
+    const rows = subs.map(s2 => {
+      const pr = bySub[s2] && bySub[s2].n ? bySub[s2].c / bySub[s2].n * 100 : null, n = bySub[s2] ? bySub[s2].n : 0;
+      const mk = hist.map(h => h.per[s2]).filter(x => x != null).slice(0, 3), mkAvg = mk.length ? mk.reduce((a, b) => a + b, 0) / mk.length : null;
+      let est = null;
+      if (pr != null && mkAvg != null) est = 0.6 * mkAvg + 0.4 * pr;
+      else if (mkAvg != null) est = mkAvg;
+      else if (pr != null) est = 45 + (pr - 45) * Math.min(1, n / 40);
+      return { s: s2, est: est == null ? null : Math.max(0, Math.min(100, est)), n, mocks: mk.length };
+    });
+    const known = rows.filter(r => r.est != null);
+    if (answered < 30 || known.length < 2) return { ready: false, answered, need: Math.max(0, 30 - answered) };
+    const avgKnown = known.reduce((a, r) => a + r.est, 0) / known.length;
+    const total = Math.round(rows.reduce((a, r) => a + (r.est == null ? avgKnown : r.est), 0));
+    const sure = known.length === 4 && answered >= 200 && known.some(r => r.mocks);
+    const range = sure ? 15 : answered >= 100 ? 25 : 35;
+    const weak = weakTopics(3);
+    return { ready: true, total, low: Math.max(0, total - range), high: Math.min(400, total + range), rows, answered, sure, weak };
+  }
+  function predCard(full) {
+    const p = predictScore();
+    if (!p.ready) return full ? `<div class="card pr7"><small class="pr7-k">PREDICTED UTME SCORE</small><b class="pr7-lock">🔒 Answer ${p.need} more question${p.need === 1 ? '' : 's'} to see it</b><p class="note">We work it out from your practice and CBT mocks in your 4 subjects.</p></div>`
+      : `<a class="d7-pred lock" href="#tracker"><span><small>PREDICTED UTME SCORE</small><b>Answer ${p.need} more questions to unlock</b></span><i>›</i></a>`;
+    const lv = p.total >= 300 ? 'g' : p.total >= 220 ? 'o' : 'r';
+    const gap = Math.max(0, 300 - p.total);
+    if (!full) return `<a class="d7-pred" href="#tracker"><span><small>PREDICTED UTME SCORE</small><b><em class="${lv}">${p.total}</em>/400</b><span>${gap ? gap + ' marks to 300 · see how' : '300+ zone 🔥 keep it there'}</span></span><i>›</i></a>`;
+    return `<div class="card pr7"><small class="pr7-k">PREDICTED UTME SCORE</small>
+      <div class="pr7-top"><b class="pr7-big ${lv}">${p.total}<small>/400</small></b><span class="pr7-rg">Likely between <b>${p.low}</b> and <b>${p.high}</b>${p.sure ? '' : '<br><i>More practice and a CBT mock make this more accurate.</i>'}</span></div>
+      <div class="pr7-subs">${p.rows.map(r => `<div class="pr7-s"><span>${esc(r.s)}</span><em>${r.est == null ? '–' : Math.round(r.est)}<small>/100</small></em></div>`).join('')}</div>
+      ${gap && p.weak.length ? `<p class="pr7-tip"><b>To reach 300, fix these first:</b></p><div class="pr7-weak">${p.weak.map(w => `<button type="button" class="tab" data-wk="${esc(w.k)}">${esc(w.t)} · ${w.p}%</button>`).join('')}</div>` : gap ? '<p class="pr7-tip">Practise more topics and take a full CBT mock to see what to fix.</p>' : '<p class="pr7-tip">You are in the 300+ zone. Keep practising so it stays there. 🔥</p>'}
+      <p class="fine">An estimate from your practice (40%) and recent CBT mocks (60%) on this phone. It is not a promise of your JAMB score.</p></div>`;
+  }
+  // ---------- BADGES & STREAK REWARDS ----------
+  function bestStreak() {
+    const days = [...new Set(store.get('pdays', []))].sort(); let best = 0, run = 0, prev = null;
+    days.forEach(d => { const p2 = prev ? new Date(new Date(prev + 'T12:00:00Z').getTime() + 86400000).toISOString().slice(0, 10) : null; run = p2 === d ? run + 1 : 1; best = Math.max(best, run); prev = d; });
+    return Math.max(best, practiceStreak().n);
+  }
+  function badgeStats() {
+    const ts = store.get('tstat', {}), tot = (S.me && S.me.totals) || {};
+    const la = Object.values(ts).reduce((a, v) => a + (v.n || 0), 0), lc = Object.values(ts).reduce((a, v) => a + (v.c || 0), 0);
+    const answered = Math.max(la, tot.answered || 0), correct = la >= (tot.answered || 0) ? lc : tot.correct || 0;
+    const hist = store.get('history', []), mocks = hist.filter(h => h.mode === 'full');
+    const war = store.get('warLog', { played: 0, won: 0 });
+    return { answered, acc: answered ? Math.round(correct / answered * 100) : 0, streak: bestStreak(), mocks: mocks.length, best400: Math.max(0, ...mocks.map(h => h.total || 0)), ch: (store.get('chWeeks', []) || []).length, warPlayed: war.played || 0, warWon: war.won || 0 };
+  }
+  const BADGES = [
+    ['q1', '🌱', 'First step', 'Answer your first question', x => x.answered, 1],
+    ['q100', '💯', 'Century', 'Answer 100 questions', x => x.answered, 100],
+    ['q500', '📘', 'Bookworm', 'Answer 500 questions', x => x.answered, 500],
+    ['q1000', '🧠', 'Brainbox', 'Answer 1,000 questions', x => x.answered, 1000],
+    ['q2500', '🚀', 'Rocket', 'Answer 2,500 questions', x => x.answered, 2500],
+    ['q5000', '👑', 'Legend', 'Answer 5,000 questions', x => x.answered, 5000],
+    ['s3', '🔥', 'On fire', 'Practise 3 days in a row', x => x.streak, 3],
+    ['s7', '🏅', 'One week strong', 'Practise 7 days in a row', x => x.streak, 7],
+    ['s14', '⚡', 'Two weeks non-stop', 'Practise 14 days in a row', x => x.streak, 14],
+    ['s30', '🏆', 'Unstoppable', 'Practise 30 days in a row', x => x.streak, 30],
+    ['acc', '🎯', 'Sharpshooter', '80% accuracy after 200+ questions', x => x.answered >= 200 ? x.acc : 0, 80],
+    ['m1', '📝', 'First CBT', 'Finish a full CBT mock', x => x.mocks, 1],
+    ['m5', '🗂️', 'Mock master', 'Finish 5 full CBT mocks', x => x.mocks, 5],
+    ['c300', '🌟', '300 club', 'Score 300+ in a full CBT mock', x => x.best400, 300],
+    ['ch1', '⚡', 'Challenger', 'Take a Weekly Challenge', x => x.ch, 1],
+    ['ch4', '📅', 'Every week', 'Take 4 Weekly Challenges', x => x.ch, 4],
+    ['w1', '⚔️', 'Warrior', 'Play in a War Room', x => x.warPlayed, 1],
+    ['wwin', '🥇', 'War champion', 'Finish 1st in a War Room', x => x.warWon, 1]
+  ];
+  function badgeList() { const x = badgeStats(); return BADGES.map(([id, ic, name, how, f, need]) => { const v = f(x); return { id, ic, name, how, need, v: Math.min(v, need), got: v >= need }; }); }
+  /** Shows a toast the first time a badge is earned on this phone. */
+  function checkNewBadges() {
+    const seen = store.get('badgesSeen', null), got = badgeList().filter(b => b.got).map(b => b.id);
+    if (seen === null) { store.set('badgesSeen', got); return; }
+    const fresh = got.filter(id => !seen.includes(id));
+    if (fresh.length) { const b = BADGES.find(x => x[0] === fresh[fresh.length - 1]); toast(`${b[1]} New badge: ${b[2]}!`, 4500); store.set('badgesSeen', got); }
+  }
+  function badgeStrip() {
+    const L = badgeList(), got = L.filter(b => b.got), next = L.filter(b => !b.got).sort((a, b) => b.v / b.need - a.v / a.need)[0];
+    return `<a class="d7-bdg" href="#me" data-badges><span class="d7-bi">${got.slice(-4).map(b => `<i>${b.ic}</i>`).join('') || '<i>🏅</i>'}</span><span class="d7-bt"><b>${got.length} of ${L.length} badges</b><small>${next ? 'Next: ' + esc(next.name) + ' · ' + next.v.toLocaleString('en-NG') + '/' + next.need.toLocaleString('en-NG') : 'You have them all! 👑'}</small></span><i>›</i></a>`;
+  }
+  function badgeGrid() {
+    const L = badgeList(), s7 = practiceStreak().n;
+    const share = `I've practised ${s7} day${s7 === 1 ? '' : 's'} in a row on the PSA app 🔥 and earned ${L.filter(b => b.got).length} badges. Join me: ${location.origin + location.pathname}`;
+    return `<div class="bdg-grid">${L.map(b => `<div class="bdg ${b.got ? 'got' : ''}"><span class="bdg-ic">${b.ic}</span><b>${esc(b.name)}</b><small>${b.got ? 'Earned ✓' : esc(b.how)}</small>${b.got ? '' : `<span class="bdg-bar"><i style="width:${Math.round(b.v / b.need * 100)}%"></i></span>`}</div>`).join('')}</div>
+      ${s7 >= 3 ? `<a class="btn btn-line sm" style="margin-top:10px" href="https://wa.me/?text=${encodeURIComponent(share)}" target="_blank" rel="noopener">Share my ${s7}-day streak 🔥</a>` : ''}`;
+  }
+
   // ---------- WAR ROOM (no account needed) ----------
   const WR = { last: null, poll: null, mode: 'one', one: 'Chemistry', four: ['Mathematics', 'Physics', 'Chemistry'], count: 20, close: 'h1', custom: '' };
   const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
@@ -1842,8 +1940,14 @@
       if (!r || !r.ok) { toast((r && r.msg) || 'Could not submit. Check your internet and tap Submit again.', 5000); runTimer(); return; }
       const k = {}; r.key.forEach(x => k[x.id] = x);
       ex.questions.forEach(q => { if (k[q.id]) { q.a = k[q.id].a; q.e = k[q.id].e; } });
-      if (war) { const pos = r.done.findIndex(x => x.me); toast(`⚔️ ${r.right}/${r.n} · you are ${ordinal(pos + 1)} of ${r.done.length} so far`, 5000); WR.last = r; }
-      else { toast(r.preview ? 'Student view: score not saved.' : `⚡ ${r.score}/${r.max}${r.rank ? ' · rank ' + r.rank + ' of ' + r.of : ''}`, 5000); drawBoard.last = null; S.week = null; }
+      if (war) {
+        const pos = r.done.findIndex(x => x.me); toast(`⚔️ ${r.right}/${r.n} · you are ${ordinal(pos + 1)} of ${r.done.length} so far`, 5000); WR.last = r;
+        const wl = store.get('warLog', { played: 0, won: 0, rooms: [] }); wl.rooms = wl.rooms || [];
+        if (!wl.rooms.includes(ex.warRoom)) { wl.rooms.push(ex.warRoom); wl.rooms = wl.rooms.slice(-50); wl.played++; if (pos === 0 && r.done.length >= 2) wl.won++; }
+        store.set('warLog', wl);
+      }
+      else {
+        if (!r.preview) { const cw = store.get('chWeeks', []) || [], wk = weekOf(lagosYmd()); if (!cw.includes(wk)) { cw.push(wk); store.set('chWeeks', cw.slice(-60)); } } toast(r.preview ? 'Student view: score not saved.' : `⚡ ${r.score}/${r.max}${r.rank ? ' · rank ' + r.rank + ' of ' + r.of : ''}`, 5000); drawBoard.last = null; S.week = null; }
     }
     const per = {};
     EX.subjects.forEach(s => {
@@ -2147,6 +2251,7 @@
   // ---------- progress ----------
   function drawTracker() {
     flushPractice();
+    $('trkPred').innerHTML = predCard(true);
     const done = store.get('topics', {}), hist = store.get('history', []);
     const weak = weakTopics(5), nw = store.get('wrongs', []).length;
     const rows = SUBJECTS.map(s => {
@@ -2165,6 +2270,7 @@
     $('trk').innerHTML = rows.map(r => `<details class="tk5"><summary><span class="r5-pr ${lvC(r.ready)}" style="--p:${r.ready}"><i>${r.ready}%</i></span><span class="r5-rt"><b>${esc(r.s)}</b><small>${r.got} of ${r.topics.length} topics ticked${r.avg != null ? ` · recent scores ${r.avg}%` : ''}</small><span class="tk5-bar"><i style="width:${r.cov}%"></i></span></span><i class="r5-ch">›</i></summary>
         <div class="tk5-list">${r.topics.map(t => `<label class="chk5"><input type="checkbox" data-k="${esc(r.s + '|' + t)}" ${done[r.s + '|' + t] ? 'checked' : ''}><span>${esc(t)}</span></label>`).join('')}</div></details>`).join('');
   }
+  $('trkPred').addEventListener('click', e => { const b = e.target.closest('[data-wk]'); if (!b) return; const [s2, t] = b.dataset.wk.split('|'); prSub = s2; prOpen = t; location.hash = '#practice'; });
   $('weak').addEventListener('click', e => { if (e.target.closest('#weakGo')) { practiceWeak(); return; } if (e.target.closest('#redoGo')) { practiceMistakes(); return; } const b = e.target.closest('[data-wk]'); if (!b) return; const [s, t] = b.dataset.wk.split('|'); prSub = s; prOpen = t; location.hash = '#practice'; });
   $('trk').addEventListener('change', e => {
     if (e.target.type !== 'checkbox') return;
@@ -3236,7 +3342,17 @@
     const ch = v.lastMonth ? Math.round((v.month - v.lastMonth) / v.lastMonth * 100) : null;
     const person = (x, ex) => `<div class="sess"><div><b>${esc(x.name)}</b> · ${esc(x.what)}<small>${ex ? 'Ended' : 'Ends'} ${esc(fmtD(x.date))} · ${esc(showPhone(x.phone))}</small></div><a class="btn btn-line sm" href="${wa(x.phone, ex ? `Hello ${x.name}, your PSA ${x.what} ended on ${fmtD(x.date)}. We miss you! Renew in the app to continue: ${location.origin + location.pathname}#join` : `Hello ${x.name}, your PSA ${x.what} ends on ${fmtD(x.date)}. Renew in the app so you don't lose access: ${location.origin + location.pathname}#join`)}" target="_blank" rel="noopener">Remind</a></div>`;
     const items = Object.entries(v.byItem).sort((a, b) => b[1] - a[1]);
-    body().innerHTML = `<div class="card"><h3 class="h3">Money</h3><p class="note">Only you can see this. Counts approved payments.</p>
+    const su = v.signups || {}, dmx = Math.max(1, ...(v.days || []).map(x => x.revenue)), smx = Math.max(1, ...(v.days || []).map(x => x.signups));
+    const dName = d2 => new Date(d2 + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    const meth = Object.entries(v.byMethod || {}).filter(([, n]) => n > 0);
+    body().innerHTML = `<div class="card"><h3 class="h3">Today at a glance</h3>
+      <div class="mtiles">${tile('Sign-ups today', su.today || 0, (su.week || 0) + ' this week')}${tile('Money today', naira(v.today || 0), (v.todayN || 0) + ' payment' + (v.todayN === 1 ? '' : 's'))}${tile('Sign-ups this month', su.month || 0, su.convert == null ? '' : su.convert + '% of them have paid')}${tile('Paying now', su.paying || 0, (su.free || 0) + ' on free accounts')}</div>
+      <h3 class="h3" style="margin-top:18px">Last 14 days</h3>
+      <div class="d14">${(v.days || []).map(x => `<div class="d14-c" title="${esc(dName(x.d))}"><span class="d14-bars"><i class="rv" style="height:${Math.round(x.revenue / dmx * 100)}%"></i><i class="su" style="height:${Math.round(x.signups / smx * 100)}%"></i></span><small>${esc(dName(x.d).split(' ')[0])}</small></div>`).join('')}</div>
+      <p class="note d14-key"><i class="rv"></i> Money <i class="su"></i> Sign-ups · tap Money below for the amounts</p>
+      <details class="d14-tab"><summary>See the numbers</summary>${(v.days || []).slice().reverse().map(x => `<div class="mitem"><span>${esc(dName(x.d))}</span><b>${x.signups} sign-up${x.signups === 1 ? '' : 's'} · ${naira(x.revenue)}</b></div>`).join('')}</details>
+      ${meth.length ? `<h3 class="h3" style="margin-top:18px">This month by payment method</h3>${meth.map(([k, n]) => `<div class="mitem"><span>${esc(k)}</span><b>${naira(n)}</b></div>`).join('')}` : ''}</div>
+      <div class="card"><h3 class="h3">Money</h3><p class="note">Only you can see this. Counts approved payments.</p>
       <div class="mtiles">${tile('This week', naira(v.week), v.weekN + ' payment' + (v.weekN === 1 ? '' : 's'))}${tile('This month', naira(v.month), ch === null ? v.monthN + ' payments' : (ch >= 0 ? '▲ ' : '▼ ') + Math.abs(ch) + '% vs last month')}${tile('Last month', naira(v.lastMonth), '')}${tile('Payments this month', v.monthN, 'approved')}</div>
       ${v.pending ? `<div class="claimbox"><b>🕓 ${v.pending} claim${v.pending === 1 ? '' : 's'} not confirmed yet</b><span>${v.pending === 1 ? 'Someone says they paid' : 'People say they paid'} ${naira(v.pendingSum)} in total. This is <b>not counted</b> in your money until it's approved, after the receipt and the money in the account are checked.</span><button type="button" class="btn-line sm" data-goto="pay">See claims</button></div>` : ''}
       <h3 class="h3" style="margin-top:18px">Last 6 months</h3>
@@ -3351,17 +3467,27 @@
   }
   function upkeepCard(u) {
     const when = t => t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'not yet';
-    return `<h3 class="h3">Backups & clean-up</h3><p class="note">The app copies the whole PSA sheet into a <b>PSA Backups</b> folder in your Google Drive once a week and keeps the newest ${u.keepBackups}. Each day it also moves practice records older than ${u.keepWeeks} weeks into the <b>PracticeTotals</b> tab, so the sheet stays fast. Students keep their totals.</p>
+    const big = Object.entries(u.sizes || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    const tidy = u.cleanTidy || {};
+    return `<h3 class="h3">Backups & keeping the app fast</h3><p class="note">Every day the app copies the whole PSA sheet into a <b>PSA Backups</b> folder in your Google Drive and keeps the newest ${u.keepBackups} (two weeks). It also removes War Rooms closed over ${u.warKeepDays || 7} days ago and Weekly Challenge rows older than ${u.keepWeeks} weeks. The backups keep the history.</p><p class="note">Each day it also moves practice records older than ${u.keepWeeks} weeks into the <b>PracticeTotals</b> tab, so the sheet stays fast. Students keep their totals.</p>
       <p><b>Last backup:</b> ${esc(when(u.backupAt))}${u.backupUrl ? ` · <a href="${esc(u.backupUrl)}" target="_blank" rel="noopener">Open it</a>` : ''}${u.folderUrl ? ` · <a href="${esc(u.folderUrl)}" target="_blank" rel="noopener">All backups</a>` : ''}</p>
       ${u.backupError ? `<p class="err">Last backup try failed: ${esc(u.backupError)}</p>` : ''}
       <p><b>Last clean-up:</b> ${esc(when(u.cleanAt))}${u.cleanAt ? ` (${u.cleanMoved} old records moved)` : ''}</p>
       ${u.cleanError ? `<p class="err">Last clean-up failed: ${esc(u.cleanError)}</p>` : ''}
-      <button class="btn-or sm" type="button" data-backup>💾 Back up now</button>`;
+      ${tidy && (tidy.warRooms || tidy.challenge) ? `<p class="note">Last tidy-up removed ${tidy.warRooms || 0} old War Rooms and ${tidy.challenge || 0} old challenge rows.</p>` : ''}
+      ${big.length ? `<p class="note"><b>Biggest tabs:</b> ${big.map(([k, n]) => esc(k) + ' ' + n.toLocaleString('en-NG')).join(' · ')} rows</p>` : ''}
+      <div class="accrow" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn-or sm" type="button" data-backup>💾 Back up now</button><button class="btn-line sm" type="button" data-tidy>🧹 Tidy up now</button></div>`;
   }
   async function drawUpkeep() {
     const box = $('upk'); if (!box) return;
     try { const r = await api('adminUpkeep', {}, 'staff'); if ($('upk')) $('upk').innerHTML = r.ok ? upkeepCard(r.upkeep) : `<p class="err">${esc(r.msg)}</p>`; } catch (err) { if ($('upk')) $('upk').innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; }
   }
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-tidy]'); if (!b) return;
+    b.disabled = true; b.textContent = 'Tidying…';
+    try { const r = await api('adminTidyNow', {}, 'staff'); if (!r.ok) { toast(r.msg); } else { toast('✅ Tidied up'); if ($('upk')) $('upk').innerHTML = upkeepCard(r.upkeep); } } catch (err) { toast(errMsg(err)); }
+    b.disabled = false; b.textContent = '🧹 Tidy up now';
+  });
   document.addEventListener('click', async e => {
     const b = e.target.closest('[data-backup]'); if (!b) return;
     b.disabled = true; b.textContent = 'Backing up… (up to a minute)';

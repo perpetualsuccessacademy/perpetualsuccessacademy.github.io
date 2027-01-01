@@ -9,7 +9,7 @@
  */
 
 const TZ = 'Africa/Lagos';
-const VERSION = '2.4';
+const VERSION = '2.5';
 
 const TABS = {
   Members: ['ID', 'Type', 'Name', 'Phone', 'PIN', 'Subjects', 'ClassExpiry', 'AppExpiry', 'Avatar', 'Badge', 'Active', 'Joined', 'Email', 'PassHash', 'Salt'],
@@ -896,6 +896,13 @@ const MEMBER_API = {
   me(b, m) {
     const me = memberView_(m);
     const out = { ok: true, me };
+    try { // all-time practice totals (kept on the server, so badges survive a change of phone)
+      const ids = [String(m.ID), phoneKey_(m.Phone)]; // a student who moved up to Premium gets a reg number; their earlier practice is under their phone
+      let a = 0, c = 0;
+      tab_('PracticeTotals').rows.forEach(r => { if (ids.indexOf(String(r.MemberID)) >= 0) { a += Number(r.Answered) || 0; c += Number(r.Correct) || 0; } });
+      tab_('PracticeLog').rows.forEach(r => { if (ids.indexOf(String(r.MemberID)) >= 0) { a += Number(r.Answered) || 0; c += Number(r.Correct) || 0; } });
+      out.totals = { answered: a, correct: c };
+    } catch (err) { }
     if (me.classActive || me.type === 'PREMIUM') out.attendance = attendanceSummary_(m);
     out.books = m._admin ? tab_('Books').rows.map(r => String(r.BookID)) : tab_('Purchases').rows.filter(r => String(r.MemberID) === String(m.ID) || phoneKey_(r.Phone) === phoneKey_(m.Phone)).map(r => String(r.BookID));
     out.premiumVideos = me.classActive ? tab_('Videos').rows.filter(r => String(r.Audience).toUpperCase() === 'PREMIUM').map(videoView_).reverse() : [];
@@ -2227,6 +2234,12 @@ const STAFF_API = {
   },
 
   adminUpkeep() { return { ok: true, upkeep: upkeepInfo_() }; },
+  /** Runs the clean-up now (owner), instead of waiting for the daily one. */
+  adminTidyNow() {
+    const props = PropertiesService.getScriptProperties(), n = cleanPracticeLog_(), x = tidyOld_();
+    props.setProperty('clean_at', String(Date.now())); props.setProperty('clean_moved', String(n)); props.setProperty('clean_tidy', JSON.stringify(x)); props.setProperty('clean_error', '');
+    return { ok: true, upkeep: upkeepInfo_() };
+  },
   adminBackupNow() {
     try { backupNow_(); } catch (err) { return { ok: false, msg: 'Backup failed: ' + err.message }; }
     return { ok: true, upkeep: upkeepInfo_() };
@@ -2502,7 +2515,7 @@ const ACTION_PERM_ = {
   adminPost: 'posts', adminBanners: 'posts', adminBannerEnd: 'posts', adminNewsList: 'posts', adminNewsHide: 'posts', adminNewsRefresh: 'posts'
 };
 const NEW_QID_ = /^(PHY|CHM|MTH|BIO|ENG)\d+-\d{4}$/; // IDs of the new PSA question bank
-const OWNER_ONLY_ = ['adminRetireBank', 'adminBookPrice', 'adminSetting', 'adminStaffList', 'adminStaffAdd', 'adminStaffPin', 'adminStaffRemove', 'adminStaffRole', 'adminRoles', 'adminRoleSave', 'adminRoleDelete', 'adminUpkeep', 'adminBackupNow', 'adminRevenue', 'adminStartFresh'];
+const OWNER_ONLY_ = ['adminRetireBank', 'adminBookPrice', 'adminSetting', 'adminStaffList', 'adminStaffAdd', 'adminStaffPin', 'adminStaffRemove', 'adminStaffRole', 'adminRoles', 'adminRoleSave', 'adminRoleDelete', 'adminUpkeep', 'adminBackupNow', 'adminTidyNow', 'adminRevenue', 'adminStartFresh'];
 function rolesAll_() {
   const out = {};
   Object.keys(ROLE_DEFAULTS_).forEach(k => { out[k] = { key: k, name: ROLE_DEFAULTS_[k].name, perms: ROLE_DEFAULTS_[k].perms.slice(), builtIn: true }; });
@@ -2541,20 +2554,20 @@ function ownerFix_() {
 
 /* ============================== UPKEEP: PRACTICE CLEAN-UP AND WEEKLY BACKUP ============================== */
 // Runs by itself, at most one job per request: the practice clean-up once a day, a backup copy once a week.
-const KEEP_WEEKS_ = 8, KEEP_BACKUPS_ = 8;
+const KEEP_WEEKS_ = 8, KEEP_BACKUPS_ = 14, WAR_KEEP_DAYS_ = 7; // backups: one a day, newest 14 kept
 function upkeep_() {
   try {
     const cache = CacheService.getScriptCache();
     if (cache.get('upkeep_ok') || cache.get('upkeep_run')) return;
     const props = PropertiesService.getScriptProperties(), day = today_(), now = Date.now();
     const needClean = props.getProperty('clean_day') !== day;
-    const needBackup = now - Number(props.getProperty('backup_at') || 0) > 7 * 86400000 && now - Number(props.getProperty('backup_try') || 0) > 6 * 3600000;
+    const needBackup = now - Number(props.getProperty('backup_at') || 0) > 22 * 3600000 && now - Number(props.getProperty('backup_try') || 0) > 3 * 3600000;
     if (!needClean && !needBackup) { cache.put('upkeep_ok', '1', 3600); return; }
     cache.put('upkeep_run', '1', 300);
     try {
       if (needClean) {
         props.setProperty('clean_day', day);
-        try { const n = cleanPracticeLog_(); props.setProperty('clean_at', String(now)); props.setProperty('clean_moved', String(n)); props.setProperty('clean_error', ''); }
+        try { const n = cleanPracticeLog_(), x = tidyOld_(); props.setProperty('clean_at', String(now)); props.setProperty('clean_moved', String(n)); props.setProperty('clean_tidy', JSON.stringify(x)); props.setProperty('clean_error', ''); }
         catch (err) { props.setProperty('clean_error', String(err.message).slice(0, 200)); }
       } else {
         props.setProperty('backup_try', String(now));
@@ -2600,6 +2613,35 @@ function cleanPracticeLog_() {
   if (spare > 0) sh.deleteRows(keep.length + 502, spare);
   return moved;
 }
+/** Rewrites a tab keeping only the rows keep(row) says yes to, then trims spare empty rows. Returns how many rows were removed. */
+function pruneTab_(name, keep) {
+  const sh = SpreadsheetApp.getActive().getSheetByName(name);
+  if (!sh || sh.getLastRow() < 2) return 0;
+  const n = sh.getLastRow(), w = sh.getLastColumn(), vals = sh.getRange(1, 1, n, w).getValues(), head = vals[0].map(String);
+  const rows = vals.slice(1).filter(r => !r.every(v => v === '' || v === null));
+  const kept = rows.filter(r => { const o = {}; head.forEach((h, i) => o[h] = r[i]); return keep(o); });
+  const gone = rows.length - kept.length;
+  if (!gone) return 0;
+  sh.getRange(2, 1, n - 1, w).clearContent();
+  if (kept.length) sh.getRange(2, 1, kept.length, w).setValues(kept);
+  const spare = sh.getMaxRows() - (kept.length + 1) - 300;
+  if (spare > 0) sh.deleteRows(kept.length + 302, spare);
+  return gone;
+}
+/** Keeps the sheet light: War Rooms closed over a week ago (and their players), and weekly-challenge rows older than KEEP_WEEKS_ weeks, are removed. The nightly backups keep the history. */
+function tidyOld_() {
+  const cut = Date.now() - WAR_KEEP_DAYS_ * 86400000, gone = {};
+  const old = {}; tab_('WarRooms').rows.forEach(r => { const c = asDate_(r.Closes); if (c && c.getTime() < cut) old[String(r.RoomID)] = 1; });
+  gone.warRooms = Object.keys(old).length ? pruneTab_('WarRooms', r => !old[String(r.RoomID)]) : 0;
+  gone.warPlayers = Object.keys(old).length ? pruneTab_('WarPlayers', r => !old[String(r.RoomID)]) : 0;
+  const wk = weekKey_(ymd_(new Date(Date.now() - KEEP_WEEKS_ * 7 * 86400000)));
+  gone.challenge = pruneTab_('Challenge', r => !(/^W\d{4}-\d\d-\d\d$/.test(String(r.Week)) && String(r.Week) < wk));
+  return gone;
+}
+/** How big each busy tab is (rows), shown in Admin so you can see the app stays light. */
+function sheetSizes_() {
+  const out = {}; try { SpreadsheetApp.getActive().getSheets().forEach(sh => { out[sh.getName()] = Math.max(0, sh.getLastRow() - 1); }); } catch (e) { } return out;
+}
 /** Copies the whole PSA sheet into the "PSA Backups" Drive folder and keeps the newest KEEP_BACKUPS_ copies. */
 function backupNow_() {
   const props = PropertiesService.getScriptProperties(), ss = SpreadsheetApp.getActive();
@@ -2622,7 +2664,7 @@ function backupNow_() {
 function upkeepInfo_() {
   const p = PropertiesService.getScriptProperties();
   return { backupAt: Number(p.getProperty('backup_at') || 0), backupUrl: p.getProperty('backup_url') || '', folderUrl: p.getProperty('backup_folder_url') || '', backupError: p.getProperty('backup_error') || '',
-    cleanAt: Number(p.getProperty('clean_at') || 0), cleanMoved: Number(p.getProperty('clean_moved') || 0), cleanError: p.getProperty('clean_error') || '', keepWeeks: KEEP_WEEKS_, keepBackups: KEEP_BACKUPS_ };
+    cleanAt: Number(p.getProperty('clean_at') || 0), cleanMoved: Number(p.getProperty('clean_moved') || 0), cleanTidy: (() => { try { return JSON.parse(p.getProperty('clean_tidy') || '{}'); } catch (e) { return {}; } })(), cleanError: p.getProperty('clean_error') || '', keepWeeks: KEEP_WEEKS_, keepBackups: KEEP_BACKUPS_, warKeepDays: WAR_KEEP_DAYS_, sizes: sheetSizes_() };
 }
 
 /* ============================== MONEY SUMMARY (owner only) ============================== */
@@ -2644,6 +2686,28 @@ function revenue_() {
     else if (y >= lastM) out.lastMonth += amt;
     const b = out.months.find(x => x.m === y.slice(0, 7)); if (b) b.total += amt;
   });
+  // daily figures for the last 14 days, money by payment method this month, and today
+  const days = []; for (let i = 13; i >= 0; i--) days.push({ d: ymd_(new Date(Date.now() - i * 86400000)), signups: 0, revenue: 0, payments: 0 });
+  const dayOf = y => days.find(x => x.d === y);
+  out.today = 0; out.todayN = 0; out.byMethod = { Paystack: 0, 'Bank transfer': 0, Cash: 0 };
+  tab_('Payments').rows.forEach(r => {
+    const st = String(r.Status || ''), dt = asDate_(r.Time); if (!/^DONE/.test(st) || !dt) return;
+    const y = ymd_(dt), amt = Number(r.Amount) || 0, dd = dayOf(y);
+    if (dd) { dd.revenue += amt; dd.payments++; }
+    if (y === today) { out.today += amt; out.todayN++; }
+    if (y >= mStart) { const m = String(r.Method || '').toUpperCase(), k = m === 'PAYSTACK' ? 'Paystack' : /^CASH/.test(String(r.Claim || '')) ? 'Cash' : 'Bank transfer'; out.byMethod[k] += amt; }
+  });
+  const su = { today: 0, week: 0, month: 0, accounts: 0, free: 0, paying: 0, paidThisMonth: 0 };
+  const payers = {}; tab_('Payments').rows.forEach(r => { if (/^DONE/.test(String(r.Status || ''))) { const dt = asDate_(r.Time); const k = phoneKey_(r.Phone); payers[k] = payers[k] || { first: dt ? ymd_(dt) : '' }; if (dt && ymd_(dt) < payers[k].first) payers[k].first = ymd_(dt); } });
+  tab_('Members').rows.forEach(r => {
+    const v = memberView_(r), j = asYmd_(r.Joined);
+    if (String(r.PassHash || '')) su.accounts++;
+    if (j) { if (j === today) su.today++; if (j >= wStart) su.week++; if (j >= mStart) su.month++; const dd = dayOf(j); if (dd) dd.signups++; }
+    if (v.classActive || v.appActive) su.paying++; else su.free++;
+    const p = payers[phoneKey_(r.Phone)]; if (p && p.first >= mStart && j && j >= mStart) su.paidThisMonth++;
+  });
+  su.convert = su.month ? Math.round(su.paidThisMonth / su.month * 100) : null;
+  Object.assign(out, { days, signups: su });
   const soon = ymd_(new Date(Date.now() + 7 * 86400000)), ago = ymd_(new Date(Date.now() - 14 * 86400000));
   let newM = 0, cls = 0, app = 0; const due = [], lapsed = [];
   tab_('Members').rows.forEach(r => {
