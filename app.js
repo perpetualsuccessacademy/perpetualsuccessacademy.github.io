@@ -148,7 +148,7 @@
     PAGES.forEach(x => $('p-' + x).classList.toggle('hide', x !== p));
     markNav(); markTabs(p);
     document.body.classList.toggle('on-dash', p === 'dash'); document.body.classList.toggle('on-app', APP5.includes(p)); document.body.classList.toggle('on-exam', p === 'exam'); document.body.classList.toggle('on-note', p === 'note'); document.body.classList.toggle('on-home', p === 'home');
-    $('topLogin').classList.toggle('hide', !!S.tok || !!S.stok || p === 'login' || p === 'staff' || p === 'panel');
+    $('topLogin').classList.toggle('hide', !!S.tok || !!S.stok || p === 'login' || p === 'staff' || p === 'panel' || p === 'home');
     $('nav').classList.remove('open'); $('menuBtn').setAttribute('aria-expanded', 'false');
     $('timer').classList.toggle('hide', !(p === 'exam' && EX && EX.end));
     drawBanners(p);
@@ -229,24 +229,28 @@
       </div>`;
     }).join('');
   }
+  let w6T = null;
   function drawHome() {
-    $('heroActs').innerHTML = S.tok ? `<a class="btn btn-or" href="#dash">Go to My PSA</a><a class="btn h5-ghost" href="#practice">Practise now</a>` : `<a class="btn btn-or" href="#login" data-signup>Sign up free</a><a class="btn h5-ghost" href="#login">Log in</a>`;
-    $('hmSticky').classList.toggle('hide', !!S.tok);
+    $('heroActs').innerHTML = S.tok ? `<a class="btn btn-or" href="#dash">Go to My PSA</a><a class="btn w6-ghost" href="#practice">Practise now</a>` : `<a class="btn btn-or" href="#login" data-signup>Create free account</a><a class="btn w6-ghost" href="#login">I have an account</a>`;
+    $('hmSticky').classList.add('hide');
     const st = settings(), dd = daysTo(st.utmeStart);
     $('hmDays').textContent = dd > 0 ? `UTME 2027 · ${dd} day${dd > 1 ? 's' : ''} to go` : lagosYmd() <= st.utmeEnd ? 'UTME 2027 is on' : 'UTME 2027 · results season';
     const tc = (S.pub && S.pub.topics) ? Object.values(S.pub.topics).reduce((a, n) => a + Number(n || 0), 0) : 0, qn = tc >= 1000 ? (Math.floor(tc / 100) * 100).toLocaleString('en-NG') + '+' : '3,400+';
     const top = window.CHAMPIONS.length ? Math.max(...window.CHAMPIONS.map(c => c[1])) : 0, n300 = window.CHAMPIONS.filter(c => c[1] >= 300).length;
-    $('hmProof').innerHTML = [[n300 || 13, 'scores of 300+'], [top || 349, 'top score, 2025'], [qn, 'questions']].map(([n, l]) => `<li><b>${esc(String(n))}</b><span>${esc(l)}</span></li>`).join('');
-    $('hmFeats').innerHTML = [
-      ['doc', 'c-or', 'Topic practice', `${qn} questions`],
-      ['chart', 'c-bl', 'CBT mocks', 'Marked out of 400'],
-      ['trophy', 'c-pu', 'PSA mock', 'Ranked biweekly'],
-      ['note', 'c-sk', 'Detailed notes', 'Every topic'],
-      ['cal', 'c-gr', 'Live classes', '7pm & 9pm daily'],
-      ['target', 'c-rd', 'Weak-topic finder', 'Fix what you miss']
-    ].map(([ic, c, t, d]) => `<div class="h5-feat"><span class="mic ${c}">${icon(ic)}</span><b>${esc(t)}</b><small>${esc(d)}</small></div>`).join('');
+    $('hmProof').innerHTML = `<b>${n300 || 13}</b> PSA students scored 300+ in 2025 · top score <b>${top || 349}</b>`;
+    const sl = [
+      ['doc', 'c-or', 'Practise every UTME topic', `${qn} questions with instant answers and explanations.`],
+      ['chart', 'c-bl', 'JAMB-style CBT, out of 400', 'Timed like the real exam, then full corrections.'],
+      ['cal', 'c-gr', 'Live classes at 7pm & 9pm', 'Learn with PSA tutors, Monday to Saturday.']
+    ];
+    $('w6Slides').innerHTML = sl.map(([ic, c, t, d], i) => `<div class="w6-slide" role="group" aria-label="${i + 1} of ${sl.length}"><span class="w6-art ${c}">${icon(ic)}<i></i><i></i></span><h1>${esc(t)}</h1><p>${esc(d)}</p></div>`).join('');
+    $('w6Dots').innerHTML = sl.map((_, i) => `<button type="button" class="${i ? '' : 'on'}" data-w6="${i}" aria-label="Slide ${i + 1}"></button>`).join('');
+    const tr = $('w6Slides');
+    tr.onscroll = () => { const i = Math.round(tr.scrollLeft / tr.clientWidth); $('w6Dots').querySelectorAll('button').forEach((d, j) => d.classList.toggle('on', i === j)); };
+    clearInterval(w6T);
+    let reduce = false; try { reduce = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { }
+    if (!reduce) w6T = setInterval(() => { if (!document.body.contains(tr) || !(location.hash === '' || location.hash === '#home')) return; const i = Math.round(tr.scrollLeft / tr.clientWidth); tr.scrollTo({ left: ((i + 1) % sl.length) * tr.clientWidth, behavior: 'smooth' }); }, 4500);
     $('countdown').innerHTML = countdownHtml();
-    $('homeMsg').innerHTML = msgHtml();
     $('plans').innerHTML = planCards(['APP', 'CLASS']);
     $('champHome').innerHTML = window.CHAMPIONS.slice(0, 5).map((c, i) => `<div class="h5-row"><span class="h5-pos p${i + 1}">${i + 1}</span><span class="h5-nm">${esc(c[0])}</span><b class="h5-sc">${c[1]}</b></div>`).join('');
     const news = (S.pub && S.pub.news) || [];
@@ -254,6 +258,7 @@
     drawLeaderboard();
   }
   $('plans').addEventListener('click', e => { const a = e.target.closest('[data-go]'); if (a) { S.plan = a.dataset.go; S.joinItem = null; } });
+  $('w6Dots').addEventListener('click', e => { const d = e.target.closest('[data-w6]'); if (!d) return; const tr = $('w6Slides'); tr.scrollTo({ left: Number(d.dataset.w6) * tr.clientWidth, behavior: 'smooth' }); });
   async function drawLeaderboard() {
     const el = $('lbHome');
     if (!C.apiUrl) { el.innerHTML = '<p class="note" style="padding:14px 16px;margin:0">The leaderboard shows here after our first biweekly mock.</p>'; return; }
@@ -662,14 +667,14 @@
     let when = ''; try { when = new Date(st.utmeStart + 'T00:00:00').toLocaleDateString('en-NG', { weekday: 'short', day: 'numeric', month: 'short' }); } catch (e) { }
     const live = d <= 0 && lagosYmd() <= st.utmeEnd;
     const num = d > 0 ? String(d) : live ? 'ON' : '✓', unit = d > 0 ? (d > 1 ? 'DAYS' : 'DAY') : live ? 'NOW' : 'DONE';
-    const label = d > 0 ? (when ? 'UTME starts ' + when : 'Keep climbing') : live ? 'UTME is on' : 'UTME is done';
+    const label = d > 0 ? d + ' day' + (d > 1 ? 's' : '') + ' to UTME' + (when ? ' · ' + when : '') : live ? 'UTME is on' : 'UTME is done';
     const first = String(me.name || '').split(' ')[0];
     const day = Math.floor(new Date(lagosYmd() + 'T12:00:00Z').getTime() / 86400000);
     const line = d > 0 ? (first ? first + ', ' : '') + HERO_LINES[day % HERO_LINES.length] : live ? 'Stay calm. You are ready.' : 'Well done. Check your result.';
     const n = todayCount(), pc = Math.min(100, Math.round(n / GOAL * 100));
     return `<div class="h8-hero"><div class="h8-ht">
         <div class="h8-tx"><small>${esc(label)}</small><b>${esc(line)}</b></div>
-        <div class="d6-flip" aria-label="${esc(num + ' ' + unit + ' to UTME')}"><b class="${num.length > 2 ? 'sm' : ''}">${esc(num)}</b><small>${esc(unit)}</small></div></div>
+        </div>
       <a class="h8-goal" href="#practice"><span>${n >= GOAL ? 'Today\'s goal done ✓' : 'Today\'s goal'}</span><em>${n}/${GOAL}</em><i class="h8-bar"><i style="width:${pc}%"></i></i><span class="h8-go">Practise ›</span></a></div>`;
   }
   function duoHtml(me) {
@@ -690,7 +695,7 @@
     const box = $('dSlides'); if (!box) return;
     const sl = [], me = meV(), m = todayMessage();
     const word = String(m.text || '').replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '');
-    if (word) sl.push({ c: 'word', k: m.kind === 'greet' ? 'From all of us at PSA' : "Today's word", t: '', x: word });
+    const wb = $('dWord'); if (wb) wb.innerHTML = word ? `<div class="h8-word"><small>${m.kind === 'greet' ? 'From all of us at PSA' : "Today's word"}</small><p>${esc(word)}</p></div>` : '';
     if (me && !me.classActive && store.get('promoDay', '') !== lagosYmd()) { const pr = settings().prices; sl.push({ c: 'promo', k: 'Ongoing', t: 'Premium Class is on. Join today!', x: 'Live classes Monday to Saturday, 7pm & 9pm. From ' + naira(pr.CLASS) + ' a month.', link: '#join', btn: 'Enrol now', renew: 'CLASS' }); }
     ((S.pub && S.pub.banners) || []).forEach(b => sl.push({ c: b.color || 'or', t: b.title, x: b.text, link: b.link, btn: b.link ? 'Open' : '' }));
     clearInterval(slideT);
@@ -3882,7 +3887,7 @@
     const best = wgBest(), tried = Object.keys(best).length, nq = d.chapters.reduce((a, c) => a + (c.questions ? c.questions.length : c.q || 0), 0);
     return `<div class="wg-hero"><div class="wg-cover" aria-hidden="true"><b>WOUNDS<br>TO<br>WINGS</b><small>${esc(d.book.author || '')}</small></div>
       <div class="wg-ht"><small>2027 UTME novel · Use of English</small><h2>${esc(d.book.title)}</h2>${d.book.subtitle ? `<p class="wg-sub">${esc(d.book.subtitle)}</p>` : ''}
-      <p class="wg-meta">${d.chapters.length} chapters · ${nq} questions${d.owned ? ` · ${tried} of ${d.chapters.length} tested` : ''}</p>
+      <p class="wg-meta">${d.chapters.length} chapter summaries · ${nq} MCQs with answers${d.owned ? ` · ${tried} of ${d.chapters.length} tested` : ''}</p>
       ${d.owned ? '' : `<button class="btn-or" type="button" data-wg-buy>Get the study guide · ${naira(d.price)}</button>`}</div></div>`;
   }
   function paintWings() {
@@ -3892,7 +3897,7 @@
       const c1 = d.chapters[0];
       box.innerHTML = wgHero(d) + `<h4 class="mhd">About the book</h4><div class="card wg-txt">${d.book.about.map(p => `<p>${esc(p)}</p>`).join('')}</div>
         ${c1 && c1.preview && c1.preview.length ? `<h4 class="mhd">Free preview · Chapter 1</h4><div class="card wg-txt"><p>${esc(c1.preview[0])}</p><p class="note">The full summaries and all the tests open when you get the guide.</p></div>` : ''}
-        <h4 class="mhd">What's inside</h4><div class="mgroup">${d.chapters.map(c => `<div class="mrow wg-row lockd"><span class="wg-n">${c.n}</span><span class="mtx"><b>${esc(c.title)}</b><small>Summary · ${c.q} questions</small></span><span class="mic c-nv">${icon('lock')}</span></div>`).join('')}</div>
+        <h4 class="mhd">What's inside</h4><div class="mgroup">${d.chapters.map(c => `<div class="mrow wg-row lockd"><span class="wg-n">${c.n}</span><span class="mtx"><b>${esc(c.title)}</b><small>Summary + ${c.q} MCQs</small></span><span class="mic c-nv">${icon('lock')}</span></div>`).join('')}</div>
         <button class="btn-or wg-wide" type="button" data-wg-buy>Get the study guide · ${naira(d.price)}</button>`;
       return;
     }
@@ -3900,9 +3905,10 @@
       const c = d.chapters.find(x => x.n === WG.n); if (!c) { WG.view = 'list'; return paintWings(); }
       box.innerHTML = `<button class="wg-back" type="button" data-wg-list>‹ All chapters</button>
         <div class="wg-chh"><small>Chapter ${c.n}</small><h2>${esc(c.title)}</h2></div>
+        <div class="wg-seg" role="tablist"><button type="button" class="on" role="tab" aria-selected="true">Summary</button><button type="button" role="tab" aria-selected="false" data-wg-test="${c.n}">MCQ test · ${c.questions.length}</button></div>
         <div class="card wg-txt">${c.summary.map(p => `<p>${esc(p)}</p>`).join('')}</div>
         ${c.lessons.length ? `<h4 class="mhd">Key lessons</h4><div class="card wg-les"><ul>${c.lessons.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>` : ''}
-        <button class="btn-or wg-wide" type="button" data-wg-test="${c.n}">Take the Chapter ${c.n} test · ${c.questions.length} questions</button>
+        <button class="btn-or wg-wide" type="button" data-wg-test="${c.n}">Done reading? Take the ${c.questions.length} MCQs</button>
         ${best[c.n] != null ? `<p class="note wg-c">Your best: ${best[c.n]} / ${c.questions.length}</p>` : ''}
         <div class="wg-nav">${c.n > 1 ? `<button class="btn-line sm" type="button" data-wg-ch="${c.n - 1}">‹ Chapter ${c.n - 1}</button>` : '<span></span>'}${d.chapters.some(x => x.n === c.n + 1) ? `<button class="btn-line sm" type="button" data-wg-ch="${c.n + 1}">Chapter ${c.n + 1} ›</button>` : ''}</div>`;
       return;
@@ -3912,6 +3918,7 @@
       const title = WG.n ? 'Chapter ' + WG.n + ' test' : 'Mixed test · all chapters';
       box.innerHTML = `<button class="wg-back" type="button" data-wg-${WG.n ? 'ch="' + WG.n + '"' : 'list'}>‹ ${WG.n ? 'Back to the summary' : 'All chapters'}</button>
         <div class="wg-chh"><small>${esc(title)}</small><h2>${WG.done ? 'Your score: ' + right + ' / ' + total : 'Answer all ' + total + ' questions'}</h2></div>
+        ${WG.n ? `<div class="wg-seg" role="tablist"><button type="button" role="tab" aria-selected="false" data-wg-ch="${WG.n}">Summary</button><button type="button" class="on" role="tab" aria-selected="true">MCQ test · ${total}</button></div>` : ''}
         ${WG.done ? `<div class="wg-score ${right / total >= 0.7 ? 'good' : right / total >= 0.5 ? 'mid' : 'low'}"><b>${Math.round(right / total * 100)}%</b><span>${right / total >= 0.7 ? 'Well done. You know this chapter.' : right / total >= 0.5 ? 'Good try. Read the summary again and retake it.' : 'Read the summary again, then try once more.'}</span></div>` : ''}
         <div class="wg-qs">${WG.qs.map((q, i) => {
           const mine = WG.ans[i];
@@ -3929,8 +3936,8 @@
         <div class="mgroup">${d.book.characters.map(c => `<div class="mrow"><span class="mtx"><b>${esc(c[0])}</b><small>${esc(c[1])}</small></span></div>`).join('')}</div>`;
       return;
     }
-    box.innerHTML = wgHero(d) + `<div class="wg-tools"><button class="wg-tool" type="button" data-wg-mixed><span class="mic c-or">${icon('target')}</span><b>Mixed test</b><small>30 questions from all chapters</small></button><button class="wg-tool" type="button" data-wg-chars><span class="mic c-bl">${icon('user')}</span><b>Characters</b><small>Who is who in the novel</small></button></div>
-      <h4 class="mhd">Chapters</h4><div class="mgroup">${d.chapters.map(c => `<button class="mrow wg-row" type="button" data-wg-ch="${c.n}"><span class="wg-n">${c.n}</span><span class="mtx"><b>${esc(c.title)}</b><small>${best[c.n] != null ? 'Best score: ' + best[c.n] + ' / ' + c.questions.length : 'Summary · ' + c.questions.length + ' questions'}</small></span>${best[c.n] != null ? `<em class="wg-b ${best[c.n] / c.questions.length >= 0.7 ? 'good' : ''}">${Math.round(best[c.n] / c.questions.length * 100)}%</em>` : '<span class="chev">›</span>'}</button>`).join('')}</div>
+    box.innerHTML = wgHero(d) + `<div class="wg-tools"><button class="wg-tool" type="button" data-wg-mixed><span class="mic c-or">${icon('target')}</span><b>Mixed MCQ test</b><small>30 questions from all chapters</small></button><button class="wg-tool" type="button" data-wg-chars><span class="mic c-bl">${icon('user')}</span><b>Characters</b><small>Who is who in the novel</small></button></div>
+      <h4 class="mhd">Chapters</h4><div class="mgroup">${d.chapters.map(c => `<button class="mrow wg-row" type="button" data-wg-ch="${c.n}"><span class="wg-n">${c.n}</span><span class="mtx"><b>${esc(c.title)}</b><small>${best[c.n] != null ? 'MCQ best: ' + best[c.n] + ' / ' + c.questions.length : 'Summary + ' + c.questions.length + ' MCQs'}</small></span>${best[c.n] != null ? `<em class="wg-b ${best[c.n] / c.questions.length >= 0.7 ? 'good' : ''}">${Math.round(best[c.n] / c.questions.length * 100)}%</em>` : '<span class="chev">›</span>'}</button>`).join('')}</div>
       <h4 class="mhd">About the book</h4><div class="card wg-txt">${d.book.about.map(p => `<p>${esc(p)}</p>`).join('')}</div>`;
   }
   function wgStart(n) {
