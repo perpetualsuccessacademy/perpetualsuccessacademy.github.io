@@ -9,11 +9,11 @@
  */
 
 const TZ = 'Africa/Lagos';
-const VERSION = '2.0';
+const VERSION = '2.1';
 
 const TABS = {
-  Members: ['ID', 'Type', 'Name', 'Phone', 'PIN', 'Subjects', 'ClassExpiry', 'AppExpiry', 'Avatar', 'Badge', 'Active', 'Joined'],
-  Payments: ['Time', 'Name', 'Phone', 'Item', 'Months', 'Amount', 'Subjects', 'Approved', 'Status', 'Claim'],
+  Members: ['ID', 'Type', 'Name', 'Phone', 'PIN', 'Subjects', 'ClassExpiry', 'AppExpiry', 'Avatar', 'Badge', 'Active', 'Joined', 'Email', 'PassHash', 'Salt'],
+  Payments: ['Time', 'Name', 'Phone', 'Item', 'Months', 'Amount', 'Subjects', 'Approved', 'Status', 'Claim', 'Ref', 'Method', 'Email'],
   Staff: ['StaffID', 'Name', 'Role', 'Subject', 'PIN'],
   Roles: ['Role', 'Name', 'Perms'],
   Sessions: ['SessionID', 'Date', 'Subject', 'Slot', 'Code', 'StaffID', 'StartedAt', 'ClosesAt'],
@@ -45,10 +45,13 @@ const DEFAULT_SETTINGS = [
   ['utme_start', '2027-03-15'],
   ['utme_end', '2027-03-25'],
   ['jamb_mock', '2027-02-20'],
-  ['price_app', '3000'],
+  ['price_app', '2000'],
   ['price_note', '2000'],
   ['price_app_premium', '2000'],
   ['price_class', '6000'],
+  ['price_class_2', '11000'],
+  ['price_class_3', '16000'],
+  ['paystack_pk', ''],
   ['reg_start', ''],
   ['reg_end', '']
 ];
@@ -274,7 +277,8 @@ function memberView_(m) {
     subjects: String(m.Subjects || '').split(',').map(s => s.trim()).filter(String),
     classExpiry: asYmd_(m.ClassExpiry), appExpiry: asYmd_(m.AppExpiry),
     classActive: isPrem && active_(m.ClassExpiry), appActive: active_(m.AppExpiry),
-    avatar: String(m.Avatar || ''), badge: String(m.Badge || ''), joined: asYmd_(m.Joined)
+    avatar: String(m.Avatar || ''), badge: String(m.Badge || ''), joined: asYmd_(m.Joined),
+    email: String(m.Email || ''), hasPassword: !!String(m.PassHash || '')
   };
 }
 function blocked_(m) { return String(m.Active).toUpperCase() === 'NO'; }
@@ -314,14 +318,80 @@ const ITEMS = {
   CLASS: { label: 'Premium Class', key: 'price_class', cls: true },
   CLASS_APP: { label: 'Premium Class + App', key: null, cls: true, app: true }
 };
+/** App Access costs the same for everyone (no Premium discount since Jan 2027). */
 function priceOf_(item, s) {
-  if (item === 'CLASS_APP') return Number(s.price_class) + Number(s.price_app_premium);
+  if (item === 'APP_PREMIUM') return Number(s.price_app);
+  if (item === 'CLASS_APP') return Number(s.price_class) + Number(s.price_app);
   const nm = String(item).match(/^NOTE:(.+)$/);
   if (nm) return noteRow_(nm[1]) ? Number(s.price_note || 2000) : 0;
   if (ITEMS[item]) return Number(s[ITEMS[item].key]);
   const m = String(item).match(/^BOOK:(.+)$/);
   if (m) { const b = tab_('Books').rows.find(r => String(r.BookID) === m[1]); return b && String(b.Status || '').toUpperCase() === 'LIVE' ? Number(b.Price) || 0 : 0; }
   return 0;
+}
+
+/** Premium Class: 1 month, 2 months and 3 months have their own prices; longer plans are charged month by month. */
+function classTotal_(months, s) {
+  const m = Math.max(1, Number(months) || 1);
+  const fixed = { 1: s.price_class, 2: s.price_class_2, 3: s.price_class_3 }[m];
+  return Number(fixed) > 0 ? Number(fixed) : Number(s.price_class) * m;
+}
+function itemTotal_(item, months, s) {
+  if (/^(BOOK|NOTE):/.test(item)) return priceOf_(item, s);
+  if (item === 'CLASS') return classTotal_(months, s);
+  if (item === 'CLASS_APP') return classTotal_(months, s) + Number(s.price_app) * months;
+  return priceOf_(item, s) * months;
+}
+/** One-time switch to the January 2027 prices (₦2,000 App Access for everyone; class plans 6k / 11k / 16k). */
+function migratePricing_() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('pricing_2027')) return;
+  const t = tab_('Settings'), put = (k, v) => { const row = t.rows.find(r => String(r.Key) === k); if (row) setCell_(t, row, 'Value', v); else append_('Settings', { Key: k, Value: v }); };
+  put('price_app', '2000'); put('price_app_premium', '2000');
+  if (!t.rows.some(r => String(r.Key) === 'price_class_2')) put('price_class_2', '11000');
+  if (!t.rows.some(r => String(r.Key) === 'price_class_3')) put('price_class_3', '16000');
+  props.setProperty('pricing_2027', '1');
+}
+
+/* ============================== PAYSTACK ============================== */
+// The secret key lives ONLY in Apps Script > Project Settings > Script properties, under the name PAYSTACK_SECRET.
+function paystackSecret_() { return String(PropertiesService.getScriptProperties().getProperty('PAYSTACK_SECRET') || '').trim(); }
+function paystackVerify_(ref) {
+  const sk = paystackSecret_();
+  if (!sk) return { ok: false, msg: 'Paystack is not set up yet.' };
+  const r = UrlFetchApp.fetch('https://api.paystack.co/transaction/verify/' + encodeURIComponent(ref), { headers: { Authorization: 'Bearer ' + sk }, muteHttpExceptions: true });
+  let j = {}; try { j = JSON.parse(r.getContentText()); } catch (e) { return { ok: false, msg: 'Paystack did not answer. Try again.' }; }
+  if (!j.status || !j.data) return { ok: true, state: 'pending' };
+  return { ok: true, state: String(j.data.status), amount: Number(j.data.amount) || 0, currency: String(j.data.currency || ''), ref: String(j.data.reference || '') };
+}
+/** Confirms one Paystack payment and applies it once. Returns 'done', 'pending' or 'failed'. */
+function settlePaystack_(ref) {
+  const pt0 = tab_('Payments'), p0 = pt0.rows.find(r => String(r.Ref) === ref);
+  if (!p0) return { ok: false, msg: 'Payment not found.' };
+  if (/^DONE/.test(String(p0.Status))) return { ok: true, state: 'done', row: p0 };
+  const v = paystackVerify_(ref);
+  if (!v.ok) return v;
+  if (v.state !== 'success') return { ok: true, state: /^(failed|abandoned|reversed)$/.test(v.state) ? 'failed' : 'pending' };
+  if (v.ref !== ref || v.currency !== 'NGN' || v.amount < Math.round(Number(p0.Amount) * 100)) return { ok: false, msg: 'The amount paid does not match. Please message PSA with your receipt.' };
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: true, state: 'pending' };
+  try {
+    const pt = tab_('Payments'), p = pt.rows.find(r => String(r.Ref) === ref);
+    if (!/^DONE/.test(String(p.Status))) {
+      setCell_(pt, p, 'Approved', true);
+      try { setCell_(pt, p, 'Status', applyPayment_(p, tab_('Members'))); } catch (err) { setCell_(pt, p, 'Status', 'ERROR: ' + err.message); }
+    }
+    return { ok: true, state: /^DONE/.test(String(p.Status)) ? 'done' : 'failed', row: p };
+  } finally { lock.releaseLock(); }
+}
+
+/* ============================== EMAIL ACCOUNTS ============================== */
+function emailKey_(e) { return String(e || '').trim().toLowerCase(); }
+function okEmail_(e) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e) && e.length <= 120; }
+function passHash_(pw, salt) { let h = String(salt) + ':' + String(pw); for (let i = 0; i < 300; i++) h = hash_(h); return h; }
+function setPassword_(mt, m, email, pw) {
+  const salt = Utilities.getUuid().replace(/-/g, '');
+  setCell_(mt, m, 'Email', email); setCell_(mt, m, 'Salt', salt); setCell_(mt, m, 'PassHash', passHash_(pw, salt));
 }
 
 /** Applies every ticked payment that has not been applied yet. Safe to run any time. */
@@ -392,7 +462,7 @@ function doPost(e) {
   return handle_(b);
 }
 
-const PUBLIC = { pub: 1, login: 1, staffLogin: 1, pay: 1, checkPay: 1, leaderboard: 1, pinRequest: 1 };
+const PUBLIC = { pub: 1, login: 1, signup: 1, staffLogin: 1, pay: 1, checkPay: 1, leaderboard: 1, pinRequest: 1 };
 
 function handle_(b) {
   try {
@@ -427,6 +497,7 @@ function handle_(b) {
 
 const API = {
   pub(b) {
+    try { migratePricing_(); } catch (err) { }
     const s = settings_();
     const vids = tab_('Videos').rows.filter(r => String(r.Audience).toUpperCase() !== 'PREMIUM').map(videoView_).reverse().slice(0, 30);
     try { refreshNews_(false); } catch (err) { }
@@ -436,12 +507,23 @@ const API = {
     const books = tab_('Books').rows.filter(r => String(r.Status || '').toUpperCase() !== 'HIDDEN').map(bookView_), bookCats = bookCats_(), bookCatImgs = bookCatImgs_();
     const topics = topicCounts_();
     return {
-      ok: true, settings: { utmeStart: s.utme_start, utmeEnd: s.utme_end, jambMock: s.jamb_mock, regStart: s.reg_start, regEnd: s.reg_end, prices: { APP: priceOf_('APP', s), APP_PREMIUM: priceOf_('APP_PREMIUM', s), CLASS: priceOf_('CLASS', s), CLASS_APP: priceOf_('CLASS_APP', s), NOTE: Number(s.price_note || 2000) } },
+      ok: true, settings: { utmeStart: s.utme_start, utmeEnd: s.utme_end, jambMock: s.jamb_mock, regStart: s.reg_start, regEnd: s.reg_end, prices: { APP: priceOf_('APP', s), APP_PREMIUM: priceOf_('APP_PREMIUM', s), CLASS: classTotal_(1, s), CLASS2: classTotal_(2, s), CLASS3: classTotal_(3, s), CLASS_APP: priceOf_('CLASS_APP', s), NOTE: Number(s.price_note || 2000) }, paystackKey: /^pk_(test|live)_\w+$/.test(String(s.paystack_pk || '')) ? String(s.paystack_pk) : '' },
       videos: vids, news, messages: msgs, books, bookCats, bookCatImgs, topics, nextMock: mockPublic_(nextMock_()), qod: safeQod_(), banners: banners_(), timetable: timetable_(), today, now: Date.now()
     };
   },
 
   login(b) {
+    if (b.email !== undefined) {
+      const email = emailKey_(b.email), pw = String(b.password || '');
+      if (!email || !pw) return { ok: false, msg: 'Enter your email and password.' };
+      if (tooManyTries_('E_' + email)) return { ok: false, msg: 'Too many wrong tries. Wait 15 minutes, or log in with your phone and PIN.' };
+      processPayments_();
+      const mt0 = tab_('Members');
+      const em = mt0.rows.find(r => emailKey_(r.Email) === email && String(r.PassHash || ''));
+      if (!em || passHash_(pw, em.Salt) !== String(em.PassHash)) { failTry_('E_' + email); return { ok: false, msg: 'Email or password is wrong. Check and try again.' }; }
+      if (blocked_(em)) return { ok: false, msg: 'This account is paused. Please contact PSA.' };
+      return { ok: true, token: sign_({ k: String(em.ID), r: 'member', x: Date.now() + 60 * 86400000 }), me: memberView_(em) };
+    }
     const id = String(b.id || '').trim().toUpperCase(), pin = String(b.pin || '').trim();
     if (!id || !pin) return { ok: false, msg: 'Enter your reg number (or phone) and PIN.' };
     if (tooManyTries_(id)) return { ok: false, msg: 'Too many wrong tries. Wait 15 minutes, or ask Miss Dumsie for your PIN.' };
@@ -451,6 +533,39 @@ const API = {
     if (!m || String(m.PIN) !== pin) { failTry_(id); return { ok: false, msg: 'Reg number/phone or PIN is wrong. Check and try again.' }; }
     if (blocked_(m)) return { ok: false, msg: 'This account is paused. Please contact PSA.' };
     return { ok: true, token: sign_({ k: String(m.ID), r: 'member', x: Date.now() + 60 * 86400000 }), me: memberView_(m) };
+  },
+
+  /** New students create their own account with email and password; they start FREE and see the offers. */
+  signup(b) {
+    const name = clean_(b.name, 80).trim(), email = emailKey_(b.email), phone = phoneKey_(b.phone), pw = String(b.password || '');
+    if (name.length < 3) return { ok: false, msg: 'Type your full name.' };
+    if (!okEmail_(email)) return { ok: false, msg: 'Type a correct email address.' };
+    if (phone.length !== 10) return { ok: false, msg: 'Type a correct phone number, e.g. 0803 123 4567.' };
+    if (pw.length < 6) return { ok: false, msg: 'Choose a password of at least 6 characters.' };
+    const cache = CacheService.getScriptCache(), n = Number(cache.get('signups') || 0);
+    if (n > 300) return { ok: false, msg: 'Many people are signing up now. Please try again in a few minutes.' };
+    cache.put('signups', String(n + 1), 3600);
+    ensureCols_('Members');
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(20000)) return { ok: false, msg: 'The server is busy. Please try again.' };
+    try {
+      const mt = tab_('Members');
+      if (mt.rows.some(r => emailKey_(r.Email) === email)) return { ok: false, msg: 'This email already has a PSA account. Log in instead.' };
+      let m = findMember_(mt, phone);
+      if (m) {
+        // An existing student: link the email only if they prove it's them with their PIN.
+        if (String(m.PassHash || '')) return { ok: false, msg: 'This phone number already has a PSA account. Log in instead.' };
+        if (!b.pin) return { ok: false, needPin: true, msg: 'You are already a PSA student. Type your PIN to link this email to your account.' };
+        if (tooManyTries_(String(m.ID))) return { ok: false, msg: 'Too many wrong tries. Wait 15 minutes.' };
+        if (String(m.PIN) !== String(b.pin).trim()) { failTry_(String(m.ID)); return { ok: false, needPin: true, msg: 'That PIN is wrong. Check it and try again.' }; }
+      } else {
+        append_('Members', { ID: phone, Type: 'FREE', Name: name, Phone: phone, PIN: randDigits_(4), Active: 'YES', Joined: today_() });
+        const fresh = tab_('Members'); mt.rows = fresh.rows; m = fresh.rows.find(r => String(r.ID) === phone);
+      }
+      if (blocked_(m)) return { ok: false, msg: 'This account is paused. Please contact PSA.' };
+      setPassword_(mt, m, email, pw);
+      return { ok: true, token: sign_({ k: String(m.ID), r: 'member', x: Date.now() + 60 * 86400000 }), me: memberView_(m), pin: String(m.PIN) };
+    } finally { lock.releaseLock(); }
   },
 
   staffLogin(b) {
@@ -476,14 +591,10 @@ const API = {
       if (subs.length !== 4 || subs.indexOf('English') < 0) return { ok: false, msg: 'Pick English and 3 other subjects.' };
       subjects = subs.join(', ');
     }
-    if (item === 'APP_PREMIUM') {
-      const pm = findMember_(tab_('Members'), phone);
-      if (!pm || String(pm.Type).toUpperCase() !== 'PREMIUM') return { ok: false, msg: 'The ₦2,000 rate is for Premium Class students. Log in with your reg number first, or use the phone number you registered with.' };
-    }
     if (!b.claim || String(b.claim).length < 8) return { ok: false, msg: 'Please refresh the page and try again.' };
-    const amount = priceOf_(item, s) * months;
+    const amount = itemTotal_(item, months, s);
     if (!amount) return { ok: false, msg: 'That item is not on sale yet.' };
-    append_('Payments', { Time: new Date(), Name: name, Phone: phone, Item: item, Months: months, Amount: amount, Subjects: subjects, Approved: false, Status: '', Claim: hash_(b.claim) });
+    append_('Payments', { Time: new Date(), Name: name, Phone: phone, Item: item, Months: months, Amount: amount, Subjects: subjects, Approved: false, Status: '', Claim: hash_(b.claim), Method: 'BANK' });
     return { ok: true, amount, label: ITEMS[item] ? ITEMS[item].label : /^NOTE:/.test(item) ? 'Topic note' : 'Book' };
   },
 
@@ -530,6 +641,54 @@ function videoView_(r) { return { time: r.Time instanceof Date ? r.Time.getTime(
 /* ============================== MEMBER API ============================== */
 
 const MEMBER_API = {
+  /** Starts a Paystack payment for the logged-in student. The browser opens Paystack with the reference returned here. */
+  payInit(b, m) {
+    const s = settings_();
+    const pk = String(s.paystack_pk || '');
+    if (!/^pk_(test|live)_\w+$/.test(pk) || !paystackSecret_()) return { ok: false, msg: 'Card payment is not switched on yet. Please pay by bank transfer.' };
+    const item = String(b.item || '');
+    if (['APP', 'CLASS'].indexOf(item) < 0 && !/^(BOOK|NOTE):/.test(item)) return { ok: false, msg: 'Pick what you are paying for.' };
+    const months = /^(BOOK|NOTE):/.test(item) ? 1 : Math.min(item === 'CLASS' ? 3 : 6, Math.max(1, Number(b.months) || 1));
+    let subjects = '';
+    if (item === 'CLASS') {
+      const subs = String(b.subjects || '').split(',').map(x => x.trim()).filter(x => SUBJECTS.indexOf(x) >= 0);
+      if (subs.length !== 4 || subs.indexOf('English') < 0) return { ok: false, msg: 'Pick English and 3 other subjects.' };
+      subjects = subs.join(', ');
+    }
+    const email = emailKey_(m.Email || b.email);
+    if (!okEmail_(email)) return { ok: false, msg: 'Type your email address. Paystack sends your receipt there.' };
+    const amount = itemTotal_(item, months, s);
+    if (!amount) return { ok: false, msg: 'That item is not on sale yet.' };
+    ensureCols_('Payments');
+    const ref = 'PSA' + Date.now().toString(36).toUpperCase() + Utilities.getUuid().replace(/-/g, '').slice(0, 6).toUpperCase();
+    append_('Payments', { Time: new Date(), Name: String(m.Name), Phone: phoneKey_(m.Phone), Item: item, Months: months, Amount: amount, Subjects: subjects, Approved: false, Status: '', Claim: '', Ref: ref, Method: 'PAYSTACK', Email: email });
+    return { ok: true, ref, amount, key: pk, email };
+  },
+  /** Checks a Paystack payment with Paystack and unlocks what was bought at once. */
+  payVerify(b, m) {
+    const ref = String(b.ref || '').trim();
+    if (!/^PSA[A-Z0-9]{8,30}$/.test(ref)) return { ok: false, msg: 'Payment reference not found.' };
+    const row = tab_('Payments').rows.find(r => String(r.Ref) === ref);
+    if (!row || phoneKey_(row.Phone) !== phoneKey_(m.Phone)) return { ok: false, msg: 'Payment reference not found.' };
+    const r = settlePaystack_(ref);
+    if (!r.ok) return r;
+    const fresh = findMember_(tab_('Members'), phoneKey_(m.Phone)) || m;
+    const out = { ok: true, state: r.state, item: String(row.Item), months: Number(row.Months) || 1, amount: Number(row.Amount) || 0, me: memberView_(fresh) };
+    if (String(fresh.ID) !== String(m.ID)) out.token = sign_({ k: String(fresh.ID), r: 'member', x: Date.now() + 60 * 86400000 }); // Premium Class gives a new reg number
+    return out;
+  },
+  /** Students who log in with a PIN can add an email and password. */
+  setPassword(b, m, mt) {
+    const email = emailKey_(b.email), pw = String(b.password || '');
+    if (!okEmail_(email)) return { ok: false, msg: 'Type a correct email address.' };
+    if (pw.length < 6) return { ok: false, msg: 'Choose a password of at least 6 characters.' };
+    ensureCols_('Members');
+    const t = tab_('Members'), me = t.rows.find(r => String(r.ID) === String(m.ID));
+    if (t.rows.some(r => emailKey_(r.Email) === email && String(r.ID) !== String(m.ID))) return { ok: false, msg: 'Another account already uses this email.' };
+    setPassword_(t, me, email, pw);
+    return { ok: true, me: memberView_(me) };
+  },
+
   me(b, m) {
     const me = memberView_(m);
     const out = { ok: true, me };
@@ -1114,7 +1273,7 @@ const STAFF_API = {
   /* ----- admin only ----- */
   adminOverview(b, staff) {
     const members = tab_('Members').rows.map(r => memberView_(r));
-    const pending = tab_('Payments').rows.filter(r => r.Approved !== true && !String(r.Status)).map(r => ({ name: String(r.Name), phone: String(r.Phone), item: String(r.Item), amount: Number(r.Amount), time: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0 }));
+    const pending = tab_('Payments').rows.filter(r => r.Approved !== true && !String(r.Status) && String(r.Method) !== 'PAYSTACK').map(r => ({ name: String(r.Name), phone: String(r.Phone), item: String(r.Item), amount: Number(r.Amount), time: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0 }));
     const mt = tab_('Members');
     const atRisk = [];
     mt.rows.forEach(r => {
@@ -1458,7 +1617,9 @@ const STAFF_API = {
 
   adminPayments(b) {
     processPayments_();
-    const rows = tab_('Payments').rows;
+    // Paystack payments confirm themselves; re-check a few recent unconfirmed ones in case the student closed the page early.
+    try { tab_('Payments').rows.filter(r => String(r.Method) === 'PAYSTACK' && !String(r.Status) && asDate_(r.Time) && Date.now() - asDate_(r.Time).getTime() < 3 * 86400000).slice(-5).forEach(r => settlePaystack_(String(r.Ref))); } catch (err) { }
+    const rows = tab_('Payments').rows.filter(r => !(String(r.Method) === 'PAYSTACK' && !String(r.Status)));
     const v = r => ({ r: r._r, t: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0, name: String(r.Name), phone: String(r.Phone), item: String(r.Item), months: Number(r.Months) || 1, amount: Number(r.Amount), status: String(r.Status || '') });
     return { ok: true, pending: rows.filter(r => r.Approved !== true && !String(r.Status)).map(v), done: rows.filter(r => String(r.Status)).slice(-25).reverse().map(v) };
   },
@@ -1774,14 +1935,16 @@ const STAFF_API = {
   },
 
   adminSetting(b) {
-    const allowed = ['utme_start', 'utme_end', 'jamb_mock', 'price_app', 'price_app_premium', 'price_class', 'price_note', 'reg_year', 'reg_start', 'reg_end'];
+    const allowed = ['utme_start', 'utme_end', 'jamb_mock', 'price_app', 'price_class', 'price_class_2', 'price_class_3', 'price_note', 'reg_year', 'reg_start', 'reg_end', 'paystack_pk'];
     const k = String(b.key);
     if (allowed.indexOf(k) < 0) return { ok: false, msg: 'Unknown setting.' };
     if (k === 'reg_year' && !/^20[2-9]\d$/.test(String(b.value).trim())) return { ok: false, msg: 'Type a 4-digit year, e.g. 2028.' };
     if (/^price_/.test(k) && !(Number(b.value) > 0)) return { ok: false, msg: 'Type a price in naira, e.g. 3000.' };
+    if (k === 'paystack_pk' && String(b.value).trim() && !/^pk_(test|live)_\w+$/.test(String(b.value).trim())) return { ok: false, msg: 'Paste your Paystack PUBLIC key. It starts with pk_live_ (or pk_test_ for testing). Never paste the secret key here.' };
     const t = tab_('Settings');
     const row = t.rows.find(r => String(r.Key) === k);
-    if (row) setCell_(t, row, 'Value', clean_(b.value, 40)); else append_('Settings', { Key: k, Value: clean_(b.value, 40) });
+    const val = clean_(String(b.value).trim(), k === 'paystack_pk' ? 120 : 40);
+    if (row) setCell_(t, row, 'Value', val); else append_('Settings', { Key: k, Value: val });
     return { ok: true };
   },
 
@@ -2173,7 +2336,7 @@ function revenue_() {
   const kind = it => /^BOOK:/.test(it) ? 'Books' : /^NOTE:/.test(it) ? 'Notes' : ({ APP: 'App Access', APP_PREMIUM: 'App Access', CLASS: 'Premium Class', CLASS_APP: 'Premium + App' }[it] || 'Other');
   tab_('Payments').rows.forEach(r => {
     const amt = Number(r.Amount) || 0, st = String(r.Status || ''), dt = asDate_(r.Time);
-    if (!st && r.Approved !== true) { out.pending++; out.pendingSum += amt; return; }
+    if (!st && r.Approved !== true) { if (String(r.Method) !== 'PAYSTACK') { out.pending++; out.pendingSum += amt; } return; }
     if (!/^DONE/.test(st) || !dt) return;
     const y = ymd_(dt);
     out.all += amt;

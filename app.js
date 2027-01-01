@@ -4,9 +4,12 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const OPT = ['A', 'B', 'C', 'D'];
   const SUBJECTS = Object.keys(window.SYLLABUS);
+  // In the admin's "student view" every student record (practice, mistakes, saved, history…) lives in memory only
+  // and is thrown away on exit, so nothing the admin does there is saved or mixed with the device's real data.
+  const PV = { on: false, mem: {} }, PV_PASS = /^(tok|me|stok|staff|pub|theme|claim|installed|noteTs)$/;
   const store = {
-    get(k, d) { try { const v = localStorage.getItem('psa_' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-    set(k, v) { try { if (v === null || v === undefined) localStorage.removeItem('psa_' + k); else localStorage.setItem('psa_' + k, JSON.stringify(v)); } catch (e) { } }
+    get(k, d) { if (PV.on && !PV_PASS.test(k)) return Object.prototype.hasOwnProperty.call(PV.mem, k) ? JSON.parse(PV.mem[k]) : d; try { const v = localStorage.getItem('psa_' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+    set(k, v) { if (PV.on && !PV_PASS.test(k)) { if (v === null || v === undefined) delete PV.mem[k]; else PV.mem[k] = JSON.stringify(v); return; } try { if (v === null || v === undefined) localStorage.removeItem('psa_' + k); else localStorage.setItem('psa_' + k, JSON.stringify(v)); } catch (e) { } }
   };
   const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   /** Shuffles questions but keeps each passage's questions together and in order (Comprehension, Cloze, Summary). */
@@ -83,11 +86,13 @@
   function logout() { if (S.preview) { exitPreview(); return; } S.tok = null; S.me = null; store.set('tok', null); store.set('me', null); drawNav(); markTabs(); if (/^#(dash|practice|full|mock|me|library|tracker)/.test(location.hash)) location.hash = '#home'; }
   // Admin "student view": see the app exactly as a student with everything unlocked; nothing is saved as a student record.
   async function startPreview() {
+    PV.on = true; PV.mem = {};
     S.preview = true; S.tok = 'preview'; S.me = null; NT.list = null;
     $('pvBar').classList.remove('hide'); document.body.classList.add('previewing');
     await loadMe(); drawNav(); location.hash = '#dash';
   }
   function exitPreview() {
+    PV.on = false; PV.mem = {};
     S.preview = false; S.tok = store.get('tok', null); S.me = store.get('me', null); NT.list = null;
     $('pvBar').classList.add('hide'); document.body.classList.remove('previewing');
     drawNav(); markTabs(); location.hash = '#panel';
@@ -205,15 +210,15 @@
   function planCards(items, pickable) {
     const pr = settings().prices;
     const info = {
-      APP: { name: 'App Access', price: pr.APP, tag: 'For self-study', pts: ['All detailed summary notes, every topic', 'Unlimited practice questions with explanations', 'Full 180-question CBT mocks', '60-second rapid fire, weak-topic finder', 'Progress tracker and early video alerts'] },
-      CLASS: { name: 'Premium Class', price: pr.CLASS, tag: 'Live classes', pts: ['Classes Monday to Saturday, 7pm & 9pm', 'Reg number and PSA student ID', 'Attendance with tutor follow-up', 'Biweekly PSA mock with ranking', 'Premium class videos'] },
+      APP: { name: 'App Access', price: pr.APP, tag: 'CBT + summary notes', pts: ['All summary notes, unlocked the moment you pay', 'Unlimited practice questions with explanations', 'Full 180-question CBT mocks', '60-second rapid fire, weak-topic finder', 'Weekly leaderboard and progress tracker'], star: true },
+      CLASS: { name: 'Premium Class', price: pr.CLASS, tag: 'Live classes', pts: ['Classes Monday to Saturday, 7pm & 9pm', '2 months ' + naira(pr.CLASS2 || 11000) + ' · 3 months ' + naira(pr.CLASS3 || 16000), 'Reg number and PSA student ID', 'Biweekly PSA mock with ranking', 'Premium class videos', 'App Access is separate: ' + naira(pr.APP) + '/month'] },
       CLASS_APP: { name: 'Premium + App', price: pr.CLASS_APP, tag: 'Class + app', pts: ['Everything in Premium Class', 'Plus full App Access: notes, practice and CBT', 'App at ' + naira(pr.APP_PREMIUM) + ' instead of ' + naira(pr.APP)], star: true },
       APP_PREMIUM: { name: 'Add App Access', price: pr.APP_PREMIUM, tag: 'Premium student rate', pts: ['All detailed summary notes', 'Practice in every topic and full CBT mocks', 'Runs on its own monthly date'] }
     };
     return items.map(k => {
       const i = info[k];
       return `<div class="plan ${i.star ? 'star' : ''} ${pickable && S.plan === k ? 'on' : ''}" ${pickable ? `role="button" tabindex="0" data-plan="${k}"` : ''}>
-        <div class="ph"><span>${esc(i.tag)}</span>${i.star ? '<i>BEST VALUE</i>' : ''}</div>
+        <div class="ph"><span>${esc(i.tag)}</span>${i.star ? '<i>MOST POPULAR</i>' : ''}</div>
         <h3>${esc(i.name)}</h3><div class="pp">${naira(i.price)}<small>/month</small></div>
         <ul>${i.pts.map(p => `<li>${esc(p)}</li>`).join('')}</ul>
         ${pickable ? `<span class="pick-ind">${S.plan === k ? '✓ Selected' : 'Tap to choose'}</span>` : `<a class="btn btn-or" href="#join" data-go="${k}">Choose</a>`}
@@ -221,7 +226,7 @@
     }).join('');
   }
   function drawHome() {
-    $('heroActs').innerHTML = S.tok ? `<a class="btn btn-or" href="#dash">Go to My PSA</a><a class="btn h5-ghost" href="#practice">Practise now</a>` : `<a class="btn btn-or" href="#join">Join PSA</a><a class="btn h5-ghost" href="#login">Log in</a>`;
+    $('heroActs').innerHTML = S.tok ? `<a class="btn btn-or" href="#dash">Go to My PSA</a><a class="btn h5-ghost" href="#practice">Practise now</a>` : `<a class="btn btn-or" href="#login" data-signup>Sign up free</a><a class="btn h5-ghost" href="#login">Log in</a>`;
     $('hmSticky').classList.toggle('hide', !!S.tok);
     const st = settings(), dd = daysTo(st.utmeStart);
     $('hmDays').textContent = dd > 0 ? `UTME 2027 · ${dd} day${dd > 1 ? 's' : ''} to go` : lagosYmd() <= st.utmeEnd ? 'UTME 2027 is on' : 'UTME 2027 · results season';
@@ -238,7 +243,7 @@
     ].map(([ic, c, t, d]) => `<div class="h5-feat"><span class="mic ${c}">${icon(ic)}</span><b>${esc(t)}</b><small>${esc(d)}</small></div>`).join('');
     $('countdown').innerHTML = countdownHtml();
     $('homeMsg').innerHTML = msgHtml();
-    $('plans').innerHTML = planCards(['CLASS_APP', 'APP', 'CLASS']);
+    $('plans').innerHTML = planCards(['APP', 'CLASS']);
     $('champHome').innerHTML = window.CHAMPIONS.slice(0, 5).map((c, i) => `<div class="h5-row"><span class="h5-pos p${i + 1}">${i + 1}</span><span class="h5-nm">${esc(c[0])}</span><b class="h5-sc">${c[1]}</b></div>`).join('');
     const news = (S.pub && S.pub.news) || [];
     $('homeNews').innerHTML = news.length ? `<div class="h5-head"><h2>Latest JAMB news</h2><a href="#news">All ›</a></div><div class="h5-list">${news.slice(0, 3).map(n => `<a class="h5-row h5-news" href="#news"><span class="mic c-sk">${icon('news')}</span><span class="h5-nm"><b>${esc(n.title)}</b><small>${n.time ? esc(fmtD(n.time)) : ''} · ${esc(n.source || 'PSA')}</small></span><i>›</i></a>`).join('')}</div>` : '';
@@ -257,7 +262,48 @@
   }
 
   // ---------- login ----------
-  function drawLogin() { $('forgotPin').href = wa(C.contacts.dsa.phone, 'Hello Miss Dumsie, I need my PSA app PIN. My name is '); }
+  function drawLogin() {
+    $('forgotPin').href = wa(C.contacts.dsa.phone, 'Hello Miss Dumsie, I need my PSA app PIN. My name is ');
+    acTab(S.wantSignup ? 'up' : 'in'); S.wantSignup = false;
+  }
+  function acTab(k) {
+    $('acTabs').querySelectorAll('[data-ac]').forEach(b => b.classList.toggle('on', b.dataset.ac === k));
+    $('emailForm').classList.toggle('hide', k !== 'in'); $('signForm').classList.toggle('hide', k !== 'up');
+  }
+  $('acTabs').addEventListener('click', e => { const b = e.target.closest('[data-ac]'); if (b) acTab(b.dataset.ac); });
+  document.addEventListener('click', e => { if (e.target.closest('[data-signup]')) { S.wantSignup = true; if (location.hash === '#login') acTab('up'); } }, true);
+  function loggedIn(d, go) {
+    S.tok = d.token; store.set('tok', d.token); S.me = { me: d.me }; store.set('me', S.me);
+    drawNav(); location.hash = go || '#dash';
+  }
+  $('emailForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const email = $('lgEmail').value.trim(), password = $('lgPass').value;
+    if (!email || !password) { $('lgEErr').textContent = 'Enter your email and password.'; return; }
+    $('lgEErr').textContent = 'Checking…';
+    try {
+      const d = await api('login', { email, password });
+      if (!d.ok) { $('lgEErr').textContent = d.msg; return; }
+      $('lgEErr').textContent = ''; $('lgPass').value = '';
+      loggedIn(d);
+    } catch (err) { $('lgEErr').textContent = errMsg(err); }
+  });
+  $('signForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = $('suName').value.trim(), email = $('suEmail').value.trim(), phone = $('suPhone').value.trim(), password = $('suPass').value, pin = $('suPin').value.trim();
+    if (name.length < 3) { $('suErr').textContent = 'Type your full name.'; return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { $('suErr').textContent = 'Type a correct email address.'; return; }
+    if (phone.replace(/\D/g, '').length < 10) { $('suErr').textContent = 'Type your phone number, e.g. 0803 123 4567.'; return; }
+    if (password.length < 6) { $('suErr').textContent = 'Choose a password of at least 6 characters.'; return; }
+    $('suErr').textContent = 'Creating your account…';
+    try {
+      const d = await api('signup', { name, email, phone, password, pin: $('suPinBox').classList.contains('hide') ? '' : pin });
+      if (!d.ok) { $('suErr').textContent = d.msg; if (d.needPin) { $('suPinBox').classList.remove('hide'); $('suPin').focus(); } return; }
+      $('suErr').textContent = ''; $('suPass').value = ''; $('suPin').value = '';
+      toast('Welcome to PSA, ' + name.split(' ')[0] + '!');
+      loggedIn(d, d.me.appActive || d.me.classActive ? '#dash' : '#join');
+    } catch (err) { $('suErr').textContent = errMsg(err); }
+  });
   function drawTerms() { $('trContacts').innerHTML = Object.values(C.contacts).map(c => `${esc(c.name)} (${esc(c.role)}): <a href="${wa(c.phone)}" target="_blank" rel="noopener">${esc(showPhone(c.phone))}</a>`).join('<br>'); }
   $('fpOpen').addEventListener('click', e => { e.preventDefault(); $('fpForm').classList.toggle('hide'); if (!$('fpForm').classList.contains('hide')) { if ($('lgId').value.trim()) $('fpId').value = $('lgId').value.trim(); $('fpId').focus(); } });
   $('fpForm').addEventListener('submit', async e => {
@@ -292,11 +338,11 @@
   function joinItems() {
     const me = meV();
     if (S.joinItem && oneOff(S.joinItem)) return [S.joinItem];
-    return me && me.type === 'PREMIUM' ? ['CLASS', 'APP_PREMIUM', 'CLASS_APP'] : ['APP', 'CLASS', 'CLASS_APP'];
+    return ['APP', 'CLASS'];
   }
   function oneOff(it) { return /^(BOOK|NOTE):/.test(String(it || '')); }
   function noteOf(it) { const id = String(it).slice(5); return (NT.list || []).find(n => n.id === id); }
-  function appItem() { const me = meV(); return me && me.type === 'PREMIUM' ? 'APP_PREMIUM' : 'APP'; }
+  function appItem() { return 'APP'; }
   function itemLabel(it) {
     if (it.startsWith('NOTE:')) { const n = noteOf(it); return 'Topic note: ' + (n ? n.t : 'note'); }
     if (it.startsWith('BOOK:')) { const b = ((S.pub && S.pub.books) || []).find(x => 'BOOK:' + x.id === it); return b ? 'Book: ' + b.title : 'Book'; }
@@ -307,10 +353,21 @@
     if (it.startsWith('BOOK:')) { const b = ((S.pub && S.pub.books) || []).find(x => 'BOOK:' + x.id === it); return b ? b.price : 0; }
     return settings().prices[it];
   }
+  /** Premium Class has fixed 1, 2 and 3 month prices; everything else is price × months. */
+  function itemTotal(it, months) {
+    if (oneOff(it)) return itemPrice(it);
+    const pr = settings().prices;
+    if (it === 'CLASS') return months === 3 ? (pr.CLASS3 || 16000) : months === 2 ? (pr.CLASS2 || 11000) : pr.CLASS;
+    return itemPrice(it) * months;
+  }
+  const paystackKey = () => settings().paystackKey || '';
   function drawJoin() {
     const last = store.get('lastPay', null);
     if (last && Date.now() - last.at < 10 * 86400000 && !last.done) { showPayStep2(last); return; }
     $('joinStep1').classList.remove('hide'); $('joinStep2').classList.add('hide');
+    $('payDone').innerHTML = '';
+    const pend = store.get('pendRef', null);
+    if (S.tok && !S.preview && pend && Date.now() - pend.at < 2 * 86400000) verifyCard(pend.ref, 1, true);
     const items = joinItems();
     if (!items.includes(S.plan)) S.plan = items.length === 1 ? items[0] : (S.plan && items.includes(S.plan) ? S.plan : null);
     if (items[0].startsWith('NOTE:')) {
@@ -322,6 +379,9 @@
     } else $('joinPlans').innerHTML = planCards(items, true);
     const me = meV();
     if (me) { if (!$('payName').value) $('payName').value = me.name; if (!$('payPhone').value) $('payPhone').value = showPhone(me.phone); if (me.subjects && me.subjects.length === 4) paySubs = me.subjects.slice(); }
+    // You need a PSA account to pay, so what you buy goes straight to your account.
+    $('joinGate').innerHTML = S.tok ? '' : `<div class="card gate"><b>Create your free PSA account first.</b><p class="note">It takes one minute. Then pay and your App Access, summary notes or class starts at once.</p><div class="accrow"><a class="btn btn-or" href="#login" data-signup>Create free account</a><a class="btn btn-line" href="#login">I have an account</a></div></div>`;
+    $('payForm').classList.toggle('hide', !S.tok);
     drawPayForm();
   }
   function drawPayForm() {
@@ -331,7 +391,12 @@
     const needSubs = S.plan === 'CLASS' || S.plan === 'CLASS_APP';
     $('paySubsBox').classList.toggle('hide', !needSubs);
     if (needSubs) drawSubs($('paySubs'), paySubs);
-    $('payTotal').innerHTML = S.plan ? `<span>${esc(itemLabel(S.plan))}${isBook ? '' : ' × ' + payMonths + ' month' + (payMonths > 1 ? 's' : '')}</span><b>${naira(itemPrice(S.plan) * (isBook ? 1 : payMonths))}</b>` : '<span>Choose a plan above</span>';
+    $('payTotal').innerHTML = S.plan ? `<span>${esc(itemLabel(S.plan))}${isBook ? '' : ' × ' + payMonths + ' month' + (payMonths > 1 ? 's' : '')}</span><b>${naira(itemTotal(S.plan, isBook ? 1 : payMonths))}</b>` : '<span>Choose a plan above</span>';
+    const me = meV(), pk = paystackKey() && !S.preview;
+    $('payStack').classList.toggle('hide', !pk);
+    $('payBankBtn').textContent = pk ? 'Pay by bank transfer to Miss Dumsie instead' : 'Continue to bank transfer';
+    $('payBankBtn').className = pk ? 'btn-line' : 'btn-or';
+    $('payEmailBox').classList.toggle('hide', !pk || !!(me && me.email));
   }
   $('joinPlans').addEventListener('click', e => { const p = e.target.closest('[data-plan]'); if (p) { S.plan = p.dataset.plan; $('joinPlans').innerHTML = planCards(joinItems(), true); drawPayForm(); } });
   $('joinPlans').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.plan) { e.preventDefault(); e.target.click(); } });
@@ -355,12 +420,63 @@
       store.set('lastPay', last); showPayStep2(last);
     } catch (err) { $('payErr').textContent = errMsg(err); }
   });
+  // ---------- Paystack ----------
+  async function paystackLib() {
+    if (!window.PaystackPop) await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://js.paystack.co/v2/inline.js'; sc.onload = res; sc.onerror = () => rej(new Error('Could not open Paystack. Check your internet and try again.')); document.head.appendChild(sc); });
+    return window.PaystackPop;
+  }
+  $('payStack').addEventListener('click', async () => {
+    if (!S.plan) { $('payErr').textContent = 'Choose a plan above.'; return; }
+    const needSubs = S.plan === 'CLASS' || S.plan === 'CLASS_APP';
+    if (needSubs && paySubs.length !== 4) { $('payErr').textContent = 'Pick English and 3 other subjects.'; return; }
+    const me = meV(), email = (me && me.email) || $('payEmail').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { $('payErr').textContent = 'Type your email. Paystack sends your receipt there.'; return; }
+    const btn = $('payStack'); btn.disabled = true; $('payErr').textContent = 'Opening Paystack…';
+    try {
+      const months = oneOff(S.plan) ? 1 : payMonths;
+      const d = await api('payInit', { item: S.plan, months, subjects: needSubs ? paySubs.join(',') : '', email }, 'member');
+      if (!d.ok) { $('payErr').textContent = d.msg; return; }
+      const Pop = await paystackLib();
+      store.set('pendRef', { ref: d.ref, at: Date.now() });
+      $('payErr').textContent = '';
+      new Pop().newTransaction({
+        key: d.key, email: d.email, amount: Math.round(d.amount * 100), currency: 'NGN', reference: d.ref,
+        onSuccess: () => verifyCard(d.ref, 1),
+        onCancel: () => { $('payErr').textContent = 'Payment not finished. You can try again.'; }
+      });
+    } catch (err) { $('payErr').textContent = errMsg(err); } finally { btn.disabled = false; }
+  });
+  async function verifyCard(ref, n, quiet) {
+    if (!quiet) $('payDone').innerHTML = '<p class="note">Confirming your payment…</p>';
+    try {
+      const d = await api('payVerify', { ref }, 'member');
+      if (!d.ok) { if (!quiet) $('payDone').innerHTML = `<p class="err">${esc(d.msg)}</p>`; return; }
+      if (d.state === 'pending') {
+        if (n < 6) { setTimeout(() => verifyCard(ref, n + 1, quiet), 3000); return; }
+        if (!quiet) $('payDone').innerHTML = `<div class="pend">⏳ <b>Paystack is still confirming.</b> Open this page again in a few minutes; it checks by itself.</div>`;
+        return;
+      }
+      if (d.state === 'failed') { store.set('pendRef', null); if (!quiet) $('payDone').innerHTML = `<p class="err">That payment did not go through. You can try again.</p>`; return; }
+      store.set('pendRef', null);
+      if (d.token) { S.tok = d.token; store.set('tok', d.token); }
+      S.me = Object.assign({}, S.me, { me: d.me }); store.set('me', S.me); drawNav();
+      const what = itemLabel(d.item) + (oneOff(d.item) ? '' : ' (' + d.months + ' month' + (d.months > 1 ? 's' : '') + ')');
+      const isClass = d.item === 'CLASS' || d.item === 'CLASS_APP';
+      const ceo = C.contacts.ceo;
+      const msg = `Hello Perpetual Success, I've made payment for PSA ${what} through Paystack.\nName: ${d.me.name}\nPhone: ${showPhone(d.me.phone)}\nAmount: ${naira(d.amount)}\nReference: ${ref}`;
+      $('payDone').innerHTML = `<div class="okbox"><b>✅ Payment confirmed: ${esc(what)}</b>
+        ${isClass ? `<p>Welcome to the Premium Class! Your reg number is <b>${esc(d.me.id)}</b>. Now message Perpetual Success on WhatsApp so you're added to the class.</p><a class="btn btn-or" style="width:100%" href="${wa(ceo.phone, msg)}" target="_blank" rel="noopener">I've made payment · Message Perpetual Success</a>` : `<p>${/^BOOK:/.test(d.item) ? 'Your book is ready in Books.' : 'Everything is unlocked now, summary notes included.'}</p><a class="btn btn-or" style="width:100%" href="${/^BOOK:/.test(d.item) ? '#books' : '#dash'}">Start now</a>`}</div>`;
+      $('payDone').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } catch (err) { if (!quiet) $('payDone').innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; }
+  }
   function showPayStep2(last) {
     $('joinStep1').classList.add('hide'); $('joinStep2').classList.remove('hide');
     $('payAmt').textContent = naira(last.amount);
     $('payWhat').textContent = last.label + (oneOff(last.item) ? '' : ' · ' + last.months + ' month' + (last.months > 1 ? 's' : ''));
     $('payBank').innerHTML = bankRows();
     $('payWa').href = wa(C.contacts.dsa.phone, `Hello Miss Dumsie, I just paid ${naira(last.amount)} for PSA ${last.label}${oneOff(last.item) ? '' : ' (' + last.months + ' month' + (last.months > 1 ? 's' : '') + ')'}.\nName: ${last.name}\nPhone: ${last.phone}\nMy receipt is attached.`);
+    const clsMsg = `Hello Perpetual Success, I've made payment of ${naira(last.amount)} to Miss Dumsie's account for the PSA ${last.label}${oneOff(last.item) ? '' : ' (' + last.months + ' month' + (last.months > 1 ? 's' : '') + ')'}.\nName: ${last.name}\nPhone: ${last.phone}`;
+    $('payCeo').innerHTML = last.item === 'CLASS' || last.item === 'CLASS_APP' ? `<a class="btn btn-line" style="width:100%;margin-top:8px" href="${wa(C.contacts.ceo.phone, clsMsg)}" target="_blank" rel="noopener">Also tell Perpetual Success you've paid</a>` : '';
     $('payStatus').innerHTML = C.apiUrl === 'demo' ? `<button class="btn-line sm" type="button" id="demoTick">Demo only: tick the box as Miss Dumsie</button>` : '';
     if ($('demoTick')) $('demoTick').onclick = () => { window.PSA_DEMO.tick(last.name); toast('Ticked. Now tap "Check my payment".'); };
   }
@@ -572,6 +688,10 @@
         ${mrow('target', 'c-bl', 'Practise my weak topics', 'A mixed set from your weakest topics', 'data-act="weak"')}
         ${mrow('news', 'c-sk', 'JAMB news', 'Updates from trusted sources', 'href="#news"')}
       </div>
+      <h4 class="mhd">Login</h4><div class="mgroup">
+        ${mrow('lock', 'c-bl', me.hasPassword ? 'Email & password' : 'Add email & password', me.hasPassword ? me.email + ' · tap to change password' : 'Log in with your email next time', 'data-act="setpw"')}
+        <form class="pwform hide" id="pwForm"><label class="f" for="pwEmail">Email</label><input id="pwEmail" type="email" autocomplete="email" value="${esc(me.email || '')}"><label class="f" for="pwNew">New password</label><input id="pwNew" type="password" autocomplete="new-password" placeholder="At least 6 characters"><div class="err" id="pwErr"></div><button class="btn-or" type="submit" style="width:100%">Save</button></form>
+      </div>
       <h4 class="mhd">App</h4><div class="mgroup">
         ${mrow(isDark() ? 'sun' : 'moon', 'c-nv', 'Dark mode', 'Easier on the eyes at night', 'data-theme-row', `<label class="sw" onclick="event.stopPropagation()"><input type="checkbox" id="themeSw" ${isDark() ? 'checked' : ''} aria-label="Dark mode"><i></i></label>`)}
         ${standalone ? '' : mrow('phone', 'c-or', 'Install the PSA app', 'Put PSA on your home screen', 'data-install')}
@@ -585,8 +705,21 @@
     if (t && !e.target.closest('.sw')) { toggleTheme(); return; }
     if (!a) return;
     const k = a.dataset.act;
+    if (k === 'setpw') { if (S.preview) { toast('Not in student view.'); return; } $('pwForm').classList.toggle('hide'); return; }
     if (k === 'saved') practiceSaved(); else if (k === 'mistakes') practiceMistakes(); else if (k === 'weak') practiceWeak();
     else if (k === 'logout') confirmBox('Log out?', 'You can log back in any time with your login and PIN.', 'Log out', () => { logout(); toast('Logged out'); });
+  });
+  $('meList').addEventListener('submit', async e => {
+    if (e.target.id !== 'pwForm') return;
+    e.preventDefault();
+    const email = $('pwEmail').value.trim(), password = $('pwNew').value;
+    if (password.length < 6) { $('pwErr').textContent = 'Choose a password of at least 6 characters.'; return; }
+    $('pwErr').textContent = 'Saving…';
+    try {
+      const d = await api('setPassword', { email, password }, 'member');
+      if (!d.ok) { $('pwErr').textContent = d.msg; return; }
+      S.me = Object.assign({}, S.me, { me: d.me }); store.set('me', S.me); toast('Saved. You can log in with your email now.'); drawMe();
+    } catch (err) { $('pwErr').textContent = errMsg(err); }
   });
   $('dCard').addEventListener('click', e => { const r = e.target.closest('[data-renew]'); if (r) { S.plan = r.dataset.renew; S.joinItem = null; } });
   function drawLibrary() {
@@ -851,13 +984,24 @@
   // ---------- Learn: class timetable ----------
   function drawTimetable() {
     const rows = (S.pub && S.pub.timetable) || [], me = meV();
+    $('ttPromo').innerHTML = me && me.classActive ? '' : promoCard('Check out the Premium Class timetable. Join us.');
     const todayName = new Date(lagosYmd() + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
     if (!rows.length) { $('ttBox').innerHTML = `<div class="card"><p>PSA will post this week's class timetable here.</p><p class="note">Premium classes hold Monday to Saturday, 7pm and 9pm.</p></div>`; return; }
     const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].filter(d => rows.some(r => r.day === d));
     $('ttBox').innerHTML = days.map(d => `<h4 class="mhd">${esc(d)}${d === todayName ? ' · TODAY' : ''}</h4><div class="mgroup ${d === todayName ? 'today' : ''}">${rows.filter(r => r.day === d).map(r => `<div class="mrow"><span class="mic c-gr">${icon('cal')}</span><span class="mtx"><b>${esc(r.subject)}${r.topic ? ' · ' + esc(r.topic) : ''}</b><small>${esc(r.slot)}${r.tutor ? ' · ' + esc(r.tutor) : ''}</small></span></div>`).join('')}</div>`).join('') +
-      (me && me.type !== 'PREMIUM' ? `<div class="card" style="margin-top:18px"><h3 class="h3">Join the live classes</h3><p>Premium Class students attend these classes, get a student ID, and sit the biweekly PSA mock.</p><a class="btn btn-or" href="#join" data-renew="CLASS">See Premium Class</a></div>` : '');
+      '';
   }
-  $('ttBox').addEventListener('click', e => { const r = e.target.closest('[data-renew]'); if (r) { S.plan = r.dataset.renew; S.joinItem = null; } });
+  /** The Premium Class advert: on the dashboard once a day, and on the timetable. */
+  function promoCard(head, dismiss) {
+    const pr = settings().prices;
+    return `<div class="promo"><div class="promo-tag">🔴 ONGOING</div><b>${esc(head)}</b><p>Live classes Monday to Saturday, 7pm &amp; 9pm, with our tutors.</p>
+      <div class="promo-pr"><span><em>1 month</em>${naira(pr.CLASS)}</span><span><em>2 months</em>${naira(pr.CLASS2 || 11000)}</span><span><em>3 months</em>${naira(pr.CLASS3 || 16000)}</span></div>
+      <div class="accrow"><a class="btn btn-or" href="#join" data-renew="CLASS">Enrol now</a>${dismiss ? '<button type="button" class="btn-line sm" data-promox>Later</button>' : ''}</div></div>`;
+  }
+  document.addEventListener('click', e => {
+    const r = e.target.closest('#ttPromo [data-renew], #dPromo [data-renew], #ttBox [data-renew]'); if (r) { S.plan = r.dataset.renew; S.joinItem = null; }
+    if (e.target.closest('[data-promox]')) { store.set('promoDay', lagosYmd()); $('dPromo').innerHTML = ''; }
+  });
 
   // ---------- book reader (sample free, full book after buying) ----------
   function drivePreview(u) {
@@ -955,6 +1099,7 @@
     $('dAv').innerHTML = avatarSvg(me.avatar, me.name, 48);
     $('dPlan').textContent = planLabel(me);
     $('dHero').innerHTML = heroHtml();
+    $('dPromo').innerHTML = !me.classActive && store.get('promoDay', '') !== lagosYmd() ? promoCard('Premium Class is ongoing. Join today!', true) : '';
     $('dStats').innerHTML = statChips();
     drawSlides();
     const nw = (S.pub && S.pub.news) || [], seenN = store.get('newsSeen', 0);
@@ -2901,7 +3046,7 @@
     waitBody();
     let d; try { d = await api('adminOverview', {}, 'staff'); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
     const s = d.settings || {};
-    const rows = [['utme_start', 'UTME starts', 'date'], ['utme_end', 'UTME ends', 'date'], ['jamb_mock', "JAMB's optional mock", 'date'], ['price_app', 'App Access (₦/month)', 'number'], ['price_app_premium', 'App Access for Premium Class students (₦/month)', 'number'], ['price_class', 'Premium Class (₦/month)', 'number'], ['reg_start', 'UTME registration opens', 'date'], ['reg_end', 'UTME registration closes', 'date'], ['reg_year', 'Current set (year in new reg numbers)', 'number']];
+    const rows = [['utme_start', 'UTME starts', 'date'], ['utme_end', 'UTME ends', 'date'], ['jamb_mock', "JAMB's optional mock", 'date'], ['price_app', 'App Access, everyone (₦/month)', 'number'], ['price_class', 'Premium Class, 1 month (₦)', 'number'], ['price_class_2', 'Premium Class, 2 months (₦)', 'number'], ['price_class_3', 'Premium Class, 3 months (₦)', 'number'], ['price_note', 'Single topic note (₦)', 'number'], ['paystack_pk', 'Paystack PUBLIC key (pk_live_…)', 'text'], ['reg_start', 'UTME registration opens', 'date'], ['reg_end', 'UTME registration closes', 'date'], ['reg_year', 'Current set (year in new reg numbers)', 'number']];
     body().innerHTML = `<div class="card"><h3 class="h3">Dates & prices</h3><p class="note">If JAMB changes a date, change it here and every student's countdown updates. <b>Current set:</b> new Premium students get reg numbers like PSA/UTME/<b>${esc(s.reg_year || '2027')}</b>/0001. When you start a new set, change it to the new year; numbering starts again at 0001 and old students keep their numbers.</p>${rows.map(([k, l, t]) => `<form class="setrow" data-set="${k}"><label for="set_${k}">${esc(l)}</label><input id="set_${k}" type="${t}" value="${esc(s[k] || '')}"><button class="btn-nv sm" type="submit">Save</button></form>`).join('')}</div><div class="card" id="upk"><p class="note">Loading backups…</p></div>
       <div class="card fresh"><h3 class="h3">Start fresh</h3><p class="note">Removes <b>every student and their records</b> (payments, mock attempts and results, attendance, class sessions, practice, purchases, PIN requests, access log, question reports) <b>and all mocks</b>. Keeps the question bank, notes, books, timetable, posts, staff, roles, prices and settings. A full backup copy is made first; if it can't be made, nothing is deleted.</p>
         <label class="f" for="freshIn">Type DELETE to confirm</label><div class="accrow"><input id="freshIn" autocomplete="off" placeholder="DELETE"><button type="button" class="btn-line sm danger" id="freshGo">Start fresh</button></div><div id="freshOut"></div></div>`;
