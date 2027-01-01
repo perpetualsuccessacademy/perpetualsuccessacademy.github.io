@@ -1,5 +1,7 @@
 // Lets students open the app like an app. Always tries the internet first, so updates show at once.
-const CACHE = 'psa-v2';
+// Also receives phone notifications (OneSignal). If OneSignal can't be reached, the app still works.
+try { importScripts('https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js'); } catch (e) { }
+const CACHE = 'psa-v3';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'data.js', 'messages.js', 'config.js', 'logo-white.png', 'mark-white.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

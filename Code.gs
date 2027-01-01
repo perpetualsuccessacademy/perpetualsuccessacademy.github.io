@@ -9,7 +9,7 @@
  */
 
 const TZ = 'Africa/Lagos';
-const VERSION = '2.8';
+const VERSION = '2.9';
 
 const TABS = {
   Members: ['ID', 'Type', 'Name', 'Phone', 'PIN', 'Subjects', 'ClassExpiry', 'AppExpiry', 'Avatar', 'Badge', 'Active', 'Joined', 'Email', 'PassHash', 'Salt'],
@@ -910,6 +910,7 @@ const MEMBER_API = {
     const mk = nextMock_();
     out.mock = mk ? mockForMember_(mk, m) : null;
     out.lastMock = lastResultMock_(m);
+    try { const app = pushAppId_(); out.push = app && !m._admin ? { app, id: pushId_(m.ID) } : null; } catch (e) { out.push = null; }
     return out;
   },
 
@@ -1916,7 +1917,8 @@ const STAFF_API = {
   },
   adminVideoList() {
     ensureCols_('Videos');
-    return { ok: true, videos: tab_('Videos').rows.map(r => Object.assign(videoView_(r), { size: Number(r.Size) || 0 })).reverse() };
+    let space = null; try { space = { used: DriveApp.getStorageUsed(), limit: DriveApp.getStorageLimit() }; } catch (e) { }
+    return { ok: true, space, videos: tab_('Videos').rows.map(r => Object.assign(videoView_(r), { size: Number(r.Size) || 0 })).reverse() };
   },
   adminVideoRemove(b) {
     const t = tab_('Videos'), r = t.rows.find(x => vid_(x) === String(b.id));
@@ -2902,3 +2904,215 @@ function revenue_() {
   Object.assign(out, { newMembers: newM, activeClass: cls, activeApp: app, due: due.slice(0, 40), dueN: due.length, lapsed: lapsed.slice(0, 40), lapsedN: lapsed.length, weekStart: wStart, monthStart: mStart });
   return out;
 }
+
+/* ============================== PHONE NOTIFICATIONS (Update 4.0) ============================== */
+// Sent through OneSignal (free for web push). The App ID sits in Settings; the secret key sits in Script Properties as ONESIGNAL_KEY.
+// Each student is known to OneSignal only by a code made from their ID (never their name or phone).
+// A timer (psaTick, every 5 minutes, set up from the loader) sends the automatic ones.
+TABS.PushLog = ['Time', 'Kind', 'Audience', 'Count', 'Title', 'Body', 'Status', 'By'];
+TABS.PushSubs = ['MemberID', 'Time', 'On', 'Device'];
+const SITE_URL_ = 'https://perpetualsuccessacademy.github.io/';
+const PUSH_KINDS_ = [
+  ['push_class', 'Class reminders', 'Premium Class only: 30 minutes before each class, when it starts, and a nudge to anyone who has not checked in a few minutes after the tutor opens check-in'],
+  ['push_expiry', 'Plan ending', '3 days and 1 day before a Premium Class or App Access plan ends (9 am)'],
+  ['push_mock', 'PSA Mock', '1 hour before a mock opens, when it opens, and when results are out'],
+  ['push_challenge', 'Weekly Challenge', 'Mondays at 4 pm'],
+  ['push_content', 'New lessons', 'New notes, videos and books, once a day at 5 pm'],
+  ['push_qod', 'Question of the day', 'Every morning at 7:30'],
+  ['push_countdown', 'UTME countdown', 'Sundays at 6 pm: days left to UTME']
+];
+PUSH_KINDS_.forEach(k => DEFAULT_SETTINGS.push([k[0], 'on']));
+DEFAULT_SETTINGS.push(['push_app_id', '']);
+let PUSH_SALT_ = null;
+function pushId_(id) {
+  if (!PUSH_SALT_) {
+    const p = PropertiesService.getScriptProperties();
+    PUSH_SALT_ = p.getProperty('PUSH_SALT');
+    if (!PUSH_SALT_) { PUSH_SALT_ = Utilities.getUuid(); p.setProperty('PUSH_SALT', PUSH_SALT_); }
+  }
+  return 'p' + Utilities.computeHmacSha256Signature(String(id), PUSH_SALT_).map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('').slice(0, 30);
+}
+function pushKey_() { return PropertiesService.getScriptProperties().getProperty('ONESIGNAL_KEY') || ''; }
+function pushAppId_() { const a = String(settings_().push_app_id || '').trim(); return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(a) ? a : ''; }
+function pushReady_() { return !!(pushKey_() && pushAppId_()); }
+function pushOn_(kind) { return String(settings_()[kind] || 'on').toLowerCase() !== 'off'; }
+
+/** Sends one notification to a list of member IDs (or ready-made push codes with raw:true). Returns how many it was sent to. */
+function pushSend_(ids, title, body, opt) {
+  opt = opt || {};
+  const key = pushKey_(), app = pushAppId_();
+  if (!key || !app) return { ok: false, msg: 'Phone notifications are not set up yet. See the steps in Admin → Posts → Phone notifications.' };
+  const codes = ids.map(String).filter((x, i, a) => x && a.indexOf(x) === i).map(x => opt.raw ? x : pushId_(x));
+  let status = 'Sent', okAll = true;
+  if (codes.length) {
+    for (let i = 0; i < codes.length; i += 20000) {
+      const payload = { app_id: app, target_channel: 'push', include_aliases: { external_id: codes.slice(i, i + 20000) }, headings: { en: clean_(title, 80) }, contents: { en: clean_(body, 240) }, url: SITE_URL_ + (opt.hash || '#dash'), ttl: opt.ttl || 6 * 3600 };
+      let res, code = 0, txt = '';
+      try {
+        res = UrlFetchApp.fetch('https://api.onesignal.com/notifications?c=push', { method: 'post', contentType: 'application/json', headers: { Authorization: 'Key ' + key }, payload: JSON.stringify(payload), muteHttpExceptions: true });
+        code = res.getResponseCode(); txt = res.getContentText();
+      } catch (err) { code = 0; txt = String(err.message); }
+      let j = {}; try { j = JSON.parse(txt); } catch (e) { }
+      if (code >= 200 && code < 300 && j.id) continue;
+      const why = JSON.stringify(j.errors || txt || code).slice(0, 160);
+      if (code >= 200 && code < 300 && /not subscribed|no.*subscri|invalid_aliases/i.test(why)) { status = 'No phones turned on yet'; continue; }
+      okAll = false; status = 'Failed: ' + why;
+    }
+  } else status = 'Nobody to send to';
+  try { ensureTab_('PushLog'); append_('PushLog', { Time: new Date(), Kind: opt.kind || 'manual', Audience: opt.aud || '', Count: codes.length, Title: clean_(title, 80), Body: clean_(body, 240), Status: status, By: opt.by || 'auto' }); } catch (e) { }
+  return okAll ? { ok: true, sent: codes.length, status } : { ok: false, sent: 0, msg: 'OneSignal refused it: ' + status.replace(/^Failed: /, '') };
+}
+
+function pushMembers_(test) { return tab_('Members').rows.filter(r => !blocked_(r) && String(r.ID)).filter(r => test(memberView_(r), r)).map(r => String(r.ID)); }
+function pushAudience_(aud) {
+  aud = String(aud || 'ALL').toUpperCase();
+  if (aud === 'CLASS') return pushMembers_(me => me.classActive);
+  if (aud === 'APP') return pushMembers_(me => me.appActive || me.classActive);
+  if (aud.indexOf('CLASS_') === 0) { const s = aud.slice(6).toLowerCase(); return pushMembers_(me => me.classActive && me.subjects.some(x => x.toLowerCase() === s)); }
+  return pushMembers_(() => true);
+}
+function slotStart_(slot) {
+  const m = String(slot).match(/(\d{1,2})(?::(\d\d))?\s*(am|pm)/i); if (!m) return -1;
+  let h = Number(m[1]) % 12; if (m[3].toLowerCase() === 'pm') h += 12;
+  return h * 60 + Number(m[2] || 0);
+}
+function hmLabel_(min) { const h = Math.floor(min / 60), m = min % 60; return ((h % 12) || 12) + (m ? ':' + ('0' + m).slice(-2) : '') + (h < 12 ? 'am' : 'pm'); }
+function pushSent_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('push_sent') || '{}'); } catch (e) { return {}; } }
+
+/** The automatic notifications. Runs every 5 minutes from the loader's timer; each message goes out once. */
+function psaTick_() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(2000)) return;
+  try {
+    const props = PropertiesService.getScriptProperties();
+    props.setProperty('tick_at', String(Date.now()));
+    try { upkeep_(); } catch (e) { }
+    if (!pushReady_()) return;
+    const sent = pushSent_(), now = Date.now();
+    Object.keys(sent).forEach(k => { if (now - sent[k] > 4 * 86400000) delete sent[k]; });
+    const once = (key, fn) => { if (sent[key]) return; sent[key] = now; props.setProperty('push_sent', JSON.stringify(sent)); try { fn(); } catch (e) { try { append_('PushLog', { Time: new Date(), Kind: 'error', Count: 0, Title: key, Status: 'Failed: ' + String(e.message).slice(0, 150), By: 'auto' }); } catch (x) { } } };
+    const L = lagosNow_(), hm = L.getUTCHours() * 60 + L.getUTCMinutes(), dow = (L.getUTCDay() + 6) % 7, ymd = today_();
+    const win = (t, span) => hm >= t && hm < t + (span || 20);
+    const s = settings_();
+
+    if (pushOn_('push_class') && dow < 6) {
+      const day = DAYS_[dow];
+      timetable_().filter(r => r.day === day && r.subject).forEach(r => {
+        const t = slotStart_(r.slot); if (t < 0) return;
+        const who = () => pushAudience_('CLASS_' + r.subject), at = hmLabel_(t);
+        if (win(t - 30, 25)) once('c1_' + ymd + '_' + t, () => pushSend_(who(), r.subject + ' class at ' + at, (r.topic ? 'Tonight: ' + r.topic + '. ' : '') + 'Be ready on time' + (r.tutor ? ' with ' + r.tutor : '') + '.', { kind: 'class', aud: r.subject + ' class', ttl: 45 * 60 }));
+        if (win(t, 15)) once('c2_' + ymd + '_' + t, () => pushSend_(who(), r.subject + ' class has started', 'Join now and check in with today\'s code.', { kind: 'class', aud: r.subject + ' class', ttl: 30 * 60 }));
+      });
+      // a few minutes after a tutor opens check-in, nudge the class students who have not checked in
+      const sess = tab_('Sessions').rows.filter(x => asYmd_(x.Date) === ymd);
+      if (sess.length) {
+        const att = tab_('Attendance').rows;
+        sess.forEach(x => {
+          const started = asDate_(x.StartedAt), closes = asDate_(x.ClosesAt);
+          if (!started || !closes || now - started.getTime() < 6 * 60000 || closes.getTime() - now < 60000) return;
+          once('c3_' + x.SessionID, () => {
+            const inn = {}; att.forEach(a => { if (String(a.SessionID) === String(x.SessionID)) inn[String(a.MemberID)] = 1; });
+            const mins = Math.max(1, Math.round((closes.getTime() - now) / 60000));
+            pushSend_(pushAudience_('CLASS_' + x.Subject).filter(id => !inn[id]), 'You are not in ' + x.Subject + ' class yet', 'Class is going on. Check-in closes in about ' + mins + ' minute' + (mins > 1 ? 's' : '') + '. Join now.', { kind: 'class', aud: x.Subject + ' not checked in', ttl: 15 * 60 });
+          });
+        });
+      }
+    }
+    if (pushOn_('push_expiry') && win(9 * 60, 30)) once('e_' + ymd, () => {
+      const inDays = n => ymd_(new Date(new Date(ymd + 'T12:00:00+01:00').getTime() + n * 86400000));
+      [3, 1].forEach(n => {
+        const d = inDays(n), word = n === 1 ? 'tomorrow' : 'in ' + n + ' days';
+        const cls = tab_('Members').rows.filter(r => !blocked_(r) && memberView_(r).classActive && asYmd_(r.ClassExpiry) === d).map(r => String(r.ID));
+        const app = tab_('Members').rows.filter(r => !blocked_(r) && active_(r.AppExpiry) && asYmd_(r.AppExpiry) === d).map(r => String(r.ID));
+        if (cls.length) pushSend_(cls, 'Your Premium Class ends ' + word, 'Renew now so you don\'t miss any class.', { kind: 'expiry', aud: 'Class ending ' + word, hash: '#join' });
+        if (app.length) pushSend_(app, 'Your App Access ends ' + word, 'Renew now so your practice and mocks stay open.', { kind: 'expiry', aud: 'App ending ' + word, hash: '#join' });
+      });
+    });
+    if (pushOn_('push_mock')) {
+      const mk = nextMock_();
+      if (mk) {
+        const id = String(mk.MockID), op = asDate_(mk.Opens), cl = asDate_(mk.Closes), rs = asDate_(mk.ResultsAt), title = String(mk.Title);
+        const all = String(mk.Audience).toUpperCase() === 'ALL', who = () => pushMembers_(me => me.classActive || (all && me.appActive));
+        if (op && now >= op.getTime() - 3600000 && now < op.getTime() - 40 * 60000) once('m1_' + id, () => pushSend_(who(), 'PSA Mock opens in 1 hour', title + ' opens at ' + fmtTime_(op).replace(/^\w+ \d+ \w+, /, '') + '. Be ready.', { kind: 'mock', aud: 'Mock', hash: '#mock', ttl: 3600 }));
+        if (op && now >= op.getTime() && now < op.getTime() + 20 * 60000) once('m2_' + id, () => pushSend_(who(), 'PSA Mock is open now', title + (cl ? ' closes at ' + fmtTime_(cl).replace(/^\w+ \d+ \w+, /, '') : '') + '. Start now.', { kind: 'mock', aud: 'Mock', hash: '#mock', ttl: 2 * 3600 }));
+        if (rs && now >= rs.getTime() && now < rs.getTime() + 40 * 60000) once('m3_' + id, () => pushSend_(who(), 'Mock results are out', 'See your score and corrections for ' + title + '.', { kind: 'mock', aud: 'Mock', hash: '#mock' }));
+      }
+    }
+    if (pushOn_('push_challenge') && dow === 0 && win(16 * 60, 30)) once('w_' + weekKey_(ymd), () => pushSend_(pushAudience_('ALL'), 'This week\'s challenge is live', '40 questions, scored out of 400. Top the board this week.', { kind: 'challenge', aud: 'Everyone', ttl: 12 * 3600 }));
+    if (pushOn_('push_content') && win(17 * 60, 30)) once('n_' + ymd, () => {
+      const since = now - 86400000, fresh = v => { const d = asDate_(v); return d && d.getTime() > since; };
+      const notes = tab_('Notes').rows.filter(r => fresh(r.Updated)).length;
+      const vids = tab_('Videos').rows.filter(r => fresh(r.Time) && String(r.Audience).toUpperCase() !== 'PREMIUM').length;
+      const books = tab_('Books').rows.filter(r => fresh(r.Updated) && String(r.Status || '').toUpperCase() !== 'HIDDEN').length;
+      const parts = [];
+      if (notes) parts.push(notes + ' new note' + (notes > 1 ? 's' : ''));
+      if (vids) parts.push(vids + ' new video' + (vids > 1 ? 's' : ''));
+      if (books) parts.push(books + ' new book' + (books > 1 ? 's' : ''));
+      if (parts.length) pushSend_(pushAudience_('ALL'), 'New in PSA today', parts.join(', ') + '. Open the app to see them.', { kind: 'content', aud: 'Everyone', hash: '#library', ttl: 12 * 3600 });
+    });
+    if (pushOn_('push_qod') && win(7 * 60 + 30, 30)) once('q_' + ymd, () => {
+      const q = safeQod_(), sub = q && (q.s || q.subject);
+      pushSend_(pushAudience_('ALL'), 'Question of the day', (sub ? 'Today it\'s ' + sub + '. ' : '') + 'One question, one minute. Keep your streak alive.', { kind: 'qod', aud: 'Everyone', ttl: 10 * 3600 });
+    });
+    if (pushOn_('push_countdown') && dow === 6 && win(18 * 60, 30)) once('u_' + ymd, () => {
+      const days = Math.round((new Date(String(s.utme_start) + 'T12:00:00+01:00').getTime() - new Date(ymd + 'T12:00:00+01:00').getTime()) / 86400000);
+      if (days > 0) pushSend_(pushAudience_('ALL'), days + ' day' + (days > 1 ? 's' : '') + ' to UTME', 'Plan your week: one CBT mock and 30 questions a day.', { kind: 'countdown', aud: 'Everyone', ttl: 12 * 3600 });
+    });
+  } finally { lock.releaseLock(); }
+}
+
+Object.assign(MEMBER_API, {
+  pushState(b, m) {
+    ensureTab_('PushSubs');
+    const t = tab_('PushSubs'), row = t.rows.find(r => String(r.MemberID) === String(m.ID));
+    const on = b.on ? 'YES' : 'NO', dev = clean_(b.device, 40);
+    if (row) { setCell_(t, row, 'On', on); setCell_(t, row, 'Time', new Date()); setCell_(t, row, 'Device', dev); }
+    else append_('PushSubs', { MemberID: String(m.ID), Time: new Date(), On: on, Device: dev });
+    return { ok: true };
+  }
+});
+Object.assign(STAFF_API, {
+  adminPushStatus(b, staff) {
+    ensureTab_('PushLog'); ensureTab_('PushSubs');
+    const s = settings_(), tick = Number(PropertiesService.getScriptProperties().getProperty('tick_at') || 0);
+    const subs = tab_('PushSubs').rows.filter(r => String(r.On).toUpperCase() === 'YES').length;
+    const log = tab_('PushLog').rows.slice(-25).reverse().map(r => ({ time: asDate_(r.Time) ? asDate_(r.Time).getTime() : 0, kind: String(r.Kind), aud: String(r.Audience), count: Number(r.Count) || 0, title: String(r.Title), body: String(r.Body), status: String(r.Status), by: String(r.By) }));
+    return { ok: true, hasKey: !!pushKey_(), appId: pushAppId_(), rawAppId: String(s.push_app_id || ''), ready: pushReady_(), tickAt: tick, now: Date.now(), subs, log, staffPush: pushId_('staff:' + staff.id), owner: staff.role === 'OWNER',
+      kinds: PUSH_KINDS_.map(k => ({ key: k[0], label: k[1], desc: k[2], on: pushOn_(k[0]) })), subjects: SUBJECTS };
+  },
+  adminPushSettings(b) {
+    const t = tab_('Settings');
+    const put = (k, v) => { const row = t.rows.find(r => String(r.Key) === k); if (row) setCell_(t, row, 'Value', v); else append_('Settings', { Key: k, Value: v }); };
+    if (b.appId !== undefined) {
+      const a = String(b.appId).trim();
+      if (a && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(a)) return { ok: false, msg: 'That doesn\'t look like a OneSignal App ID. It looks like 8-4-4-4-12 letters and numbers, e.g. 1a2b3c4d-....' };
+      put('push_app_id', a);
+    }
+    if (b.kind) { const k = PUSH_KINDS_.find(x => x[0] === String(b.kind)); if (!k) return { ok: false, msg: 'Unknown notification type.' }; put(k[0], b.on ? 'on' : 'off'); }
+    return { ok: true };
+  },
+  adminPushSend(b, staff) {
+    const title = String(b.title || '').trim(), body = String(b.body || '').trim();
+    if (!title || !body) return { ok: false, msg: 'Type a title and a message.' };
+    if (title.length > 60 || body.length > 180) return { ok: false, msg: 'Keep the title under 60 letters and the message under 180.' };
+    const aud = String(b.audience || 'ALL').toUpperCase();
+    if (['ALL', 'APP', 'CLASS'].indexOf(aud) < 0 && !(aud.indexOf('CLASS_') === 0 && SUBJECTS.map(x => x.toUpperCase()).indexOf(aud.slice(6)) >= 0)) return { ok: false, msg: 'Choose who to send it to.' };
+    const hashes = ['#dash', '#library', '#notes', '#videos', '#mock', '#full', '#practice', '#news', '#join', '#timetable'];
+    const hash = hashes.indexOf(String(b.hash)) >= 0 ? String(b.hash) : '#dash';
+    const c = CacheService.getScriptCache(), dup = 'pushdup_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, aud + title + body)).slice(0, 20);
+    if (c.get(dup)) return { ok: false, msg: 'You sent this same message a moment ago.' };
+    const names = { ALL: 'Everyone', APP: 'App Access + Premium', CLASS: 'Premium Class' };
+    const r = pushSend_(pushAudience_(aud), title, body, { kind: 'manual', aud: names[aud] || (aud.slice(6).charAt(0) + aud.slice(7).toLowerCase() + ' class'), hash, by: staff.name });
+    if (r.ok) c.put(dup, '1', 600);
+    return r;
+  },
+  adminPushTest(b, staff) {
+    const r = pushSend_([pushId_('staff:' + staff.id)], 'Test from PSA', 'Phone notifications are working on this phone.', { raw: true, kind: 'test', aud: staff.name, by: staff.name });
+    return r.ok ? { ok: true, msg: 'Sent. It should pop up on this phone within a minute.' } : r;
+  },
+  adminDriveSpace() {
+    try { return { ok: true, used: DriveApp.getStorageUsed(), limit: DriveApp.getStorageLimit() }; } catch (e) { return { ok: false, msg: 'Could not read Drive space.' }; }
+  }
+});
+Object.assign(ACTION_PERM_, { adminPushStatus: 'posts', adminPushSend: 'posts', adminPushTest: 'posts', adminDriveSpace: 'posts' });
+OWNER_ONLY_.push('adminPushSettings');
