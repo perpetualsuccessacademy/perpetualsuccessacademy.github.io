@@ -1732,7 +1732,7 @@ html[data-theme="dark"] .bk5-steps .ok{color:#4ade80}
 
 /* ---- v3.2: slogan, account tabs, offers, Premium advert ---- */
 .d-slogan{margin:2px 0 12px;font-size:12.5px;font-weight:700;letter-spacing:.02em;color:var(--or)}
-.d-slogan span{opacity:.5;margin:0 4px}
+.d-slogan span{margin:0 3px}
 .slogan-l{margin:-6px 0 14px;font-weight:700;color:var(--or)}
 .foot-slogan{margin:6px 0 10px;font-size:13px;opacity:.85;font-style:italic}
 #acTabs{margin-top:6px}
