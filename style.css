@@ -1822,3 +1822,27 @@ html[data-theme="dark"] .d7-chal{border-color:#ffce26;box-shadow:5px 5px 0 #f758
 .cm-form textarea,.cm-reply textarea{width:100%;font-family:inherit}
 .cm-form button,.cm-reply button{align-self:flex-end}
 .vid-lock{margin-bottom:18px}
+
+/* ---- v3.5: War Room ---- */
+.war-hd{margin:4px 0 14px}
+.war-hd h1{margin:0;font:800 30px Poppins,sans-serif;color:var(--head)}
+.war-hd small{color:var(--mut);font-size:14px}
+.war-make .seg,.war-seg{margin:6px 0 8px}
+.war-seg button{flex:1;padding:9px 10px;border-radius:12px;font-weight:800}
+.war-chips{flex-wrap:wrap;margin:6px 0 4px}
+.war-make input[type=datetime-local]{margin-top:8px}
+.war-go{width:100%;font-size:18px;margin-top:10px}
+.war-room{border:2px solid #cf2026;box-shadow:5px 5px 0 #0c1c46}
+html[data-theme="dark"] .war-room{box-shadow:5px 5px 0 #cf2026}
+.war-top{display:flex;justify-content:space-between;align-items:center}
+.war-code{font:800 13px Poppins,sans-serif;letter-spacing:.14em;color:var(--mut)}
+.war-st{font-size:11px;font-weight:900;letter-spacing:.12em;background:#1c8c40;color:#fff;border-radius:6px;padding:3px 8px}
+.war-st.x{background:#5b6170}
+.war-t{display:block;font:800 21px Poppins,sans-serif;color:var(--head);margin-top:6px}
+.war-close{margin:6px 0 0;color:var(--txt)}
+.war-join,.war-share,.war-cta{margin-top:12px}
+.war-link{margin:8px 0;padding:10px 12px;border-radius:10px;background:var(--surf2);font-size:13px;word-break:break-all;color:var(--head);font-family:ui-monospace,monospace}
+.war-share .accrow,.war-cta .accrow{display:flex;gap:10px;flex-wrap:wrap}
+.war-win{margin:12px 0 0;padding:16px;border-radius:16px;background:#ffce26;color:#0c1c46;font-size:18px;text-align:center;border:2px solid #0c1c46}
+.lb-row.wait b{opacity:.75}
+.lb-row.wait>span:last-child{font-style:italic}

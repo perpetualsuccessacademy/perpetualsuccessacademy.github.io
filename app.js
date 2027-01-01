@@ -106,7 +106,7 @@
     let items;
     if (S.stok && !S.preview) items = [['panel', S.staff && S.staff.role !== 'TUTOR' ? 'Admin' : 'Tutor panel'], ['home', 'Home'], ['news', 'News']];
     else if (S.tok) items = [['dash', 'Home'], ['practice', 'Practice'], ['full', 'Full CBT'], ['mock', 'PSA Mock'], ['library', 'Learn'], ['tracker', 'Progress'], ['news', 'News'], ['me', 'Me']];
-    else items = [['home', 'Home'], ['free', 'Free test'], ['champions', 'Champions'], ['news', 'News'], ['join', 'Join'], ['login', 'Log in']];
+    else items = [['home', 'Home'], ['free', 'Free test'], ['war', 'War Room'], ['champions', 'Champions'], ['news', 'News'], ['join', 'Join'], ['login', 'Log in']];
     $('nav').innerHTML = items.map(([h, l]) => `<a href="#${h}">${esc(l)}</a>`).join('');
     markNav();
   }
@@ -115,7 +115,7 @@
   function openDrawer() {
     const me = meV(); if (!me) return;
     const L = [['dash', 'Home', 'home', 'c-or'], ['practice', 'Practice', 'book', 'c-or'], ['full', 'Full CBT mock', 'doc', 'c-bl'], ['mock', 'PSA Mock', 'trophy', 'c-pu'], ['notes', 'Detailed notes', 'note', 'c-gr'], ['library', 'Learn', 'cap', 'c-tl'],
-      ['tracker', 'My progress', 'chart', 'c-tl'], ['timetable', 'Timetable', 'cal', 'c-gr'], ['books', 'PSA Books', 'books', 'c-sk'], ['videos', 'Video lessons', 'play', 'c-rd'], ['news', 'JAMB news', 'news', 'c-bl'], ['champions', 'Our champions', 'medal', 'c-yl'], ['join', 'Plans & renew', 'card', 'c-or'], ['me', 'My account', 'user', 'c-nv']];
+      ['tracker', 'My progress', 'chart', 'c-tl'], ['war', 'War Room', 'bolt', 'c-rd'], ['board', 'Leaderboard', 'trophy', 'c-or'], ['timetable', 'Timetable', 'cal', 'c-gr'], ['books', 'PSA Books', 'books', 'c-sk'], ['videos', 'Video lessons', 'play', 'c-rd'], ['news', 'JAMB news', 'news', 'c-bl'], ['champions', 'Our champions', 'medal', 'c-yl'], ['join', 'Plans & renew', 'card', 'c-or'], ['me', 'My account', 'user', 'c-nv']];
     $('drawer').innerHTML = `<div class="dr-in" role="dialog" aria-modal="true" aria-label="Menu"><a class="dr-me" href="#me"><span class="dav">${avatarSvg(me.avatar, me.name, 44)}</span><span><b>${esc(me.name)}</b><small>${esc(planLabel(me))}</small></span><i>›</i></a>
       <nav class="dr-nav">${L.map(([k, t, ic, c]) => `<a href="#${k}" class="${location.hash.slice(1) === k ? 'on' : ''}"><span class="mic ${c}">${icon(ic)}</span>${esc(t)}</a>`).join('')}</nav>
       <div class="dr-foot"><label class="dr-row"><span class="mic c-nv">${icon(isDark() ? 'moon' : 'sun')}</span>Dark mode<span class="sw"><input type="checkbox" id="themeSw" ${isDark() ? 'checked' : ''} aria-label="Dark mode"><i></i></span></label>
@@ -131,7 +131,7 @@
   document.addEventListener('click', e => { if (e.target.closest('[data-drawer]')) openDrawer(); });
 
   // ---------- router ----------
-  const PAGES = ['home', 'login', 'join', 'dash', 'practice', 'full', 'free', 'exam', 'result', 'mock', 'tracker', 'books', 'videos', 'news', 'champions', 'staff', 'panel', 'me', 'library', 'notes', 'note', 'rapid', 'timetable', 'terms', 'board'];
+  const PAGES = ['home', 'login', 'join', 'dash', 'practice', 'full', 'free', 'exam', 'result', 'mock', 'tracker', 'books', 'videos', 'news', 'champions', 'staff', 'panel', 'me', 'library', 'notes', 'note', 'rapid', 'timetable', 'terms', 'board', 'war'];
   const APP5 = ['practice', 'full', 'mock', 'me', 'tracker', 'result', 'library', 'books', 'board'];
   const NEED_MEMBER = ['dash', 'practice', 'full', 'mock', 'me', 'library', 'notes', 'note', 'rapid', 'board'];
   function route() {
@@ -152,7 +152,7 @@
     $('nav').classList.remove('open'); $('menuBtn').setAttribute('aria-expanded', 'false');
     $('timer').classList.toggle('hide', !(p === 'exam' && EX && EX.end));
     drawBanners(p);
-    const draw = { home: drawHome, login: drawLogin, join: drawJoin, dash: drawDash, practice: drawPractice, full: drawFull, free: drawFree, mock: drawMock, tracker: drawTracker, books: drawBooks, videos: drawVideos, news: drawNews, champions: drawChampions, panel: drawPanel, me: drawMe, library: drawLibrary, notes: drawNotes, note: drawNote, rapid: drawRapid, timetable: drawTimetable, terms: drawTerms, board: drawBoard }[p];
+    const draw = { home: drawHome, login: drawLogin, join: drawJoin, dash: drawDash, practice: drawPractice, full: drawFull, free: drawFree, mock: drawMock, tracker: drawTracker, books: drawBooks, videos: drawVideos, news: drawNews, champions: drawChampions, panel: drawPanel, me: drawMe, library: drawLibrary, notes: drawNotes, note: drawNote, rapid: drawRapid, timetable: drawTimetable, terms: drawTerms, board: drawBoard, war: drawWar }[p];
     if (draw) draw();
     window.scrollTo(0, 0);
   }
@@ -620,10 +620,10 @@
   document.addEventListener('change', e => { if (e.target.id === 'themeSw') { store.set('theme', e.target.checked ? 'dark' : 'light'); applyTheme(e.target.checked ? 'dark' : 'light'); } });
   function markTabs(p) {
     p = p || (location.hash || '#home').slice(1).split('?')[0];
-    const show = !!S.tok && p !== 'exam' && !(p === 'rapid' && RP && RP.live) && NEED_MEMBER.concat(['tracker', 'books', 'videos', 'news', 'result', 'join', 'champions', 'timetable', 'terms', 'board']).includes(p);
+    const show = !!S.tok && p !== 'exam' && !(p === 'rapid' && RP && RP.live) && NEED_MEMBER.concat(['tracker', 'books', 'videos', 'news', 'result', 'join', 'champions', 'timetable', 'terms', 'board', 'war']).includes(p);
     $('tabbar').classList.toggle('hide', !show);
     document.body.classList.toggle('has-tabs', show);
-    const tab = { dash: 'dash', board: 'dash', practice: 'practice', tracker: 'practice', full: 'full', mock: 'full', result: 'full', library: 'library', books: 'library', videos: 'library', news: 'library', notes: 'library', note: 'library', rapid: 'library', timetable: 'library', me: 'me' }[p];
+    const tab = { dash: 'dash', board: 'dash', war: 'dash', practice: 'practice', tracker: 'practice', full: 'full', mock: 'full', result: 'full', library: 'library', books: 'library', videos: 'library', news: 'library', notes: 'library', note: 'library', rapid: 'library', timetable: 'library', me: 'me' }[p];
     document.querySelectorAll('#tabbar a').forEach(a => { const on = a.dataset.tb === tab; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   }
   function planLabel(me) {
@@ -1134,8 +1134,8 @@
     // explore grid
     const nm = store.get('wrongs', []).length, nsv = store.get('saved', []).length;
     const ex = [['practice', 'Practice', 'book', 'c-or', lock], ['full', 'CBT mock', 'doc', 'c-bl', lock], ['mock', 'PSA Mock', 'trophy', 'c-pu'], ['notes', 'Notes', 'note', 'c-gr'],
-      ['mistakes', 'Mistakes', 'redo', 'c-rd', lock, nm], ['saved', 'Saved', 'star', 'c-yl', lock, nsv], ['rapid', 'Rapid fire', 'bolt', 'c-or', lock], ['tracker', 'Progress', 'chart', 'c-tl'],
-      ['challenge', 'Challenge', 'bolt', 'c-yl'], ['board', 'Leaderboard', 'trophy', 'c-or'], ['books', 'Books', 'books', 'c-sk'], ['videos', 'Videos', 'play', 'c-rd']];
+      ['mistakes', 'Mistakes', 'redo', 'c-rd', lock, nm], ['saved', 'Saved', 'star', 'c-yl', lock, nsv], ['rapid', 'Rapid fire', 'bolt', 'c-or', lock], ['videos', 'Videos', 'play', 'c-rd'],
+      ['challenge', 'Challenge', 'bolt', 'c-yl'], ['war', 'War Room', 'target', 'c-rd'], ['board', 'Leaderboard', 'trophy', 'c-or'], ['books', 'Books', 'books', 'c-sk']];
     $('dTiles').innerHTML = ex.map(([k, t, ic, c, l, badge]) => `<a class="x5 ${c}${l ? ' lock' : ''}" href="#${k === 'mistakes' || k === 'saved' ? 'practice' : k === 'challenge' ? 'dash' : k}" data-tile="${k}"><span class="x5-ic">${icon(ic)}${l ? `<em class="x5-b lk">${icon('lock')}</em>` : badge ? `<em class="x5-b">${badge}</em>` : ''}</span><small>${esc(t)}</small></a>`).join('');
     $('dMore').innerHTML = `<a class="d5-chip" href="#timetable"><span class="mic c-gr">${icon('cal')}</span>Timetable</a><a class="d5-chip" href="#news"><span class="mic c-bl">${icon('news')}</span>JAMB news${nw[0] && nw[0].time > seenN ? ' <i class="d7-dot"></i>' : ''}</a><a class="d5-chip" href="#tracker"><span class="mic c-tl">${icon('chart')}</span>My progress</a>`;
     // today list
@@ -1357,9 +1357,9 @@
   function chalCard(d) {
     const c = d && d.challenge;
     const left = d ? Math.max(0, Math.ceil((d.endsAt - Date.now()) / 86400000)) : 7;
-    if (c && c.done) return `<a class="d7-chal done" href="#board"><span class="d7-ct"><small>⚡ WEEKLY CHALLENGE · DONE</small><b>You scored ${c.score}/${c.n}</b><span>Rank ${c.rank} of ${c.players} · new challenge in ${left} day${left === 1 ? '' : 's'}</span></span><span class="d7-big">#${c.rank}</span></a>`;
-    const top = c && c.top && c.top.length ? `<span class="d7-lead">Leading: ${esc(c.top[0].name)} · ${c.top[0].score}/${c.n}</span>` : '<span class="d7-lead">Be the first on the board this week</span>';
-    return `<button type="button" class="d7-chal" data-chal><span class="d7-ct"><small>⚡ WEEKLY CHALLENGE</small><b>${c && c.started ? 'Finish your challenge' : '20 questions · 10 minutes'}</b>${top}</span><span class="d7-go">${c && c.started ? 'Continue' : 'Start'}</span></button>`;
+    if (c && c.done) return `<a class="d7-chal done" href="#board"><span class="d7-ct"><small>⚡ WEEKLY CHALLENGE · DONE</small><b>You scored ${c.score}/${c.max || 400}</b><span>Rank ${c.rank} of ${c.players} · new challenge in ${left} day${left === 1 ? '' : 's'}</span></span><span class="d7-big">#${c.rank}</span></a>`;
+    const top = c && c.top && c.top.length ? `<span class="d7-lead">Leading: ${esc(c.top[0].name)} · ${c.top[0].score}/${c.max || 400}</span>` : '<span class="d7-lead">Be the first on the board this week</span>';
+    return `<button type="button" class="d7-chal" data-chal><span class="d7-ct"><small>⚡ WEEKLY CHALLENGE · OUT OF 400</small><b>${c && c.started ? 'Finish your challenge' : '40 questions · 20 minutes'}</b>${top}</span><span class="d7-go">${c && c.started ? 'Continue' : 'Start'}</span></button>`;
   }
   $('dChal').addEventListener('click', e => { if (e.target.closest('[data-chal]')) challengeGo(); });
   async function challengeGo() {
@@ -1370,11 +1370,127 @@
       let x; try { x = await api('challenge', { start: 1 }, 'member'); } catch (err) { toast(errMsg(err)); return; }
       if (!x.ok) { toast(x.msg); return; }
       if (x.done) { location.hash = '#board'; return; }
-      startExam({ title: 'Weekly Challenge', mode: 'challenge', instant: false, subjects: [...new Set(x.questions.map(q => q.s))], questions: x.questions, end: x.endsAt, back: '#board' });
+      startExam({ title: 'Weekly Challenge', mode: 'challenge', scale400: true, instant: false, subjects: [...new Set(x.questions.map(q => q.s))], questions: x.questions, end: x.endsAt, back: '#board' });
     };
     if (d.started) { go(); return; }
-    confirmBox('Weekly Challenge ⚡', `<b>${d.n} questions · ${d.minutes} minutes · one try.</b><br>Everyone gets the same questions this week. The best score wins; if scores tie, the faster student wins.<br><small>The timer starts as soon as you tap Start.</small>`, 'Start', go);
+    confirmBox('Weekly Challenge ⚡', `<b>${d.n} questions · ${d.minutes} minutes · marked out of ${d.max || 400} · one try.</b><br>Everyone gets the same questions this week. The best score wins; if scores tie, the faster student wins.<br><small>The timer starts as soon as you tap Start.</small>`, 'Start', go);
   }
+  // ---------- WAR ROOM (no account needed) ----------
+  const WR = { last: null, poll: null, mode: 'one', one: 'Chemistry', four: ['Mathematics', 'Physics', 'Chemistry'], count: 20, close: 'h1', custom: '' };
+  const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+  const warId = () => { const m = (location.hash || '').match(/[?&]r=([A-Za-z0-9]{6})/); return m ? m[1].toUpperCase() : ''; };
+  const warLink = id => location.origin + location.pathname + '#war?r=' + id;
+  function warDevice() { let d = store.get('dev', ''); if (!d) { d = Array.from(crypto.getRandomValues(new Uint8Array(10)), b => b.toString(16).padStart(2, '0')).join(''); store.set('dev', d); } return d; }
+  const warPid = id => (store.get('warPids', {}) || {})[id] || '';
+  function warSavePid(id, pid) { const m = store.get('warPids', {}) || {}; m[id] = pid; const ks = Object.keys(m); if (ks.length > 30) delete m[ks[0]]; store.set('warPids', m); }
+  function lagosTime(ymd, hm) { return new Date(ymd + 'T' + hm + ':00+01:00').getTime(); }
+  function warCloseAt() {
+    const now = Date.now(), today = lagosYmd(), tomorrow = new Date(new Date(today + 'T12:00:00+01:00').getTime() + 86400000).toISOString().slice(0, 10);
+    if (WR.close === 'h1') return now + 3600000;
+    if (WR.close === 'h3') return now + 3 * 3600000;
+    if (WR.close === 'six') { const t = lagosTime(today, '18:00'); return t - now > 10 * 60000 ? t : lagosTime(tomorrow, '18:00'); }
+    if (WR.close === 'mid') return lagosTime(tomorrow, '00:00');
+    const v = WR.custom ? new Date(WR.custom).getTime() : 0; return v || 0;
+  }
+  const fmtClose = t => { try { return new Date(t).toLocaleString('en-NG', { weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Africa/Lagos' }); } catch (e) { return new Date(t).toLocaleString(); } };
+  async function drawWar() {
+    clearInterval(WR.poll);
+    const id = warId();
+    if (!id) { warCreateForm(); return; }
+    if (WR.last && WR.last.room && WR.last.room.id === id) warPaint(WR.last);
+    else $('warBox').innerHTML = '<div class="r5-empty">Opening the War Room…</div>';
+    await warRefresh(id);
+    WR.poll = setInterval(() => { if (location.hash.startsWith('#war') && warId() === id && !document.hidden) warRefresh(id); else clearInterval(WR.poll); }, 15000);
+  }
+  async function warRefresh(id) {
+    try { const d = await api('warBoard', { room: id, pid: warPid(id) }); if (!d.ok) { $('warBox').innerHTML = `<div class="card"><p class="err">${esc(d.msg)}</p><a class="btn btn-or" href="#war">Open your own War Room</a></div>`; return; } WR.last = d; if (warId() === id) warPaint(d); }
+    catch (err) { if (!WR.last) $('warBox').innerHTML = `<div class="r5-empty">${esc(errMsg(err))}</div>`; }
+  }
+  function warCreateForm() {
+    const me = meV(), nm = store.get('warName', '') || (me ? me.name.split(' ')[0] : '');
+    const subs = ['English', 'Mathematics', 'Physics', 'Chemistry', 'Biology'], others = subs.filter(x => x !== 'English');
+    const chip = (attr, val, on, label) => `<button type="button" class="tab ${on ? 'on' : ''}" ${attr}="${esc(val)}">${esc(label || val)}</button>`;
+    const six = lagosTime(lagosYmd(), '18:00') - Date.now() > 10 * 60000 ? '6 pm today' : '6 pm tomorrow';
+    $('warBox').innerHTML = `<div class="card war-make">
+      <h3 class="h3">Open a War Room</h3><p class="note">Pick the questions, set when it closes, then send the link to up to 9 friends. Nobody needs an account.</p>
+      <label class="f" for="warName">Your name</label><input id="warName" maxlength="24" value="${esc(nm)}" placeholder="e.g. Tunde">
+      <label class="f">Subjects</label><div class="seg war-seg">${chip('data-wm', 'one', WR.mode === 'one', 'One subject')}${chip('data-wm', 'four', WR.mode === 'four', 'Four subjects')}</div>
+      <div class="r5-chips war-chips">${WR.mode === 'one' ? subs.map(x => chip('data-w1', x, WR.one === x)).join('') : `<button type="button" class="tab on" disabled>English</button>` + others.map(x => chip('data-w4', x, WR.four.includes(x))).join('')}</div>
+      ${WR.mode === 'four' ? '<p class="note">English is fixed. Pick your 3 other subjects, e.g. Biology students pick Biology.</p>' : ''}
+      <label class="f">Number of questions</label><div class="r5-chips war-chips">${[10, 20, 40].map(n => chip('data-wc', n, WR.count === n, n + ' questions')).join('')}</div>
+      <p class="note">${WR.count} questions · ${WR.count / 2} minutes for each person.</p>
+      <label class="f">Room closes</label><div class="r5-chips war-chips">${chip('data-wt', 'h1', WR.close === 'h1', 'In 1 hour')}${chip('data-wt', 'h3', WR.close === 'h3', 'In 3 hours')}${chip('data-wt', 'six', WR.close === 'six', six)}${chip('data-wt', 'mid', WR.close === 'mid', '12 midnight')}${chip('data-wt', 'pick', WR.close === 'pick', 'Pick a time')}</div>
+      ${WR.close === 'pick' ? `<input type="datetime-local" id="warWhen" value="${esc(WR.custom)}">` : ''}
+      <p class="note" id="warWhenTxt">${warCloseAt() ? 'Closes ' + esc(fmtClose(warCloseAt())) + '. After that, nobody can play.' : 'Pick the date and time it closes.'}</p>
+      <div class="err" id="warErr"></div>
+      <button type="button" class="btn-or war-go" id="warGo">⚔️ Open War Room</button></div>
+      <p class="fine" style="text-align:center">Up to 10 people in a room · same questions for everyone · one try each</p>`;
+  }
+  $('warBox').addEventListener('click', async e => {
+    const t = e.target.closest('button'); if (!t) return;
+    const nmEl = $('warName'); if (nmEl) store.set('warName', nmEl.value.trim());
+    if (t.dataset.wm) { WR.mode = t.dataset.wm; warCreateForm(); return; }
+    if (t.dataset.w1) { WR.one = t.dataset.w1; warCreateForm(); return; }
+    if (t.dataset.w4) { const x = t.dataset.w4, i = WR.four.indexOf(x); if (i >= 0) WR.four.splice(i, 1); else { if (WR.four.length >= 3) WR.four.shift(); WR.four.push(x); } warCreateForm(); return; }
+    if (t.dataset.wc) { WR.count = Number(t.dataset.wc); warCreateForm(); return; }
+    if (t.dataset.wt) { WR.close = t.dataset.wt; warCreateForm(); return; }
+    if (t.id === 'warGo') {
+      const name = $('warName').value.trim(), subjects = WR.mode === 'one' ? [WR.one] : ['English'].concat(WR.four), closes = warCloseAt();
+      if (name.length < 2) { $('warErr').textContent = 'Type your name.'; return; }
+      if (WR.mode === 'four' && WR.four.length !== 3) { $('warErr').textContent = 'Pick 3 subjects besides English.'; return; }
+      if (!closes || closes < Date.now() + 10 * 60000) { $('warErr').textContent = 'Pick a closing time at least 10 minutes from now.'; return; }
+      t.disabled = true; $('warErr').textContent = 'Opening…';
+      try {
+        const d = await api('warCreate', { name, subjects: subjects.join(','), count: WR.count, closes, device: warDevice() });
+        if (!d.ok) { $('warErr').textContent = d.msg; t.disabled = false; return; }
+        warSavePid(d.room.id, d.pid); WR.last = d; location.hash = '#war?r=' + d.room.id;
+      } catch (err) { $('warErr').textContent = errMsg(err); t.disabled = false; }
+      return;
+    }
+    if (t.id === 'warJoin') {
+      const id = warId(), name = $('warJoinName').value.trim(); if (name.length < 2) { $('warJErr').textContent = 'Type your name.'; return; }
+      store.set('warName', name); t.disabled = true;
+      try { const d = await api('warJoin', { room: id, name }); if (!d.ok) { $('warJErr').textContent = d.msg; t.disabled = false; return; } if (d.pid) warSavePid(id, d.pid); WR.last = d; warPaint(d); } catch (err) { $('warJErr').textContent = errMsg(err); t.disabled = false; }
+      return;
+    }
+    if (t.id === 'warStart') {
+      const id = warId(); t.disabled = true;
+      try {
+        const d = await api('warStart', { room: id, pid: warPid(id) });
+        if (!d.ok) { toast(d.msg); t.disabled = false; warRefresh(id); return; }
+        clearInterval(WR.poll);
+        startExam({ title: 'War Room ' + id, mode: 'war', warRoom: id, warPid: warPid(id), instant: false, subjects: d.subjects.filter(s2 => d.questions.some(q => q.s === s2)), questions: d.questions, end: d.endsAt, back: '#war?r=' + id });
+      } catch (err) { toast(errMsg(err)); t.disabled = false; }
+      return;
+    }
+    if (t.id === 'warCopy') { try { await navigator.clipboard.writeText(warLink(warId())); toast('Link copied. Paste it to your friends.'); } catch (err) { toast(warLink(warId())); } return; }
+  });
+  $('warBox').addEventListener('change', e => { if (e.target.id === 'warWhen') { WR.custom = e.target.value; $('warWhenTxt').textContent = warCloseAt() ? 'Closes ' + fmtClose(warCloseAt()) + '. After that, nobody can play.' : 'Pick the date and time it closes.'; } });
+  function warPaint(d) {
+    const r = d.room, me = d.me, link = warLink(r.id), mm = s2 => Math.floor(s2 / 60) + ':' + String(s2 % 60).padStart(2, '0');
+    const subj = r.subjects.length === 1 ? r.subjects[0] : r.subjects.join(', ');
+    const invite = `⚔️ ${me ? me.name : r.host} is challenging you in the PSA War Room!\n📍 ${subj} · ${r.count} questions · ${r.minutes} minutes\n📍 Closes ${fmtClose(r.closes)}\nJoin here, no account needed 👇\n${link}`;
+    const players = d.done.length + d.rest.length;
+    const board = d.done.map((p, i) => `<div class="lb-row ${p.me ? 'me' : ''}"><span class="lb-pos p${i + 1}">${i + 1}</span><b>${esc(p.name)}${p.me ? ' <em>you</em>' : ''}</b><span>${p.right}/${r.count} · ${mm(p.secs)}</span></div>`).join('')
+      + d.rest.map(p => `<div class="lb-row wait ${p.me ? 'me' : ''}"><span class="lb-pos">–</span><b>${esc(p.name)}${p.me ? ' <em>you</em>' : ''}</b><span>${r.closed ? 'did not play' : p.status === 'playing' ? 'playing…' : 'not started'}</span></div>`).join('');
+    const myPos = me && me.status === 'done' ? d.done.findIndex(p => p.me) + 1 : 0;
+    const resultTxt = '⚔️ PSA War Room result (' + subj + ')\n' + d.done.slice(0, 10).map((p, i) => (['🥇', '🥈', '🥉'][i] || (i + 1) + '.') + ' ' + p.name + ' ' + p.right + '/' + r.count).join('\n') + '\nStart your own: ' + warLink('').replace(/\?r=$/, '');
+    let action = '';
+    if (r.closed) action = d.done.length ? `<div class="war-win">🏆 <b>${esc(d.done[0].name)}</b> wins with ${d.done[0].right}/${r.count}!</div>` : '<div class="lb-me">This War Room closed before anyone played.</div>';
+    else if (!me) action = r.full ? '<div class="lb-me">This War Room is full (10 people).</div>' : `<div class="card war-join"><b>${esc(r.host)} invited you ⚔️</b><label class="f" for="warJoinName">Your name</label><input id="warJoinName" maxlength="24" value="${esc(store.get('warName', '') || (meV() ? meV().name.split(' ')[0] : ''))}" placeholder="e.g. Kemi"><div class="err" id="warJErr"></div><button type="button" class="btn-or war-go" id="warJoin">Join the War Room</button></div>`;
+    else if (me.status === 'done') action = `<div class="lb-me">You: <b>${ordinal(myPos)}</b> of ${d.done.length} so far · <b>${d.done[myPos - 1].right}/${r.count}</b></div>`;
+    else action = `<button type="button" class="btn-or war-go" id="warStart">${me.status === 'playing' ? 'Continue my turn' : '⚔️ Start my turn'}</button><p class="note" style="text-align:center">${r.count} questions · ${r.minutes} minutes · one try. The timer starts when you tap.</p>`;
+    $('warBox').innerHTML = `<div class="card war-room"><div class="war-top"><span class="war-code">Room ${esc(r.id)}</span><span class="war-st ${r.closed ? 'x' : ''}">${r.closed ? 'CLOSED' : 'OPEN'}</span></div>
+        <b class="war-t">${esc(r.host)}'s War Room</b><p class="note">${esc(subj)} · ${r.count} questions · ${r.minutes} min · ${players}/${r.max} people</p>
+        <p class="war-close">${r.closed ? 'Closed ' : 'Closes '}<b>${esc(fmtClose(r.closes))}</b></p></div>
+      ${action}
+      ${!r.closed && me ? `<div class="card war-share"><b>Invite friends</b><p class="note">Send this link. Anyone who opens it before the closing time can play.</p><div class="war-link">${esc(link)}</div><div class="accrow"><button type="button" class="btn-line sm" id="warCopy">Copy link</button><a class="btn btn-or sm" href="https://wa.me/?text=${encodeURIComponent(invite)}" target="_blank" rel="noopener">Share on WhatsApp</a></div></div>` : ''}
+      <h2 class="d5-h">Scoreboard</h2><div class="card lb-card">${board || '<p class="note">No one yet.</p>'}</div>
+      <p class="fine">Most correct first. If scores tie, the faster time wins.${r.closed ? '' : ' Updates by itself.'}</p>
+      ${r.closed && d.done.length ? `<a class="btn btn-line" style="width:100%" href="https://wa.me/?text=${encodeURIComponent(resultTxt)}" target="_blank" rel="noopener">Share the result</a>` : ''}
+      ${S.tok ? `<a class="btn btn-line" style="width:100%;margin-top:10px" href="#war">Open a new War Room</a>` : `<div class="card war-cta"><b>Want more practice like this?</b><p class="note">PSA has 10,000 UTME questions, summary notes, CBT mocks and live classes.</p><a class="btn btn-or sm" href="#login" data-signup>Create a free account</a> <a class="btn btn-line sm" href="#war">Open your own War Room</a></div>`}`;
+  }
+
   // ---------- leaderboard page ----------
   let lbTab = 'ch';
   async function drawBoard() {
@@ -1387,8 +1503,8 @@
       const mm = s2 => Math.floor(s2 / 60) + ':' + String(s2 % 60).padStart(2, '0');
       let html = '';
       if (lbTab === 'ch') {
-        const mine = d.chMe ? `<div class="lb-me">Your score: <b>${d.chMe.score}/${d.n}</b> · rank <b>${d.chMe.rank}</b> of ${d.chOf}</div>` : `<button type="button" class="btn-or lb-start" data-chal>⚡ Take this week's challenge</button>`;
-        html = mine + (d.challenge.length ? `<div class="card lb-card">${d.challenge.map((r, i) => `<div class="lb-row ${r.me ? 'me' : ''}">${medal(i)}<b>${esc(r.name)}${r.me ? ' <em>you</em>' : ''}</b><span>${r.score}/${d.n} · ${mm(r.secs)}</span></div>`).join('')}</div>` : '<div class="r5-empty">No one has taken this week\'s challenge yet. Be the first!</div>') + '<p class="fine">Best score first. If scores tie, the faster time wins. One try each week.</p>';
+        const mine = d.chMe ? `<div class="lb-me">Your score: <b>${d.chMe.score}/${d.max || 400}</b> · rank <b>${d.chMe.rank}</b> of ${d.chOf}</div>` : `<button type="button" class="btn-or lb-start" data-chal>⚡ Take this week's challenge</button>`;
+        html = mine + (d.challenge.length ? `<div class="card lb-card">${d.challenge.map((r, i) => `<div class="lb-row ${r.me ? 'me' : ''}">${medal(i)}<b>${esc(r.name)}${r.me ? ' <em>you</em>' : ''}</b><span>${r.score}/${d.max || 400} · ${mm(r.secs)}</span></div>`).join('')}</div>` : '<div class="r5-empty">No one has taken this week\'s challenge yet. Be the first!</div>') + '<p class="fine">Best score first. If scores tie, the faster time wins. One try each week.</p>';
       } else {
         const mine = d.pracMe ? `<div class="lb-me">You: <b>${d.pracMe.c} correct</b> · rank <b>${d.pracMe.rank}</b> of ${d.pracOf}</div>` : '<div class="lb-me">Practise any topic or take a CBT mock to join the board.</div>';
         html = mine + (d.practice.length ? `<div class="card lb-card">${d.practice.map((r, i) => `<div class="lb-row ${r.me ? 'me' : ''}">${medal(i)}<b>${esc(r.name)}${r.me ? ' <em>you</em>' : ''}</b><span>${r.c} correct</span></div>`).join('')}</div>` : '<div class="r5-empty">No one has practised yet this week.</div>') + '<p class="fine">Everyone who answered questions this week, ranked by correct answers in practice and CBT mocks.</p>';
@@ -1717,17 +1833,17 @@
       $('retrySub').onclick = async () => { $('retrySub').disabled = true; const x = await submitMock(ex.mockId, answers, null); if (x.ok) { await loadMe(); drawMock(); } else { $('retrySub').disabled = false; toast(x.msg || NET); } };
       return;
     }
-    if (EX.mode === 'challenge') {
-      const ex = EX, answers = {};
+    if (EX.mode === 'challenge' || EX.mode === 'war') {
+      const ex = EX, answers = {}, war = ex.mode === 'war';
       ex.subjects.forEach(s => ex.bySub[s].forEach((q, i) => { const a = ex.ans[key(s, i)]; if (a !== undefined) answers[q.id] = a; }));
       $('timer').classList.add('hide');
       let r = null;
-      for (let t = 0; t < 3 && !r; t++) { try { r = await api('challengeSubmit', { answers }, 'member'); } catch (e) { await new Promise(z => setTimeout(z, 1500)); } }
+      for (let t = 0; t < 3 && !r; t++) { try { r = war ? await api('warSubmit', { room: ex.warRoom, pid: ex.warPid, answers }) : await api('challengeSubmit', { answers }, 'member'); } catch (e) { await new Promise(z => setTimeout(z, 1500)); } }
       if (!r || !r.ok) { toast((r && r.msg) || 'Could not submit. Check your internet and tap Submit again.', 5000); runTimer(); return; }
       const k = {}; r.key.forEach(x => k[x.id] = x);
       ex.questions.forEach(q => { if (k[q.id]) { q.a = k[q.id].a; q.e = k[q.id].e; } });
-      toast(r.preview ? 'Student view: score not saved.' : `⚡ ${r.score}/${r.n}${r.rank ? ' · rank ' + r.rank + ' of ' + r.of : ''}`, 5000);
-      drawBoard.last = null; S.week = null;
+      if (war) { const pos = r.done.findIndex(x => x.me); toast(`⚔️ ${r.right}/${r.n} · you are ${ordinal(pos + 1)} of ${r.done.length} so far`, 5000); WR.last = r; }
+      else { toast(r.preview ? 'Student view: score not saved.' : `⚡ ${r.score}/${r.max}${r.rank ? ' · rank ' + r.rank + ' of ' + r.of : ''}`, 5000); drawBoard.last = null; S.week = null; }
     }
     const per = {};
     EX.subjects.forEach(s => {
@@ -1753,7 +1869,7 @@
     hist.unshift({ at: RES.at, mode: EX.mode, title: EX.title, per: Object.fromEntries(Object.entries(per).map(([k, v]) => [k, v.pct])), total });
     store.set('history', hist.slice(0, 60));
     flushPractice();
-    if (S.tok && EX.mode !== 'free' && EX.mode !== 'challenge') api('result', { mode: EX.mode, title: EX.title, subjects: EX.subjects.join(', '), scores: EX.subjects.map(s => s + ' ' + per[s].pct).join(', '), total: total == null ? per[EX.subjects[0]].pct + '%' : total }, 'member').catch(() => { });
+    if (S.tok && EX.mode !== 'free' && EX.mode !== 'challenge' && EX.mode !== 'war') api('result', { mode: EX.mode, title: EX.title, subjects: EX.subjects.join(', '), scores: EX.subjects.map(s => s + ' ' + per[s].pct).join(', '), total: total == null ? per[EX.subjects[0]].pct + '%' : total }, 'member').catch(() => { });
     EX = null; location.hash = '#result'; drawResult();
   }
   function ringSvg(pct, cls) {
@@ -1778,7 +1894,7 @@
     $('resRing').innerHTML = ringSvg(pct) + `<span>${lab}</span>`;
     $('resTot').innerHTML = big;
     $('resBars').innerHTML = ex.subjects.map(s => { const p = per[s].pct, c = p >= 70 ? 'g' : p >= 50 ? 'o' : 'r'; return `<div class="rs5-bar"><div class="l"><b>${esc(s)}</b><span><em class="${c}">${p}${total != null ? '/100' : '%'}</em> · ${per[s].c} of ${per[s].n}</span></div><div class="t"><i class="${c}" style="width:${Math.max(2, p)}%"></i></div></div>`; }).join('');
-    $('resActs').innerHTML = `<a class="btn btn-or" href="${esc(ex.back || '#dash')}">${ex.mode === 'practice' ? 'More practice' : ex.mode === 'challenge' ? 'See the leaderboard' : 'Take another test'}</a><button class="btn-line" id="resCopy" type="button">Copy result</button>${ex.mode === 'free' ? '<a class="btn btn-line" href="#join">Get every topic</a>' : ''}`;
+    $('resActs').innerHTML = `<a class="btn btn-or" href="${esc(ex.back || '#dash')}">${ex.mode === 'practice' ? 'More practice' : ex.mode === 'challenge' ? 'See the leaderboard' : ex.mode === 'war' ? 'See the scoreboard' : 'Take another test'}</a><button class="btn-line" id="resCopy" type="button">Copy result</button>${ex.mode === 'free' ? '<a class="btn btn-line" href="#join">Get every topic</a>' : ''}`;
     $('resCopy').onclick = async () => {
       const txt = `PSA result (${ex.title})\nName: ${ex.name}\n` + ex.subjects.map(s => `${s}: ${per[s].pct}${total != null ? '/100' : '%'}`).join('\n') + (total != null ? `\nTotal: ${total}/400` : '');
       try { await navigator.clipboard.writeText(txt); toast('Copied. Paste it in your class group.'); } catch (e) { toast(txt); }

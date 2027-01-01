@@ -9,7 +9,7 @@
  */
 
 const TZ = 'Africa/Lagos';
-const VERSION = '2.3';
+const VERSION = '2.4';
 
 const TABS = {
   Members: ['ID', 'Type', 'Name', 'Phone', 'PIN', 'Subjects', 'ClassExpiry', 'AppExpiry', 'Avatar', 'Badge', 'Active', 'Joined', 'Email', 'PassHash', 'Salt'],
@@ -28,6 +28,8 @@ const TABS = {
   Videos: ['Time', 'Title', 'URL', 'Audience'],
   Comments: ['Time', 'CID', 'VideoID', 'MemberID', 'Name', 'Text', 'Hidden', 'Staff'],
   Challenge: ['Week', 'MemberID', 'Name', 'StartedAt', 'SubmittedAt', 'Answers', 'Score', 'Secs'],
+  WarRooms: ['RoomID', 'Created', 'Host', 'Subjects', 'Count', 'Closes', 'QIDs', 'Device'],
+  WarPlayers: ['RoomID', 'PlayerID', 'Name', 'Joined', 'StartedAt', 'SubmittedAt', 'Answers', 'Correct', 'Secs'],
   News: ['Time', 'Title', 'Body'],
   AutoNews: ['Key', 'Time', 'Title', 'Source', 'Link', 'Hidden'],
   Banners: ['ID', 'Time', 'Title', 'Text', 'Link', 'Until', 'Color'],
@@ -488,7 +490,7 @@ function doPost(e) {
   return handle_(b);
 }
 
-const PUBLIC = { pub: 1, login: 1, signup: 1, resetStart: 1, resetFinish: 1, staffLogin: 1, pay: 1, checkPay: 1, leaderboard: 1, pinRequest: 1 };
+const PUBLIC = { pub: 1, login: 1, signup: 1, resetStart: 1, resetFinish: 1, warCreate: 1, warJoin: 1, warStart: 1, warSubmit: 1, warBoard: 1, staffLogin: 1, pay: 1, checkPay: 1, leaderboard: 1, pinRequest: 1 };
 
 function handle_(b) {
   try {
@@ -561,6 +563,93 @@ const API = {
     if (!m || String(m.PIN) !== pin) { failTry_(id); return { ok: false, msg: 'Reg number/phone or PIN is wrong. Check and try again.' }; }
     if (blocked_(m)) return { ok: false, msg: 'This account is paused. Please contact PSA.' };
     return { ok: true, token: sign_({ k: String(m.ID), r: 'member', x: Date.now() + 60 * 86400000 }), me: memberView_(m) };
+  },
+
+  /* ---------- WAR ROOM: friends battle on the same questions. No account needed. ---------- */
+  /** Opens a room: name, subjects (1, or English + 3), 10/20/40 questions, and the time it closes (max 3 days). */
+  warCreate(b) {
+    const name = warName_(b.name); if (!name) return { ok: false, msg: 'Type your name (2 to 24 letters).' };
+    const subs = String(b.subjects || '').split(',').map(x => x.trim()).filter((x, i, a) => SUBJECTS.indexOf(x) >= 0 && a.indexOf(x) === i);
+    if (!(subs.length === 1 || (subs.length === 4 && subs.indexOf('English') >= 0))) return { ok: false, msg: 'Pick one subject, or four (English and three others).' };
+    const count = [10, 20, 40].indexOf(Number(b.count)) >= 0 ? Number(b.count) : 0; if (!count) return { ok: false, msg: 'Pick 10, 20 or 40 questions.' };
+    const closes = Number(b.closes) || 0;
+    if (closes < Date.now() + 10 * 60000) return { ok: false, msg: 'The closing time must be at least 10 minutes from now.' };
+    if (closes > Date.now() + 3 * 86400000) return { ok: false, msg: 'A War Room can stay open for 3 days at most.' };
+    const dev = clean_(String(b.device || ''), 40).replace(/[^\w-]/g, '');
+    const cache = CacheService.getScriptCache(), dk = 'wrd_' + (dev || 'none'), dn = Number(cache.get(dk) || 0), all = Number(cache.get('wr_all') || 0);
+    if (dn >= 8) return { ok: false, msg: 'You have opened many War Rooms today. Try again tomorrow.' };
+    if (all >= 400) return { ok: false, msg: 'Many War Rooms are open right now. Try again in an hour.' };
+    const pool = tab_('Questions').rows.filter(r => String(r.Status).toUpperCase() !== 'OFF' && !String(r.Passage || '') && NEW_QID_.test(String(r.QID)));
+    const per = subs.map((sj, i) => Math.floor(count / subs.length) + (i < count % subs.length ? 1 : 0));
+    let qids = [];
+    subs.forEach((sj, i) => { qids = qids.concat(shuffle_(pool.filter(r => String(r.Subject) === sj)).slice(0, per[i]).map(r => String(r.QID))); });
+    if (qids.length < count) return { ok: false, msg: 'Not enough questions in that subject yet. Pick fewer questions or another subject.' };
+    ensureCols_('WarRooms'); ensureCols_('WarPlayers');
+    const ids = {}; tab_('WarRooms').rows.forEach(r => ids[String(r.RoomID)] = 1);
+    let id = ''; do { id = warCode_(); } while (ids[id]);
+    append_('WarRooms', { RoomID: id, Created: new Date(), Host: name, Subjects: subs.join(','), Count: count, Closes: new Date(closes), QIDs: qids.join(','), Device: dev });
+    cache.put(dk, String(dn + 1), 86400); cache.put('wr_all', String(all + 1), 3600);
+    const pid = warPid_();
+    append_('WarPlayers', { RoomID: id, PlayerID: pid, Name: name, Joined: new Date(), StartedAt: '', SubmittedAt: '', Answers: '', Correct: '', Secs: '' });
+    return Object.assign(API.warBoard({ room: id, pid }), { pid });
+  },
+  /** Joins a room by its link. Up to 10 people. Closed rooms only show the scoreboard. */
+  warJoin(b) {
+    const room = warRoom_(b.room); if (!room) return { ok: false, msg: 'This War Room link is not right, or the room was removed.' };
+    if (Date.now() >= asDate_(room.Closes).getTime()) return Object.assign(API.warBoard(b), { closedNow: true });
+    let name = warName_(b.name); if (!name) return { ok: false, msg: 'Type your name (2 to 24 letters).' };
+    const lock = LockService.getScriptLock(); if (!lock.tryLock(15000)) return { ok: false, msg: 'Busy. Tap Join again.' };
+    try {
+      const ps = tab_('WarPlayers').rows.filter(r => String(r.RoomID) === String(room.RoomID));
+      if (ps.length >= WAR_MAX) return { ok: false, msg: 'This War Room is full (10 people).' };
+      const taken = ps.map(r => String(r.Name).toLowerCase()); let n = 2, base = name;
+      while (taken.indexOf(name.toLowerCase()) >= 0) name = base + ' ' + n++;
+      const pid = warPid_();
+      append_('WarPlayers', { RoomID: String(room.RoomID), PlayerID: pid, Name: name, Joined: new Date(), StartedAt: '', SubmittedAt: '', Answers: '', Correct: '', Secs: '' });
+      return Object.assign(API.warBoard({ room: room.RoomID, pid }), { pid });
+    } finally { lock.releaseLock(); }
+  },
+  /** Starts your turn: the questions (no answers) and your end time (30 seconds a question, never after the room closes). */
+  warStart(b) {
+    const room = warRoom_(b.room); if (!room) return { ok: false, msg: 'War Room not found.' };
+    const t = tab_('WarPlayers'), p = t.rows.find(r => String(r.RoomID) === String(room.RoomID) && String(r.PlayerID) === String(b.pid));
+    if (!p) return { ok: false, msg: 'Join the War Room first.' };
+    if (String(p.SubmittedAt || '')) return { ok: false, msg: 'You have already played in this War Room.' };
+    const closes = asDate_(room.Closes).getTime();
+    let st = asDate_(p.StartedAt) ? asDate_(p.StartedAt).getTime() : 0;
+    if (!st) { if (Date.now() >= closes) return { ok: false, msg: 'This War Room has closed.' }; st = Date.now(); setCell_(t, p, 'StartedAt', new Date(st)); }
+    const byId = {}; tab_('Questions').rows.forEach(r => byId[String(r.QID)] = r);
+    const qs = String(room.QIDs).split(',').map(id => byId[id]).filter(Boolean).map(r => { const q = qView_(r); delete q.a; delete q.e; return q; });
+    return { ok: true, questions: qs, endsAt: Math.min(closes + 60000, st + qs.length * 30000), subjects: String(room.Subjects).split(',') };
+  },
+  warSubmit(b) {
+    const room = warRoom_(b.room); if (!room) return { ok: false, msg: 'War Room not found.' };
+    const byId = {}; tab_('Questions').rows.forEach(r => byId[String(r.QID)] = r);
+    const qs = String(room.QIDs).split(',').map(id => byId[id]).filter(Boolean).map(qView_);
+    const ans = b.answers && typeof b.answers === 'object' ? b.answers : {};
+    let right = 0; const key = qs.map(q => { if (Number(ans[q.id]) === q.a) right++; return { id: q.id, a: q.a, e: q.e }; });
+    const lock = LockService.getScriptLock(); if (!lock.tryLock(15000)) return { ok: false, msg: 'Busy. Tap submit again.' };
+    try {
+      const t = tab_('WarPlayers'), p = t.rows.find(r => String(r.RoomID) === String(room.RoomID) && String(r.PlayerID) === String(b.pid));
+      if (!p || !String(p.StartedAt || '')) return { ok: false, msg: 'Start your turn first.' };
+      if (!String(p.SubmittedAt || '')) {
+        const st = asDate_(p.StartedAt).getTime(), secs = Math.max(1, Math.min(qs.length * 30, Math.round((Date.now() - st) / 1000)));
+        setCell_(t, p, 'SubmittedAt', new Date()); setCell_(t, p, 'Correct', right); setCell_(t, p, 'Secs', secs); setCell_(t, p, 'Answers', clean_(JSON.stringify(ans), 2000));
+      } else right = Number(p.Correct) || 0;
+    } finally { lock.releaseLock(); }
+    return Object.assign(API.warBoard(b), { right, n: qs.length, key });
+  },
+  /** The room's scoreboard, for everyone in it (and anyone with the link after it closes). */
+  warBoard(b) {
+    const room = warRoom_(b.room); if (!room) return { ok: false, msg: 'This War Room link is not right, or the room was removed.' };
+    const closes = asDate_(room.Closes).getTime(), n = Number(room.Count) || 0;
+    const ps = tab_('WarPlayers').rows.filter(r => String(r.RoomID) === String(room.RoomID));
+    const done = ps.filter(r => String(r.SubmittedAt || '')).map(r => ({ name: String(r.Name), right: Number(r.Correct) || 0, secs: Number(r.Secs) || 0, me: String(r.PlayerID) === String(b.pid || '') }))
+      .sort((x, y) => y.right - x.right || x.secs - y.secs);
+    const rest = ps.filter(r => !String(r.SubmittedAt || '')).map(r => ({ name: String(r.Name), status: String(r.StartedAt || '') ? 'playing' : 'waiting', me: String(r.PlayerID) === String(b.pid || '') }));
+    const mine = ps.find(r => String(r.PlayerID) === String(b.pid || ''));
+    return { ok: true, room: { id: String(room.RoomID), host: String(room.Host), subjects: String(room.Subjects).split(','), count: n, minutes: Math.ceil(n / 2), closes, closed: Date.now() >= closes, full: ps.length >= WAR_MAX, max: WAR_MAX },
+      done, rest, me: mine ? { name: String(mine.Name), status: String(mine.SubmittedAt || '') ? 'done' : String(mine.StartedAt || '') ? 'playing' : 'waiting' } : null };
   },
 
   /** New students create their own account with email and password; they start FREE and see the offers. */
@@ -711,8 +800,8 @@ function videoView_(r) { return { id: vid_(r), time: r.Time instanceof Date ? r.
 function shortName_(n) { const w = String(n || '').trim().split(/\s+/).filter(Boolean); if (!w.length) return 'Student'; return w.length > 1 ? w[0] + ' ' + w[w.length - 1][0].toUpperCase() + '.' : w[0]; }
 
 /* ============================== WEEKLY CHALLENGE ============================== */
-const CH_N = 20, CH_MIN = 10; // 20 questions, 10 minutes, one try per week
-/** The same 20 questions for everyone this week: 4 per subject, picked from the week's date (no passage questions). */
+const CH_N = 40, CH_MIN = 20, CH_MAX = 400; // 40 questions, 20 minutes, marked out of 400 (10 marks each), one try per week
+/** The same 40 questions for everyone this week: 8 per subject, picked from the week's date (no passage questions). */
 function challengeQs_(wk) {
   const cache = CacheService.getScriptCache(), hit = cache.get('chq_' + wk);
   const all = tab_('Questions').rows.filter(r => String(r.Status).toUpperCase() !== 'OFF' && !String(r.Passage || '') && NEW_QID_.test(String(r.QID)));
@@ -723,7 +812,7 @@ function challengeQs_(wk) {
   const out = [], left = [];
   SUBJECTS.forEach(sj => {
     const pool = all.filter(r => String(r.Subject) === sj).sort((a, b) => String(a.QID) < String(b.QID) ? -1 : 1);
-    for (let k = 0; k < 4 && pool.length; k++) out.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]);
+    for (let k = 0; k < CH_N / 5 && pool.length; k++) out.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]);
     left.push(...pool);
   });
   while (out.length < CH_N && left.length) out.push(left.splice(Math.floor(rnd() * left.length), 1)[0]); // a subject short of questions: fill from the others
@@ -739,6 +828,11 @@ function challengeBoard_(wk) {
   cache.put('chb_' + wk, JSON.stringify(rows), 60);
   return rows;
 }
+const WAR_MAX = 10; // people in one War Room
+function warName_(v) { const n = clean_(String(v || '').replace(/[<>"]/g, '').replace(/\s+/g, ' ').trim(), 24); return n.length >= 2 && /[A-Za-z]/.test(n) ? n : ''; }
+function warCode_() { const a = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let t = ''; for (let i = 0; i < 6; i++) t += a[Math.floor(Math.random() * a.length)]; return t; }
+function warPid_() { return Utilities.getUuid().replace(/-/g, ''); }
+function warRoom_(id) { const k = String(id || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return k.length === 6 ? tab_('WarRooms').rows.find(r => String(r.RoomID) === k) : null; }
 /** Book contents are stored as JSON: [{t: 'Chapter 1: Motion', p: 5}, ...]. */
 function contentsOf_(v) { try { const a = JSON.parse(String(v || '[]')); return Array.isArray(a) ? a.slice(0, 80).map(x => ({ t: String(x.t || '').slice(0, 120), p: Number(x.p) || 0 })).filter(x => x.t) : []; } catch (e) { return []; } }
 function cleanContents_(v) {
@@ -933,7 +1027,7 @@ const MEMBER_API = {
     const ch = challengeBoard_(wk), cpos = ch.findIndex(r => r.id === String(m.ID));
     const started = !m._admin && tab_('Challenge').rows.some(r => String(r.Week) === wk && String(r.MemberID) === String(m.ID));
     return { ok: true, week: wk, endsAt: ends, top: rows.slice(0, 10).map(r => ({ name: shortName_(r.name), c: r.c, n: r.n, me: r.id === String(m.ID) })), me: pos < 0 ? null : { rank: pos + 1, c: rows[pos].c, n: rows[pos].n }, of: rows.length,
-      challenge: { n: CH_N, minutes: CH_MIN, players: ch.length, done: cpos >= 0, started, score: cpos >= 0 ? ch[cpos].score : null, rank: cpos >= 0 ? cpos + 1 : null, top: ch.slice(0, 3).map(r => ({ name: r.name, score: r.score, me: r.id === String(m.ID) })) } };
+      challenge: { n: CH_N, max: CH_MAX, minutes: CH_MIN, players: ch.length, done: cpos >= 0, started, score: cpos >= 0 ? ch[cpos].score : null, rank: cpos >= 0 ? cpos + 1 : null, top: ch.slice(0, 3).map(r => ({ name: r.name, score: r.score, me: r.id === String(m.ID) })) } };
   },
   /** Both leaderboards for this week: everyone who practised, and the weekly challenge. */
   boards(b, m) {
@@ -942,15 +1036,15 @@ const MEMBER_API = {
     const mine = (rows, pos) => pos < 0 ? null : Object.assign({ rank: pos + 1 }, rows[pos]);
     return { ok: true, week: wk, endsAt: ends,
       practice: pr.slice(0, 200).map(r => ({ name: shortName_(r.name), c: r.c, n: r.n, me: r.id === String(m.ID) })), pracMe: mine(pr, pr.findIndex(r => r.id === String(m.ID))), pracOf: pr.length,
-      challenge: ch.slice(0, 200).map(r => ({ name: r.name, score: r.score, secs: r.secs, me: r.id === String(m.ID) })), chMe: mine(ch, ch.findIndex(r => r.id === String(m.ID))), chOf: ch.length, n: CH_N };
+      challenge: ch.slice(0, 200).map(r => ({ name: r.name, score: r.score, secs: r.secs, me: r.id === String(m.ID) })), chMe: mine(ch, ch.findIndex(r => r.id === String(m.ID))), chOf: ch.length, n: CH_N, max: CH_MAX };
   },
   /** The weekly challenge: 20 questions, 10 minutes, one try. Open to every logged-in student. Answers are marked on the server. */
   challenge(b, m) {
     const wk = weekKey_(today_()), qs = challengeQs_(wk);
     if (qs.length < CH_N) return { ok: false, msg: 'This week\'s challenge is not ready yet. Check back soon.' };
     const t = tab_('Challenge'), row = m._admin ? null : t.rows.find(r => String(r.Week) === wk && String(r.MemberID) === String(m.ID));
-    if (row && String(row.SubmittedAt || '')) { const ch = challengeBoard_(wk), pos = ch.findIndex(r => r.id === String(m.ID)); return { ok: true, done: true, score: Number(row.Score) || 0, n: CH_N, rank: pos + 1, of: ch.length }; }
-    if (!b.start) return { ok: true, ready: true, n: CH_N, minutes: CH_MIN, started: !!row };
+    if (row && String(row.SubmittedAt || '')) { const ch = challengeBoard_(wk), pos = ch.findIndex(r => r.id === String(m.ID)); return { ok: true, done: true, score: Number(row.Score) || 0, n: CH_N, max: CH_MAX, rank: pos + 1, of: ch.length }; }
+    if (!b.start) return { ok: true, ready: true, n: CH_N, max: CH_MAX, minutes: CH_MIN, started: !!row };
     let startedAt = Date.now();
     if (row) startedAt = asDate_(row.StartedAt) ? asDate_(row.StartedAt).getTime() : startedAt;
     else if (!m._admin) append_('Challenge', { Week: wk, MemberID: String(m.ID), Name: String(m.Name), StartedAt: new Date(startedAt), SubmittedAt: '', Answers: '', Score: '', Secs: '' });
@@ -960,20 +1054,21 @@ const MEMBER_API = {
   challengeSubmit(b, m) {
     const wk = weekKey_(today_()), qs = challengeQs_(wk);
     const ans = b.answers && typeof b.answers === 'object' ? b.answers : {};
-    let score = 0; const key = qs.map(r => { const q = qView_(r); if (Number(ans[q.id]) === q.a) score++; return { id: q.id, a: q.a, e: q.e }; });
-    if (m._admin) return { ok: true, score, n: CH_N, key, rank: null, of: challengeBoard_(wk).length, preview: true };
+    let right = 0; const key = qs.map(r => { const q = qView_(r); if (Number(ans[q.id]) === q.a) right++; return { id: q.id, a: q.a, e: q.e }; });
+    const score = Math.round(right * CH_MAX / qs.length);
+    if (m._admin) return { ok: true, score, right, n: CH_N, max: CH_MAX, key, rank: null, of: challengeBoard_(wk).length, preview: true };
     const lock = LockService.getScriptLock(); if (!lock.tryLock(15000)) return { ok: false, msg: 'Busy. Tap submit again.' };
     try {
       const t = tab_('Challenge'), row = t.rows.find(r => String(r.Week) === wk && String(r.MemberID) === String(m.ID));
       if (!row) return { ok: false, msg: 'Start the challenge first.' };
-      if (String(row.SubmittedAt || '')) return { ok: true, score: Number(row.Score) || 0, n: CH_N, key, already: true };
+      if (String(row.SubmittedAt || '')) return { ok: true, score: Number(row.Score) || 0, n: CH_N, max: CH_MAX, key, already: true };
       const st = asDate_(row.StartedAt), secs = Math.min(CH_MIN * 60, Math.max(1, Math.round((Date.now() - (st ? st.getTime() : Date.now())) / 1000)));
       setCell_(t, row, 'SubmittedAt', new Date()); setCell_(t, row, 'Score', score); setCell_(t, row, 'Secs', secs);
       setCell_(t, row, 'Answers', clean_(JSON.stringify(ans), 2000));
     } finally { lock.releaseLock(); }
     CacheService.getScriptCache().remove('chb_' + wk);
     const ch = challengeBoard_(wk), pos = ch.findIndex(r => r.id === String(m.ID));
-    return { ok: true, score, n: CH_N, key, rank: pos + 1, of: ch.length };
+    return { ok: true, score, right, n: CH_N, max: CH_MAX, key, rank: pos + 1, of: ch.length };
   },
   /** Comments under Premium Class videos (Premium students and staff only). */
   videoComments(b, m) {
