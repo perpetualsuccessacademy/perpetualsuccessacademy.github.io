@@ -81,9 +81,9 @@
   }
   async function loadMe() {
     if (!S.tok) return null;
-    try { const d = await api('me', {}, 'member'); if (d.ok) { S.me = d; if (!S.preview) store.set('me', d); } return d; } catch (e) { return null; }
+    try { const d = await api('me', {}, 'member'); if (d.ok) { S.me = d; if (!S.preview) store.set('me', d); setTimeout(pushKeep, 1500); } return d; } catch (e) { return null; }
   }
-  function logout() { if (S.preview) { exitPreview(); return; } S.tok = null; S.me = null; store.set('tok', null); store.set('me', null); drawNav(); markTabs(); if (/^#(dash|practice|full|mock|me|library|tracker)/.test(location.hash)) location.hash = '#home'; }
+  function logout() { if (S.preview) { exitPreview(); return; } try { if (PUSH.os) { PUSH.os.logout(); PUSH.who = null; } } catch (e) { } try { WG.d = null; WG.view = 'list'; } catch (e) { } S.tok = null; S.me = null; store.set('tok', null); store.set('me', null); drawNav(); markTabs(); if (/^#(dash|practice|full|mock|me|library|tracker)/.test(location.hash)) location.hash = '#home'; }
   // Admin "student view": see the app exactly as a student with everything unlocked; nothing is saved as a student record.
   async function startPreview() {
     PV.on = true; PV.mem = {};
@@ -131,9 +131,9 @@
   document.addEventListener('click', e => { if (e.target.closest('[data-drawer]')) openDrawer(); });
 
   // ---------- router ----------
-  const PAGES = ['home', 'login', 'join', 'dash', 'practice', 'full', 'free', 'exam', 'result', 'mock', 'tracker', 'books', 'videos', 'news', 'champions', 'staff', 'panel', 'me', 'library', 'notes', 'note', 'rapid', 'timetable', 'terms', 'board', 'war'];
-  const APP5 = ['practice', 'full', 'mock', 'me', 'tracker', 'result', 'library', 'books', 'board'];
-  const NEED_MEMBER = ['dash', 'practice', 'full', 'mock', 'me', 'library', 'notes', 'note', 'rapid', 'board'];
+  const PAGES = ['home', 'login', 'join', 'dash', 'practice', 'full', 'free', 'exam', 'result', 'mock', 'tracker', 'books', 'videos', 'news', 'champions', 'staff', 'panel', 'me', 'library', 'notes', 'note', 'rapid', 'timetable', 'terms', 'board', 'war', 'wings'];
+  const APP5 = ['practice', 'full', 'mock', 'me', 'tracker', 'result', 'library', 'books', 'board', 'wings'];
+  const NEED_MEMBER = ['dash', 'practice', 'full', 'mock', 'me', 'library', 'notes', 'note', 'rapid', 'board', 'wings'];
   function route() {
     let p = (location.hash || '#home').slice(1).split('?')[0];
     if (!PAGES.includes(p)) p = 'home';
@@ -152,7 +152,7 @@
     $('nav').classList.remove('open'); $('menuBtn').setAttribute('aria-expanded', 'false');
     $('timer').classList.toggle('hide', !(p === 'exam' && EX && EX.end));
     drawBanners(p);
-    const draw = { home: drawHome, login: drawLogin, join: drawJoin, dash: drawDash, practice: drawPractice, full: drawFull, free: drawFree, mock: drawMock, tracker: drawTracker, books: drawBooks, videos: drawVideos, news: drawNews, champions: drawChampions, panel: drawPanel, me: drawMe, library: drawLibrary, notes: drawNotes, note: drawNote, rapid: drawRapid, timetable: drawTimetable, terms: drawTerms, board: drawBoard, war: drawWar }[p];
+    const draw = { home: drawHome, login: drawLogin, join: drawJoin, dash: drawDash, practice: drawPractice, full: drawFull, free: drawFree, mock: drawMock, tracker: drawTracker, books: drawBooks, videos: drawVideos, news: drawNews, champions: drawChampions, panel: drawPanel, me: drawMe, library: drawLibrary, notes: drawNotes, note: drawNote, rapid: drawRapid, timetable: drawTimetable, terms: drawTerms, board: drawBoard, war: drawWar, wings: drawWings }[p];
     if (draw) draw();
     window.scrollTo(0, 0);
   }
@@ -348,15 +348,17 @@
     if (S.joinItem && oneOff(S.joinItem)) return [S.joinItem];
     return ['APP', 'CLASS'];
   }
-  function oneOff(it) { return /^(BOOK|NOTE):/.test(String(it || '')); }
+  function oneOff(it) { return /^(BOOK|NOTE):/.test(String(it || '')) || it === 'WINGS'; }
   function noteOf(it) { const id = String(it).slice(5); return (NT.list || []).find(n => n.id === id); }
   function appItem() { return 'APP'; }
   function itemLabel(it) {
+    if (it === 'WINGS') return 'Wounds to Wings study guide';
     if (it.startsWith('NOTE:')) { const n = noteOf(it); return 'Topic note: ' + (n ? n.t : 'note'); }
     if (it.startsWith('BOOK:')) { const b = ((S.pub && S.pub.books) || []).find(x => 'BOOK:' + x.id === it); return b ? 'Book: ' + b.title : 'Book'; }
     return { APP: 'App Access', APP_PREMIUM: 'App Access (premium rate)', CLASS: 'Premium Class', CLASS_APP: 'Premium Class + App' }[it];
   }
   function itemPrice(it) {
+    if (it === 'WINGS') return settings().prices.WINGS || 0;
     if (it.startsWith('NOTE:')) return settings().prices.NOTE || 2000;
     if (it.startsWith('BOOK:')) { const b = ((S.pub && S.pub.books) || []).find(x => 'BOOK:' + x.id === it); return b ? b.price : 0; }
     return settings().prices[it];
@@ -378,7 +380,9 @@
     if (S.tok && !S.preview && pend && Date.now() - pend.at < 2 * 86400000) verifyCard(pend.ref, 1, true);
     const items = joinItems();
     if (!items.includes(S.plan)) S.plan = items.length === 1 ? items[0] : (S.plan && items.includes(S.plan) ? S.plan : null);
-    if (items[0].startsWith('NOTE:')) {
+    if (items[0] === 'WINGS') {
+      $('joinPlans').innerHTML = `<div class="plan on"><div class="ph"><span>2027 UTME novel</span></div><h3>Wounds to Wings study guide</h3><div class="pp">${naira(itemPrice('WINGS'))}</div><ul><li>A clear summary of all 11 chapters</li><li>Questions on every chapter, with answers and explanations</li><li>Character list and a mixed test</li></ul></div>`;
+    } else if (items[0].startsWith('NOTE:')) {
       const n = noteOf(items[0]);
       $('joinPlans').innerHTML = `<div class="plan on"><div class="ph"><span>Topic note</span></div><h3>${esc(n ? n.title : 'Topic note')}</h3><div class="pp">${naira(itemPrice(items[0]))}</div><ul><li>Full lesson with diagrams and solved UTME examples</li><li>Quick revision box and JAMB traps</li><li>Yours to read until your UTME</li></ul></div>`;
     } else if (items[0].startsWith('BOOK:')) {
@@ -617,7 +621,9 @@
     note: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 11h7M9 14.5h7M9 18h4"/>',
     bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
     check: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8 12l3 3 5-6"/>',
-    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/>',
+    grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'
   };
   const icon = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ''}</svg>`;
   const isDark = () => document.documentElement.dataset.theme === 'dark';
@@ -650,23 +656,26 @@
   }
   const GOAL = 30;
   function todayCount() { const t = store.get('todayQ', { d: '', n: 0 }); return t.d === lagosYmd() ? t.n : 0; }
+  const HERO_LINES = ['one topic today beats ten tomorrow.', 'your 300+ is built one question at a time.', 'small daily wins add up by exam day.', 'practise today like it is the real exam.', 'steady work beats last-minute cramming.', 'fix one weak topic today.', 'every question you get wrong now is one you won\'t miss in the hall.'];
   function heroHtml() {
-    const st = settings(), d = daysTo(st.utmeStart), m = todayMessage();
+    const st = settings(), d = daysTo(st.utmeStart), me = meV() || { name: '' };
     let when = ''; try { when = new Date(st.utmeStart + 'T00:00:00').toLocaleDateString('en-NG', { weekday: 'short', day: 'numeric', month: 'short' }); } catch (e) { }
-    const live = d <= 0 && lagosYmd() <= st.utmeEnd, done = d <= 0 && !live;
+    const live = d <= 0 && lagosYmd() <= st.utmeEnd;
     const num = d > 0 ? String(d) : live ? 'ON' : '✓', unit = d > 0 ? (d > 1 ? 'DAYS' : 'DAY') : live ? 'NOW' : 'DONE';
-    const head = d > 0 ? 'to UTME' : live ? 'UTME is on' : 'UTME is done';
-    const sub = d > 0 ? (when ? 'Exam starts ' + when : 'Keep pushing') : live ? 'Stay calm. You are ready.' : 'Well done. Check your result.';
-    const n = todayCount(), segs = 10, fill = Math.min(segs, Math.floor(n / GOAL * segs));
-    const goal = n >= GOAL ? 'Goal done today ✓' : "Today's goal";
-    const word = String(m.text || '').replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '');
-    return `<div class="d6-hero"><div class="d6-top">
-        <div class="d6-flip" aria-label="${esc(num + ' ' + unit)}"><b class="${num.length > 2 ? 'sm' : ''}">${esc(num)}</b><small>${esc(unit)}</small></div>
-        <div class="d6-tx"><small>${esc(head)}</small><b>${esc(sub)}</b>
-          <a class="d6-goal" href="#practice"><span>${esc(goal)}</span><em>${n}/${GOAL}</em></a>
-          <div class="d6-segs" aria-label="${n} of ${GOAL} questions today">${Array.from({ length: segs }, (_, i) => `<i class="${i < fill ? 'on' : ''}"></i>`).join('')}</div>
-        </div></div></div>
-      ${word ? `<div class="d6-word"><span class="d6-mg"><svg viewBox="0 0 24 24"><path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M16 9a3.5 3.5 0 0 1 0 6"/><path d="M18.5 6.5a7 7 0 0 1 0 11"/></svg></span><p><small>${m.kind === 'greet' ? 'From all of us at PSA' : "Today's word"}</small>${esc(word)}</p></div>` : ''}`;
+    const label = d > 0 ? (when ? 'UTME starts ' + when : 'Keep climbing') : live ? 'UTME is on' : 'UTME is done';
+    const first = String(me.name || '').split(' ')[0];
+    const day = Math.floor(new Date(lagosYmd() + 'T12:00:00Z').getTime() / 86400000);
+    const line = d > 0 ? (first ? first + ', ' : '') + HERO_LINES[day % HERO_LINES.length] : live ? 'Stay calm. You are ready.' : 'Well done. Check your result.';
+    const n = todayCount(), pc = Math.min(100, Math.round(n / GOAL * 100));
+    return `<div class="h8-hero"><div class="h8-ht">
+        <div class="h8-tx"><small>${esc(label)}</small><b>${esc(line)}</b></div>
+        <div class="d6-flip" aria-label="${esc(num + ' ' + unit + ' to UTME')}"><b class="${num.length > 2 ? 'sm' : ''}">${esc(num)}</b><small>${esc(unit)}</small></div></div>
+      <a class="h8-goal" href="#practice"><span>${n >= GOAL ? 'Today\'s goal done ✓' : 'Today\'s goal'}</span><em>${n}/${GOAL}</em><i class="h8-bar"><i style="width:${pc}%"></i></i><span class="h8-go">Practise ›</span></a></div>`;
+  }
+  function duoHtml(me) {
+    const mocks = store.get('history', []).filter(h => h.mode === 'full').length, sk = practiceStreak().n, lock = !me.appActive;
+    return `<a class="h8-t t-yl" href="#practice"><span class="mic">${icon('bolt')}</span><span><b>${sk}</b><small>Day streak ›</small></span></a>
+      <a class="h8-t t-gr" href="${lock ? '#join' : '#full'}" ${lock ? `data-renew="${appItem()}"` : ''}><span class="mic">${icon('doc')}</span><span><b>${mocks}</b><small>CBT mocks ›</small></span></a>`;
   }
   function statChips() {
     const ts = store.get('tstat', {}), answered = Object.values(ts).reduce((a, v) => a + (v.n || 0), 0), right = Object.values(ts).reduce((a, v) => a + (v.c || 0), 0);
@@ -679,11 +688,14 @@
   let slideT = null;
   function drawSlides() {
     const box = $('dSlides'); if (!box) return;
-    const sl = [];
+    const sl = [], me = meV(), m = todayMessage();
+    const word = String(m.text || '').replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '');
+    if (word) sl.push({ c: 'word', k: m.kind === 'greet' ? 'From all of us at PSA' : "Today's word", t: '', x: word });
+    if (me && !me.classActive && store.get('promoDay', '') !== lagosYmd()) { const pr = settings().prices; sl.push({ c: 'promo', k: 'Ongoing', t: 'Premium Class is on. Join today!', x: 'Live classes Monday to Saturday, 7pm & 9pm. From ' + naira(pr.CLASS) + ' a month.', link: '#join', btn: 'Enrol now', renew: 'CLASS' }); }
     ((S.pub && S.pub.banners) || []).forEach(b => sl.push({ c: b.color || 'or', t: b.title, x: b.text, link: b.link, btn: b.link ? 'Open' : '' }));
     clearInterval(slideT);
     if (!sl.length) { box.innerHTML = ''; return; }
-    box.innerHTML = `<div class="slides" id="slideTrack">${sl.map(s => `<div class="slide s-${esc(s.c)}"><b>${esc(s.t)}</b>${s.x ? `<p>${esc(s.x)}</p>` : ''}${s.btn ? `<a class="btn btn-cr sm" href="${esc(s.link)}" ${/^https?:/.test(s.link) ? 'target="_blank" rel="noopener"' : ''}>${esc(s.btn)}</a>` : ''}</div>`).join('')}</div>${sl.length > 1 ? `<div class="sdots">${sl.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}`;
+    box.innerHTML = `<div class="slides" id="slideTrack">${sl.map(s => `<div class="slide s-${esc(s.c)}">${s.k ? `<small class="sk">${s.c === 'promo' ? '<i></i>' : ''}${esc(s.k)}</small>` : ''}${s.t ? `<b>${esc(s.t)}</b>` : ''}${s.x ? `<p>${esc(s.x)}</p>` : ''}${s.btn ? `<div class="srow"><a class="btn ${s.c === 'promo' ? 'btn-or' : 'btn-cr'} sm" href="${esc(s.link)}" ${s.renew ? `data-renew="${esc(s.renew)}"` : ''} ${/^https?:/.test(s.link) ? 'target="_blank" rel="noopener"' : ''}>${esc(s.btn)}</a>${s.c === 'promo' ? '<button type="button" class="lnk" data-promox>Later</button>' : ''}</div>` : ''}</div>`).join('')}</div>${sl.length > 1 ? `<div class="sdots">${sl.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}`;
     const tr = $('slideTrack');
     tr.addEventListener('scroll', () => { const i = Math.round(tr.scrollLeft / tr.clientWidth); box.querySelectorAll('.sdots i').forEach((d, j) => d.classList.toggle('on', i === j)); }, { passive: true });
     let reduce = false; try { reduce = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { }
@@ -717,6 +729,7 @@
         <form class="pwform hide" id="pwForm"><label class="f" for="pwEmail">Email</label><input id="pwEmail" type="email" autocomplete="email" value="${esc(me.email || '')}"><label class="f" for="pwNew">New password</label><input id="pwNew" type="password" autocomplete="new-password" placeholder="At least 6 characters"><div class="err" id="pwErr"></div><button class="btn-or" type="submit" style="width:100%">Save</button></form>
       </div>
       <h4 class="mhd">App</h4><div class="mgroup">
+        <div id="mePush">${pushRow()}</div>
         ${mrow(isDark() ? 'sun' : 'moon', 'c-nv', 'Dark mode', 'Easier on the eyes at night', 'data-theme-row', `<label class="sw" onclick="event.stopPropagation()"><input type="checkbox" id="themeSw" ${isDark() ? 'checked' : ''} aria-label="Dark mode"><i></i></label>`)}
         ${standalone ? '' : mrow('phone', 'c-or', 'Install the PSA app', 'Put PSA on your home screen', 'data-install')}
         ${mrow('chat', 'c-gr', 'Contact PSA', 'WhatsApp Perpetual Success', `href="${wa(C.contacts.ceo.phone, 'Hello Perpetual Success, this is ' + me.name + '. ')}" target="_blank" rel="noopener"`)}
@@ -764,7 +777,7 @@
       ${card('play', 'c-rd', 'Video lessons', nv ? nv + (nv === 1 ? ' lesson' : ' lessons') : 'On YouTube', 'href="#videos"')}
       ${card('news', 'c-tl', 'JAMB news', nn ? nn + ' recent stories' : 'Latest updates', 'href="#news"')}
       ${card('star', 'c-yl', 'Saved questions', sv + ' saved', 'data-lib="saved" href="#library"')}
-      ${card('pen', 'c-pu', 'Wounds to Wings', 'The 2027 novel: chapter questions', 'data-lib="novel" href="#library"')}
+      ${card('pen', 'c-pu', 'Wounds to Wings', 'The 2027 UTME novel: summaries and tests', 'href="#wings"')}
       </div>`;
     if (!NT.list && meV()) loadNotes().then(ok => { if (ok && location.hash === '#library') drawLibrary(); }).catch(() => {});
   }
@@ -1024,7 +1037,8 @@
   }
   document.addEventListener('click', e => {
     const r = e.target.closest('#ttPromo [data-renew], #dPromo [data-renew], #ttBox [data-renew]'); if (r) { S.plan = r.dataset.renew; S.joinItem = null; }
-    if (e.target.closest('[data-promox]')) { store.set('promoDay', lagosYmd()); $('dPromo').innerHTML = ''; }
+    if (e.target.closest('[data-promox]')) { store.set('promoDay', lagosYmd()); $('dPromo').innerHTML = ''; drawSlides(); }
+    const sr = e.target.closest('#dSlides [data-renew], #dDuo [data-renew]'); if (sr) { S.plan = sr.dataset.renew; S.joinItem = null; }
   });
 
   // ---------- book reader (sample free, full book after buying) ----------
@@ -1128,9 +1142,13 @@
     $('dGreet').textContent = h < 12 ? 'Good morning,' : h < 16 ? 'Good afternoon,' : 'Good evening,';
     $('dName').textContent = me.name.split(' ')[0];
     $('dAv').innerHTML = avatarSvg(me.avatar, me.name, 48);
-    $('dPlan').textContent = planLabel(me);
+    const chip = me.classActive ? ['Premium', 'c-pr'] : me.appActive ? ['App Access', 'c-ap'] : (me.type === 'PREMIUM' || me.type === 'APP') ? ['Expired', 'c-ex'] : ['Free', 'c-fr'];
+    $('dPlan').textContent = chip[0]; $('dPlan').className = 'h8-chip ' + chip[1];
+    $('dSub').textContent = 'UTME · ' + (me.subjects && me.subjects.length ? me.subjects.map(x => x === 'Mathematics' ? 'Maths' : x === 'English' ? 'Eng' : x.slice(0, 4)).join(', ') : 'JAMB');
     $('dHero').innerHTML = heroHtml();
-    $('dPromo').innerHTML = !me.classActive && store.get('promoDay', '') !== lagosYmd() ? promoCard('Premium Class is ongoing. Join today!', true) : '';
+    $('dDuo').innerHTML = duoHtml(me);
+    $('dPush').innerHTML = pushCard();
+    $('dPromo').innerHTML = '';
     $('dStats').innerHTML = statChips();
     $('dPred').innerHTML = predCard(false) + badgeStrip();
     checkNewBadges();
@@ -1160,11 +1178,15 @@
     } else $('dCont').innerHTML = `<a class="d5-cont" href="#practice"><span class="mic c-or">${icon('play')}</span><span class="d5-ct"><small>Start practising</small><b>Pick a subject and a topic</b></span><i>›</i></a>`;
     // explore grid
     const nm = store.get('wrongs', []).length, nsv = store.get('saved', []).length;
-    const ex = [['practice', 'Practice', 'book', 'c-or', lock], ['full', 'CBT mock', 'doc', 'c-bl', lock], ['mock', 'PSA Mock', 'trophy', 'c-pu'], ['notes', 'Notes', 'note', 'c-gr'],
-      ['mistakes', 'Mistakes', 'redo', 'c-rd', lock, nm], ['saved', 'Saved', 'star', 'c-yl', lock, nsv], ['rapid', 'Rapid fire', 'bolt', 'c-or', lock], ['videos', 'Videos', 'play', 'c-rd'],
-      ['challenge', 'Challenge', 'bolt', 'c-yl'], ['war', 'War Room', 'target', 'c-rd'], ['board', 'Leaderboard', 'trophy', 'c-or'], ['books', 'Books', 'books', 'c-sk']];
-    $('dTiles').innerHTML = ex.map(([k, t, ic, c, l, badge]) => `<a class="x5 ${c}${l ? ' lock' : ''}" href="#${k === 'mistakes' || k === 'saved' ? 'practice' : k === 'challenge' ? 'dash' : k}" data-tile="${k}"><span class="x5-ic">${icon(ic)}${l ? `<em class="x5-b lk">${icon('lock')}</em>` : badge ? `<em class="x5-b">${badge}</em>` : ''}</span><small>${esc(t)}</small></a>`).join('');
-    $('dMore').innerHTML = `<a class="d5-chip" href="#timetable"><span class="mic c-gr">${icon('cal')}</span>Timetable</a><a class="d5-chip" href="#news"><span class="mic c-bl">${icon('news')}</span>JAMB news${nw[0] && nw[0].time > seenN ? ' <i class="d7-dot"></i>' : ''}</a><a class="d5-chip" href="#tracker"><span class="mic c-tl">${icon('chart')}</span>My progress</a>`;
+    const newsDot = nw[0] && nw[0].time > seenN ? '•' : '';
+    const ex = [['practice', 'Practice', 'book', 'c-or', lock], ['full', 'CBT mock', 'doc', 'c-bl', lock], ['notes', 'Notes', 'note', 'c-gr'], ['videos', 'Videos', 'play', 'c-rd'],
+      ['mock', 'PSA Mock', 'trophy', 'c-pu'], ['wings', 'UTME novel', 'pen', 'c-yl'], ['books', 'Books', 'books', 'c-sk'], ['mistakes', 'Mistakes', 'redo', 'c-rd', lock, nm],
+      ['saved', 'Saved', 'star', 'c-yl', lock, nsv], ['rapid', 'Rapid fire', 'bolt', 'c-or', lock], ['challenge', 'Challenge', 'bolt', 'c-or'], ['war', 'War Room', 'target', 'c-rd'], ['board', 'Leaderboard', 'trophy', 'c-or'],
+      ['timetable', 'Timetable', 'cal', 'c-gr'], ['news', 'JAMB news', 'news', 'c-bl', false, newsDot], ['tracker', 'My progress', 'chart', 'c-tl']];
+    const all = store.get('exploreAll', false);
+    $('dTiles').innerHTML = ex.map(([k, t, ic, c, l, badge], i) => `<a class="x5 ${c}${l ? ' lock' : ''}${i >= 8 && !all ? ' x5-more' : ''}" href="#${k === 'mistakes' || k === 'saved' ? 'practice' : k === 'challenge' ? 'dash' : k}" data-tile="${k}"><span class="x5-ic">${icon(ic)}${l ? `<em class="x5-b lk">${icon('lock')}</em>` : badge ? `<em class="x5-b${badge === '•' ? ' dot' : ''}">${badge === '•' ? '' : badge}</em>` : ''}</span><small>${esc(t)}</small></a>`).join('');
+    $('dAll').setAttribute('aria-expanded', all ? 'true' : 'false'); $('dAll').firstChild.textContent = all ? 'Show less ' : 'See all ';
+    $('dMore').innerHTML = '';
     // today list
     const rows = [];
     const row = (ic, c, t, sub, attrs, tag) => `<${/href=/.test(attrs) ? 'a' : 'button type="button"'} class="d5-row" ${attrs}><span class="mic ${c}">${icon(ic)}</span><span class="d5-rt"><b>${t}</b><small>${sub}</small></span>${tag ? `<em class="d5-tag ${c}">${tag}</em>` : '<i>›</i>'}</${/href=/.test(attrs) ? 'a' : 'button'}>`;
@@ -1216,6 +1238,7 @@
     if (a.dataset.tile === 'mistakes') { e.preventDefault(); practiceMistakes(); }
   };
   $('dTiles').addEventListener('click', tileClick); $('dMore').addEventListener('click', tileClick);
+  $('dAll').onclick = () => { store.set('exploreAll', !store.get('exploreAll', false)); renderDash(); };
   $('dCard').addEventListener('click', e => { if (e.target.closest('[data-avatar]')) pickAvatar(); });
   $('dAv').onclick = () => pickAvatar();
   $('bellBtn').addEventListener('click', () => { const n = (S.pub && S.pub.news) || []; if (n[0]) store.set('newsSeen', n[0].time); });
@@ -2791,7 +2814,9 @@
     let tt, bk; try { [tt, bk] = await Promise.all([api('adminTimetable', {}, 'staff'), api('adminBookList', {}, 'staff')]); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
     const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
     const slots = (PN.home && PN.home.slots) || ['7pm – 9pm', '9pm – 11pm'];
+    setTimeout(drawWingsAdmin, 0);
     body().innerHTML = `<div class="grid2" style="align-items:start">
+      <div class="card" id="wingsAdmin"><h3 class="h3">Wounds to Wings</h3><p class="note">Loading…</p></div>
       <form class="card" id="ttForm"><h3 class="h3">Weekly class timetable</h3><p class="note">Fill in the whole week once and tap Save. It repeats every week by itself, and students see today's classes on their dashboard each day. To change it, edit any box and save again.</p>
         ${days.slice(0, 6).concat(['Sunday']).map(d => `<div class="ttday"><b>${d}</b>${slots.map(sl => { const r = tt.rows.find(x => x.day === d && x.slot === sl) || {}; return `<div class="ttcell" data-d="${d}" data-s="${esc(sl)}"><span class="ttslot">${esc(sl)}</span><select data-k="subject"><option value="">— no class —</option>${SUBJECTS.map(x => `<option ${r.subject === x ? 'selected' : ''}>${x}</option>`).join('')}</select><input data-k="tutor" placeholder="Tutor (optional)" value="${esc(r.tutor || '')}"><input data-k="topic" placeholder="Topic (optional)" value="${esc(r.topic || '')}"></div>`; }).join('')}</div>`).join('')}
         <button class="btn-or" type="submit" style="margin-top:12px">Save whole timetable</button>
@@ -3243,18 +3268,19 @@
   }
   document.addEventListener('click', async e => { const b = e.target.closest('[data-bend]'); if (!b) return; try { const r = await api('adminBannerEnd', { id: b.dataset.bend }, 'staff'); if (r.ok) { toast('Banner removed'); loadPub(); drawBannerList(); } else toast(r.msg); } catch (err) { toast(errMsg(err)); } });
   function pPosts() {
-    setTimeout(drawAutoNews, 0); setTimeout(drawBannerList, 0); setTimeout(drawVidMine, 0);
+    setTimeout(drawAutoNews, 0); setTimeout(drawBannerList, 0); setTimeout(drawVidMine, 0); setTimeout(drawPushAdmin, 0);
     const today = lagosYmd();
     body().innerHTML = `<div class="grid2" style="align-items:start">
+      <div class="card" id="pushAdmin" style="grid-column:1/-1"><h3 class="h3">Phone notifications</h3><p class="note">Loading…</p></div>
       <div class="card" id="vidAdd"><h3 class="h3">Add a video</h3>
         <div class="seg" id="vaMode" role="tablist"><button type="button" class="on" data-va="up">📤 Upload a video</button><button type="button" data-va="yt">▶ YouTube link</button></div>
-        <form id="vaUp" style="margin-top:10px"><p class="note">The video goes into the app itself. Students watch it inside PSA and comment under it. Up to 1.5 GB; smaller uploads faster (export at 720p if you can).</p>
+        <form id="vaUp" style="margin-top:10px"><p class="note">The video goes into the app itself. Students watch it inside PSA and comment under it. Up to 1.5 GB.</p><div class="vtip"><b>Save your Drive space:</b> use this for short videos. For full classes, put them on YouTube as <b>Unlisted</b> and use the YouTube link tab. YouTube space is free and unlimited, and students still watch inside PSA. Shrinking a video to 720p or 480p before uploading (CapCut, or any video compressor app) also cuts it to about a third.</div>
           <label class="f" for="vaTitle">Title</label><input id="vaTitle" maxlength="150" required placeholder="e.g. Projectile motion: class 3">
           <label class="f" for="vaAud">Who sees it</label><select id="vaAud"><option value="GENERAL">Everyone (new-video banner shows)</option><option value="PREMIUM">Premium Class students only</option></select>
           <label class="f" for="vaFile">Video file</label><input id="vaFile" type="file" accept="video/*" required>
           <div class="bkst note" id="vaSt"></div><div class="vabar hide" id="vaBar"><i></i></div>
           <button class="btn-or" type="submit" id="vaGo" style="margin-top:8px">Upload video</button></form>
-        <form class="hide" data-post="video" id="vaYt" style="margin-top:10px"><label class="f">Title</label><input name="title" required><label class="f">YouTube link</label><input name="url" placeholder="https://youtu.be/…" required><label class="f">Who sees it</label><select name="audience"><option value="GENERAL">Everyone (new-video banner shows)</option><option value="PREMIUM">Premium Class students only</option></select><button class="btn-or" type="submit">Post video</button></form>
+        <form class="hide" data-post="video" id="vaYt" style="margin-top:10px"><p class="note"><b>How:</b> in the YouTube app, upload the video and set <b>Visibility</b> to <b>Unlisted</b> (it won't show in YouTube search). Tap Share, copy the link, and paste it here. It plays inside PSA, and comments work the same.</p><label class="f">Title</label><input name="title" required><label class="f">YouTube link</label><input name="url" placeholder="https://youtu.be/…" required><label class="f">Who sees it</label><select name="audience"><option value="GENERAL">Everyone (new-video banner shows)</option><option value="PREMIUM">Premium Class students only</option></select><button class="btn-or" type="submit">Post video</button></form>
       </div>
       <div class="card" id="vidMine"><h3 class="h3">Your videos</h3><p class="note">Loading…</p></div>
       <form class="card" data-post="banner"><h3 class="h3">Add a dashboard banner</h3><p class="note">Shows on every student's dashboard (the sliding cards) until the end date. Good for offers, mock reminders and greetings.</p><label class="f">Title</label><input name="title" maxlength="80" required placeholder="e.g. PSA Mock 2 is this Sunday"><label class="f">Text (optional)</label><input name="text" maxlength="200" placeholder="e.g. Opens 3pm. Results at 11pm."><label class="f">Button link (optional)</label><input name="link" placeholder="#mock or https://…"><label class="f">Show until</label><input name="until" type="date"><label class="f">Colour</label><select name="color"><option value="or">Orange</option><option value="nv">Navy</option><option value="gr">Green</option><option value="pu">Purple</option><option value="rd">Red</option></select><button class="btn-or" type="submit">Add banner</button><div id="bannerList" style="margin-top:12px"></div></form>
@@ -3272,7 +3298,10 @@
       const d = await api('adminVideoList', {}, 'staff'); if (!$('vidMine')) return;
       if (!d.ok) { box.innerHTML = `<h3 class="h3">Your videos</h3><p class="err">${esc(d.msg)}</p>`; return; }
       const mb = n => n ? (n / 1048576 >= 1024 ? (n / 1073741824).toFixed(1) + ' GB' : Math.round(n / 1048576) + ' MB') : '';
-      box.innerHTML = `<h3 class="h3">Your videos (${d.videos.length})</h3>${d.videos.length ? d.videos.map(v => `<div class="sess"><div><b>${esc(v.title)}</b><small>${v.drive ? '📤 In the app' : '▶ YouTube'} · ${v.audience === 'PREMIUM' ? 'Premium only' : 'Everyone'}${v.time ? ' · ' + esc(fmtD(v.time)) : ''}${v.size ? ' · ' + mb(v.size) : ''}</small></div><button type="button" class="btn-line sm" data-vdel="${esc(v.id)}" data-vt="${esc(v.title)}">Remove</button></div>`).join('') : '<p class="note">No videos yet.</p>'}`;
+      const sp = d.space && d.space.limit > 0 ? d.space : null, pc = sp ? Math.min(100, Math.round(sp.used / sp.limit * 100)) : 0, gb = n => (n / 1073741824).toFixed(1) + ' GB';
+      const inApp = d.videos.reduce((a, v) => a + (v.size || 0), 0);
+      const spHtml = sp ? `<div class="dspace ${pc >= 90 ? 'bad' : pc >= 75 ? 'warn' : ''}"><div class="dsp-t"><b>Google Drive space</b><span>${gb(sp.used)} of ${gb(sp.limit)} used</span></div><div class="dsp-bar"><i style="width:${pc}%"></i></div><small>${inApp ? 'Uploaded videos use ' + mb(inApp) + '. ' : ''}${pc >= 90 ? 'Almost full: remove old uploaded videos, or use YouTube Unlisted for new ones. When it is full, uploads and backups stop.' : pc >= 75 ? 'Getting full. Use YouTube Unlisted for long classes.' : 'This space is shared with the PSA Gmail, backups and books.'}</small></div>` : '';
+      box.innerHTML = `<h3 class="h3">Your videos (${d.videos.length})</h3>${spHtml}${d.videos.length ? d.videos.map(v => `<div class="sess"><div><b>${esc(v.title)}</b><small>${v.drive ? '📤 In the app' : '▶ YouTube'} · ${v.audience === 'PREMIUM' ? 'Premium only' : 'Everyone'}${v.time ? ' · ' + esc(fmtD(v.time)) : ''}${v.size ? ' · ' + mb(v.size) : ''}</small></div><button type="button" class="btn-line sm" data-vdel="${esc(v.id)}" data-vt="${esc(v.title)}">Remove</button></div>`).join('') : '<p class="note">No videos yet.</p>'}`;
     } catch (err) { if ($('vidMine')) box.innerHTML = `<h3 class="h3">Your videos</h3><p class="err">${esc(errMsg(err))}</p>`; }
   }
   document.addEventListener('click', e => {
@@ -3290,6 +3319,8 @@
     if (!file) { st.innerHTML = '<span class="err">Pick the video file.</span>'; return; }
     if (file.type && !/^video\//.test(file.type)) { st.innerHTML = '<span class="err">That is not a video file.</span>'; return; }
     if (file.size > 1.5 * 1073741824) { st.innerHTML = `<span class="err">That video is ${(file.size / 1073741824).toFixed(1)} GB. The limit is 1.5 GB: export it at 720p, or cut it into parts.</span>`; return; }
+    const bigKey = file.name + '|' + file.size;
+    if (file.size > 500 * 1048576 && f.dataset.big !== bigKey) { f.dataset.big = bigKey; st.innerHTML = `<span class="warn">This video is ${(file.size / 1048576).toFixed(0)} MB, a big part of your 15 GB Drive space. For long classes, YouTube Unlisted is better (free, unlimited). Tap <b>Upload video</b> again to upload it here anyway.</span>`; return; }
     const lock = on => f.querySelectorAll('input,select,button').forEach(x => x.disabled = on);
     lock(true); bar.classList.remove('hide'); const setBar = p => { bar.firstElementChild.style.width = Math.round(p * 100) + '%'; };
     try {
@@ -3606,7 +3637,7 @@
     waitBody();
     let d; try { d = await api('adminOverview', {}, 'staff'); } catch (err) { body().innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
     const s = d.settings || {};
-    const rows = [['utme_start', 'UTME starts', 'date'], ['utme_end', 'UTME ends', 'date'], ['jamb_mock', "JAMB's optional mock", 'date'], ['price_app', 'App Access, everyone (₦, once, till UTME ends)', 'number'], ['price_class', 'Premium Class, 1 month (₦)', 'number'], ['price_class_2', 'Premium Class, 2 months (₦)', 'number'], ['price_class_3', 'Premium Class, 3 months (₦)', 'number'], ['price_note', 'Single topic note (₦)', 'number'], ['paystack_pk', 'Paystack PUBLIC key (pk_live_…)', 'text'], ['reg_start', 'UTME registration opens', 'date'], ['reg_end', 'UTME registration closes', 'date'], ['reg_year', 'Current set (year in new reg numbers)', 'number']];
+    const rows = [['utme_start', 'UTME starts', 'date'], ['utme_end', 'UTME ends', 'date'], ['jamb_mock', "JAMB's optional mock", 'date'], ['price_app', 'App Access, everyone (₦, once, till UTME ends)', 'number'], ['price_class', 'Premium Class, 1 month (₦)', 'number'], ['price_class_2', 'Premium Class, 2 months (₦)', 'number'], ['price_class_3', 'Premium Class, 3 months (₦)', 'number'], ['price_note', 'Single topic note (₦)', 'number'], ['price_wings', 'Wounds to Wings study guide (₦)', 'number'], ['paystack_pk', 'Paystack PUBLIC key (pk_live_…)', 'text'], ['reg_start', 'UTME registration opens', 'date'], ['reg_end', 'UTME registration closes', 'date'], ['reg_year', 'Current set (year in new reg numbers)', 'number']];
     body().innerHTML = `<div class="card"><h3 class="h3">Dates & prices</h3><p class="note">If JAMB changes a date, change it here and every student's countdown updates. <b>Current set:</b> new Premium students get reg numbers like PSA/UTME/<b>${esc(s.reg_year || '2027')}</b>/0001. When you start a new set, change it to the new year; numbering starts again at 0001 and old students keep their numbers.</p>${rows.map(([k, l, t]) => `<form class="setrow" data-set="${k}"><label for="set_${k}">${esc(l)}</label><input id="set_${k}" type="${t}" value="${esc(s[k] || '')}"><button class="btn-nv sm" type="submit">Save</button></form>`).join('')}</div><div class="card" id="upk"><p class="note">Loading backups…</p></div>
       <div class="card fresh"><h3 class="h3">Start fresh</h3><p class="note">Removes <b>every student and their records</b> (payments, mock attempts and results, attendance, class sessions, practice, purchases, PIN requests, access log, question reports) <b>and all mocks</b>. Keeps the question bank, notes, books, timetable, posts, staff, roles, prices and settings. A full backup copy is made first; if it can't be made, nothing is deleted.</p>
         <label class="f" for="freshIn">Type DELETE to confirm</label><div class="accrow"><input id="freshIn" autocomplete="off" placeholder="DELETE"><button type="button" class="btn-line sm danger" id="freshGo">Start fresh</button></div><div id="freshOut"></div></div>`;
@@ -3671,6 +3702,278 @@
     try { const r = await api('adminSetting', { key: f.dataset.set, value: f.querySelector('input').value }, 'staff'); toast(r.ok ? '✅ Saved' : r.msg); if (r.ok) loadPub(); } catch (err) { toast(errMsg(err)); }
   });
 
+  // ---------- phone notifications (OneSignal web push) ----------
+  // The SDK only loads when a student taps "Turn on" (or already turned it on), so it costs no data for everyone else.
+  const PUSH = { loading: null, os: null, who: null };
+  const pushIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const pushHome = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const pushCan = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  function pushDevice() { const u = navigator.userAgent; return pushIOS() ? 'iPhone' : /android/i.test(u) ? 'Android' : /windows/i.test(u) ? 'Windows' : /mac/i.test(u) ? 'Mac' : 'Other'; }
+  function pushLoad(appId) {
+    if (PUSH.loading) return PUSH.loading;
+    if (!appId || location.protocol !== 'https:' || !pushCan()) return Promise.resolve(null);
+    PUSH.loading = new Promise(res => {
+      let done = false; const fin = v => { if (!done) { done = true; res(v); } };
+      window.OneSignalDeferred = window.OneSignalDeferred || [];
+      window.OneSignalDeferred.push(async OS => {
+        try { await OS.init({ appId, serviceWorkerPath: 'sw.js', serviceWorkerParam: { scope: '/' }, notifyButton: { enable: false } }); PUSH.os = OS; fin(OS); } catch (e) { fin(null); }
+      });
+      const sc = document.createElement('script'); sc.src = 'https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js'; sc.defer = true; sc.onerror = () => fin(null);
+      document.head.appendChild(sc); setTimeout(() => fin(null), 20000);
+    });
+    PUSH.loading.then(os => { if (!os) PUSH.loading = null; });
+    return PUSH.loading;
+  }
+  async function pushLogin(os, id) { if (!os || !id || PUSH.who === id) return; try { await os.login(id); PUSH.who = id; } catch (e) { } }
+  /** 'on' | 'off' | 'blocked' | 'ios' (iPhone needs the home-screen app first) | 'no' (not possible here) */
+  function pushMode() {
+    if (!S.me || !S.me.push || S.preview) return 'no';
+    if (pushIOS() && !pushHome()) return 'ios';
+    if (!pushCan()) return 'no';
+    if (Notification.permission === 'denied') return 'blocked';
+    return Notification.permission === 'granted' && store.get('pushOn', false) ? 'on' : 'off';
+  }
+  async function pushTurnOn(btn) {
+    const p = S.me && S.me.push; if (!p) return;
+    if (btn) { btn.disabled = true; btn.textContent = 'Turning on…'; }
+    const os = await pushLoad(p.app);
+    if (!os) { toast('Could not reach the notification service. Check your internet and try again.'); paintPush(); return; }
+    await pushLogin(os, p.id);
+    try { await os.Notifications.requestPermission(); } catch (e) { }
+    if (Notification.permission === 'granted') {
+      try { await os.User.PushSubscription.optIn(); } catch (e) { }
+      store.set('pushOn', true); api('pushState', { on: true, device: pushDevice() }, 'member').catch(() => { });
+      toast('Notifications are on. You will get them even when the app is closed.', 4500);
+    } else if (Notification.permission === 'denied') toast('Notifications are blocked for PSA. See the steps to allow them.', 4500);
+    paintPush();
+  }
+  async function pushTurnOff() {
+    const p = S.me && S.me.push; const os = p ? await pushLoad(p.app) : null;
+    try { if (os) await os.User.PushSubscription.optOut(); } catch (e) { }
+    store.set('pushOn', false); api('pushState', { on: false, device: pushDevice() }, 'member').catch(() => { });
+    toast('Notifications are off.'); paintPush();
+  }
+  /** On every app open: keep this phone linked to the student who is logged in. */
+  async function pushKeep() {
+    if (pushMode() !== 'on') return;
+    const os = await pushLoad(S.me.push.app); await pushLogin(os, S.me.push.id);
+  }
+  function pushBlockedSteps() {
+    $('modalH').textContent = 'Allow notifications for PSA';
+    $('modalTxt').innerHTML = pushHome()
+      ? '<ol class="steps"><li>Press and hold the <b>PSA</b> icon on your home screen, then tap <b>App info</b> (or the ⓘ).</li><li>Tap <b>Notifications</b> and switch them <b>on</b>.</li><li>Come back to PSA and tap <b>Turn on</b> again.</li></ol>'
+      : '<ol class="steps"><li>Tap the <b>lock</b> or <b>ⓘ</b> icon beside the web address at the top.</li><li>Tap <b>Permissions</b> or <b>Site settings</b>, then <b>Notifications</b>, and choose <b>Allow</b>.</li><li>Reload PSA and tap <b>Turn on</b> again.</li></ol>';
+    $('modalRow').innerHTML = '<button class="btn-or" type="button" data-close>OK, got it</button>';
+    $('modal').classList.remove('hide');
+  }
+  function pushIosSteps() {
+    $('modalH').textContent = 'Notifications on iPhone';
+    $('modalTxt').innerHTML = '<p>iPhones only allow notifications from apps on the home screen. It takes 20 seconds:</p><ol class="steps"><li>Open PSA in <b>Safari</b>.</li><li>Tap the <b>Share</b> button (the square with an arrow pointing up).</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open PSA from the new icon, log in, and tap <b>Turn on</b>.</li></ol><p class="note">Needs iOS 16.4 or newer.</p>';
+    $('modalRow').innerHTML = '<button class="btn-or" type="button" data-close>OK, got it</button>';
+    $('modal').classList.remove('hide');
+  }
+  function pushCard() {
+    const mode = pushMode(), me = meV();
+    if (!me || mode === 'on' || mode === 'no') return '';
+    if (Number(store.get('pushLater', 0)) > Date.now()) return '';
+    const what = me.classActive ? 'Get class reminders before 7pm, mock alerts, results and new lessons the moment they are out.' : 'Get mock alerts, results, new lessons and your daily question the moment they are out.';
+    const btn = mode === 'ios' ? '<button class="btn-or sm" type="button" data-push-ios>Show me how</button>' : mode === 'blocked' ? '<button class="btn-or sm" type="button" data-push-help>How to allow</button>' : '<button class="btn-or sm" type="button" data-push-on>Turn on</button>';
+    return `<div class="pn-card"><span class="pn-ic">${icon('bell')}</span><div class="pn-tx"><b>${mode === 'blocked' ? 'Notifications are blocked' : 'Turn on notifications'}</b><p>${mode === 'blocked' ? 'You blocked PSA notifications on this phone, so class and mock reminders can\'t reach you.' : mode === 'ios' ? 'On iPhone, add PSA to your home screen first. ' + what : what}</p><div class="pn-row">${btn}<button class="lnk" type="button" data-push-later>Later</button></div></div></div>`;
+  }
+  function pushRow() {
+    const mode = pushMode(); if (mode === 'no') return '';
+    const sub = mode === 'on' ? 'On: class reminders, mocks and new lessons' : mode === 'blocked' ? 'Blocked on this phone. Tap to see how to allow' : mode === 'ios' ? 'Add PSA to your home screen first' : 'Off. Turn on to get reminders';
+    const right = mode === 'on' || mode === 'off' ? `<label class="sw" onclick="event.stopPropagation()"><input type="checkbox" data-push-sw ${mode === 'on' ? 'checked' : ''} aria-label="Phone notifications"><i></i></label>` : '';
+    return mrow('bell', 'c-or', 'Phone notifications', sub, mode === 'blocked' ? 'data-push-help' : mode === 'ios' ? 'data-push-ios' : 'data-push-row', right);
+  }
+  function paintPush() {
+    const a = $('dPush'); if (a) a.innerHTML = pushCard();
+    const r = $('mePush'); if (r) r.innerHTML = pushRow();
+  }
+  document.addEventListener('click', e => {
+    const on = e.target.closest('[data-push-on]'); if (on) { pushTurnOn(on); return; }
+    if (e.target.closest('[data-push-later]')) { store.set('pushLater', Date.now() + 5 * 86400000); paintPush(); return; }
+    if (e.target.closest('[data-push-help]')) { pushBlockedSteps(); return; }
+    if (e.target.closest('[data-push-ios]')) { pushIosSteps(); return; }
+    if (e.target.closest('[data-push-row]')) { const m = pushMode(); if (m === 'on') pushTurnOff(); else if (m === 'off') pushTurnOn(); }
+  });
+  document.addEventListener('change', e => { const sw = e.target.closest('[data-push-sw]'); if (!sw) return; if (sw.checked) pushTurnOn(); else pushTurnOff(); });
+
+  // ---------- Admin: phone notifications ----------
+  const PUSH_LINKS = [['#dash', 'Home'], ['#timetable', 'Timetable'], ['#mock', 'PSA Mock'], ['#full', 'CBT mock'], ['#practice', 'Practice'], ['#library', 'Learn'], ['#notes', 'Notes'], ['#videos', 'Videos'], ['#news', 'JAMB news'], ['#join', 'Plans & payment']];
+  async function drawPushAdmin() {
+    const box = $('pushAdmin'); if (!box) return;
+    let d; try { d = await api('adminPushStatus', {}, 'staff'); } catch (err) { box.innerHTML = `<h3 class="h3">Phone notifications</h3><p class="err">${esc(errMsg(err))}</p>`; return; }
+    if (!$('pushAdmin')) return;
+    if (!d.ok) { box.innerHTML = `<h3 class="h3">Phone notifications</h3><p class="err">${esc(d.msg)}</p>`; return; }
+    S.pushAdmin = d;
+    const mins = d.tickAt ? Math.round((d.now - d.tickAt) / 60000) : null, timerOk = mins != null && mins <= 20;
+    const step = (ok, t, sub) => `<li class="${ok ? 'ok' : ''}"><span>${ok ? '✓' : '!'}</span><div><b>${t}</b><small>${sub}</small></div></li>`;
+    const subjOpts = d.subjects.map(s => `<option value="CLASS_${esc(s.toUpperCase())}">${esc(s)} class students</option>`).join('');
+    box.innerHTML = `<h3 class="h3">Phone notifications</h3>
+      <p class="note">Messages that pop up on students' phones, even when PSA is closed. <b>${d.subs}</b> phone${d.subs === 1 ? ' has' : 's have'} turned them on so far.</p>
+      <ol class="pn-steps">
+        ${step(!!d.appId, 'OneSignal App ID', d.appId ? 'Saved' : 'Create a free OneSignal account and paste the App ID below (see READ-ME step 2).')}
+        ${step(d.hasKey, 'Secret key in Apps Script', d.hasKey ? 'Saved in Script Properties' : 'Add ONESIGNAL_KEY in Apps Script → Project Settings → Script Properties. Never paste it in chat.')}
+        ${step(timerOk, 'Automatic timer', timerOk ? 'Running · last ran ' + (mins < 1 ? 'just now' : mins + ' min ago') : mins == null ? 'Not started. In Apps Script, choose startTimers and press Run once.' : 'Stopped ' + mins + ' min ago. In Apps Script, run startTimers again.')}
+      </ol>
+      ${d.owner ? `<form class="setrow" id="pnApp"><label for="pnAppIn">OneSignal App ID</label><input id="pnAppIn" value="${esc(d.rawAppId)}" placeholder="e.g. 1a2b3c4d-0000-1111-2222-333344445555" autocomplete="off" spellcheck="false"><button class="btn-nv sm" type="submit">Save</button></form>` : ''}
+      <div class="pn-test"><button type="button" class="btn-line sm" id="pnTest" ${d.ready ? '' : 'disabled'}>Turn on for this phone & send a test</button><span class="note" id="pnTestSt"></span></div>
+      <div class="grid2 pn-grid" style="align-items:start">
+        <div><h4 class="mhd">Automatic (they send themselves)</h4><div class="mgroup">${d.kinds.map(k => `<div class="mrow pn-k"><span class="mtx"><b>${esc(k.label)}</b><small>${esc(k.desc)}</small></span>${d.owner ? `<label class="sw"><input type="checkbox" data-pnk="${esc(k.key)}" ${k.on ? 'checked' : ''} aria-label="${esc(k.label)}"><i></i></label>` : `<em class="pn-on">${k.on ? 'On' : 'Off'}</em>`}</div>`).join('')}</div></div>
+        <form id="pnSend"><h4 class="mhd">Send a message now</h4>
+          <label class="f" for="pnTitle">Title</label><input id="pnTitle" maxlength="60" required placeholder="e.g. No Physics class tonight">
+          <label class="f" for="pnBody">Message</label><textarea id="pnBody" rows="3" maxlength="180" required placeholder="e.g. It moves to tomorrow, 7pm. Same topic."></textarea>
+          <label class="f" for="pnAud">Send to</label><select id="pnAud"><option value="ALL">Everyone with an account</option><option value="APP">App Access + Premium Class</option><option value="CLASS">Premium Class students</option>${subjOpts}</select>
+          <label class="f" for="pnLink">When they tap it, open</label><select id="pnLink">${PUSH_LINKS.map(([h, t]) => `<option value="${h}">${esc(t)}</option>`).join('')}</select>
+          <button class="btn-or" type="submit" style="margin-top:10px" ${d.ready ? '' : 'disabled'}>Send notification</button>
+          ${d.ready ? '' : '<p class="note">Finish the setup steps above first.</p>'}
+        </form>
+      </div>
+      <h4 class="mhd">Recently sent</h4>
+      <div class="pn-log">${d.log.length ? d.log.map(l => `<div class="pn-l ${/^Failed/.test(l.status) ? 'bad' : ''}"><div><b>${esc(l.title)}</b><small>${esc(l.body)}</small></div><small class="pn-m">${l.time ? esc(fmtT(l.time)) : ''} · ${esc(l.aud || l.kind)} · ${l.count} ${l.count === 1 ? 'student' : 'students'} · ${esc(l.status)}${l.by && l.by !== 'auto' ? ' · by ' + esc(l.by) : ' · automatic'}</small></div>`).join('') : '<p class="note">Nothing sent yet.</p>'}</div>`;
+  }
+  document.addEventListener('submit', async e => {
+    if (e.target.id === 'pnApp') {
+      e.preventDefault();
+      try { const r = await api('adminPushSettings', { appId: $('pnAppIn').value.trim() }, 'staff'); toast(r.ok ? 'Saved' : r.msg, 4000); if (r.ok) drawPushAdmin(); } catch (err) { toast(errMsg(err)); }
+    }
+    if (e.target.id === 'pnSend') {
+      e.preventDefault();
+      const title = $('pnTitle').value.trim(), body = $('pnBody').value.trim(), aud = $('pnAud'), link = $('pnLink').value;
+      if (!title || !body) return;
+      confirmBox('Send this notification?', `<b>${esc(title)}</b><br>${esc(body)}<br><br>To: ${esc(aud.options[aud.selectedIndex].text)}. It cannot be taken back once sent.`, 'Send now', async () => {
+        try { const r = await api('adminPushSend', { title, body, audience: aud.value, hash: link }, 'staff'); if (!r.ok) { toast(r.msg, 5000); return; } toast(r.sent ? 'Sent to ' + r.sent + ' student' + (r.sent > 1 ? 's' : '') : (r.status || 'Nobody to send to'), 4500); drawPushAdmin(); } catch (err) { toast(errMsg(err)); }
+      });
+    }
+  });
+  document.addEventListener('change', async e => {
+    const k = e.target.closest('[data-pnk]'); if (!k) return;
+    try { const r = await api('adminPushSettings', { kind: k.dataset.pnk, on: k.checked }, 'staff'); if (!r.ok) { toast(r.msg); k.checked = !k.checked; } else toast(k.checked ? 'Turned on' : 'Turned off'); } catch (err) { toast(errMsg(err)); k.checked = !k.checked; }
+  });
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('#pnTest'); if (!b) return;
+    const d = S.pushAdmin; if (!d || !d.appId) return;
+    const st = $('pnTestSt'); b.disabled = true; st.textContent = 'Connecting this phone…';
+    if (pushIOS() && !pushHome()) { st.textContent = 'On iPhone, add PSA to the home screen first.'; b.disabled = false; return; }
+    const os = await pushLoad(d.appId);
+    if (!os) { st.textContent = 'Could not reach OneSignal from here. Try on your phone, in Chrome.'; b.disabled = false; return; }
+    PUSH.who = null; await pushLogin(os, d.staffPush);
+    try { await os.Notifications.requestPermission(); } catch (x) { }
+    if (Notification.permission !== 'granted') { st.textContent = 'Notifications were not allowed on this phone.'; b.disabled = false; return; }
+    try { await os.User.PushSubscription.optIn(); } catch (x) { }
+    st.textContent = 'Sending…'; await new Promise(z => setTimeout(z, 2500));
+    try { const r = await api('adminPushTest', {}, 'staff'); st.textContent = r.ok ? r.msg : r.msg; } catch (err) { st.textContent = errMsg(err); }
+    b.disabled = false; drawPushAdmin();
+  });
+  // ---------- Wounds to Wings (2027 UTME novel study guide, a separate paid item) ----------
+  const WG = { d: null, view: 'list', n: 0, qs: [], ans: {}, done: false, loading: false };
+  const wgBest = () => store.get('wingsBest', {});
+  async function drawWings(force) {
+    const box = $('wgBox'); if (!box) return;
+    if (!WG.d || force || !WG.d.owned) {
+      if (!WG.d) box.innerHTML = '<p class="note" style="padding:24px 0">Opening Wounds to Wings…</p>';
+      try { const d = await api('wings', {}, 'member'); if (!d.ok) { box.innerHTML = `<div class="card"><p>${esc(d.msg || 'Wounds to Wings is coming soon.')}</p></div>`; return; } WG.d = d; }
+      catch (err) { box.innerHTML = `<p class="err">${esc(errMsg(err))}</p>`; return; }
+    }
+    paintWings();
+  }
+  function wgHero(d) {
+    const best = wgBest(), tried = Object.keys(best).length, nq = d.chapters.reduce((a, c) => a + (c.questions ? c.questions.length : c.q || 0), 0);
+    return `<div class="wg-hero"><div class="wg-cover" aria-hidden="true"><b>WOUNDS<br>TO<br>WINGS</b><small>${esc(d.book.author || '')}</small></div>
+      <div class="wg-ht"><small>2027 UTME novel · Use of English</small><h2>${esc(d.book.title)}</h2>${d.book.subtitle ? `<p class="wg-sub">${esc(d.book.subtitle)}</p>` : ''}
+      <p class="wg-meta">${d.chapters.length} chapters · ${nq} questions${d.owned ? ` · ${tried} of ${d.chapters.length} tested` : ''}</p>
+      ${d.owned ? '' : `<button class="btn-or" type="button" data-wg-buy>Get the study guide · ${naira(d.price)}</button>`}</div></div>`;
+  }
+  function paintWings() {
+    const d = WG.d, box = $('wgBox'); if (!d || !box) return;
+    const best = wgBest();
+    if (!d.owned) {
+      const c1 = d.chapters[0];
+      box.innerHTML = wgHero(d) + `<h4 class="mhd">About the book</h4><div class="card wg-txt">${d.book.about.map(p => `<p>${esc(p)}</p>`).join('')}</div>
+        ${c1 && c1.preview && c1.preview.length ? `<h4 class="mhd">Free preview · Chapter 1</h4><div class="card wg-txt"><p>${esc(c1.preview[0])}</p><p class="note">The full summaries and all the tests open when you get the guide.</p></div>` : ''}
+        <h4 class="mhd">What's inside</h4><div class="mgroup">${d.chapters.map(c => `<div class="mrow wg-row lockd"><span class="wg-n">${c.n}</span><span class="mtx"><b>${esc(c.title)}</b><small>Summary · ${c.q} questions</small></span><span class="mic c-nv">${icon('lock')}</span></div>`).join('')}</div>
+        <button class="btn-or wg-wide" type="button" data-wg-buy>Get the study guide · ${naira(d.price)}</button>`;
+      return;
+    }
+    if (WG.view === 'ch') {
+      const c = d.chapters.find(x => x.n === WG.n); if (!c) { WG.view = 'list'; return paintWings(); }
+      box.innerHTML = `<button class="wg-back" type="button" data-wg-list>‹ All chapters</button>
+        <div class="wg-chh"><small>Chapter ${c.n}</small><h2>${esc(c.title)}</h2></div>
+        <div class="card wg-txt">${c.summary.map(p => `<p>${esc(p)}</p>`).join('')}</div>
+        ${c.lessons.length ? `<h4 class="mhd">Key lessons</h4><div class="card wg-les"><ul>${c.lessons.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>` : ''}
+        <button class="btn-or wg-wide" type="button" data-wg-test="${c.n}">Take the Chapter ${c.n} test · ${c.questions.length} questions</button>
+        ${best[c.n] != null ? `<p class="note wg-c">Your best: ${best[c.n]} / ${c.questions.length}</p>` : ''}
+        <div class="wg-nav">${c.n > 1 ? `<button class="btn-line sm" type="button" data-wg-ch="${c.n - 1}">‹ Chapter ${c.n - 1}</button>` : '<span></span>'}${d.chapters.some(x => x.n === c.n + 1) ? `<button class="btn-line sm" type="button" data-wg-ch="${c.n + 1}">Chapter ${c.n + 1} ›</button>` : ''}</div>`;
+      return;
+    }
+    if (WG.view === 'test') {
+      const total = WG.qs.length, answered = Object.keys(WG.ans).length, right = WG.qs.filter((q, i) => WG.ans[i] === q.a).length;
+      const title = WG.n ? 'Chapter ' + WG.n + ' test' : 'Mixed test · all chapters';
+      box.innerHTML = `<button class="wg-back" type="button" data-wg-${WG.n ? 'ch="' + WG.n + '"' : 'list'}>‹ ${WG.n ? 'Back to the summary' : 'All chapters'}</button>
+        <div class="wg-chh"><small>${esc(title)}</small><h2>${WG.done ? 'Your score: ' + right + ' / ' + total : 'Answer all ' + total + ' questions'}</h2></div>
+        ${WG.done ? `<div class="wg-score ${right / total >= 0.7 ? 'good' : right / total >= 0.5 ? 'mid' : 'low'}"><b>${Math.round(right / total * 100)}%</b><span>${right / total >= 0.7 ? 'Well done. You know this chapter.' : right / total >= 0.5 ? 'Good try. Read the summary again and retake it.' : 'Read the summary again, then try once more.'}</span></div>` : ''}
+        <div class="wg-qs">${WG.qs.map((q, i) => {
+          const mine = WG.ans[i];
+          return `<div class="wg-q ${WG.done ? (mine === q.a ? 'ok' : 'bad') : ''}"><p class="wg-qt"><span>${i + 1}.</span> ${esc(q.q)}</p><div class="wg-os">${q.o.map((o, j) => {
+            const cls = WG.done ? (j === q.a ? 'right' : j === mine ? 'wrong' : '') : (j === mine ? 'sel' : '');
+            return `<button type="button" class="wg-o ${cls}" data-wg-a="${i}:${j}" ${WG.done ? 'disabled' : ''} aria-pressed="${j === mine}"><em>${'ABCDE'[j]}</em>${esc(o)}</button>`;
+          }).join('')}</div>${WG.done ? `<p class="wg-ex"><b>${mine === q.a ? 'Correct.' : mine == null ? 'Not answered. ' + 'The answer is ' + 'ABCDE'[q.a] + '.' : 'The answer is ' + 'ABCDE'[q.a] + '.'}</b> ${esc(q.e || '')}</p>` : ''}</div>`;
+        }).join('')}</div>
+        ${WG.done ? `<div class="wg-nav"><button class="btn-line" type="button" data-wg-retry>Try again</button>${WG.n && d.chapters.some(x => x.n === WG.n + 1) ? `<button class="btn-or" type="button" data-wg-ch="${WG.n + 1}">Next chapter ›</button>` : `<button class="btn-or" type="button" data-wg-list>All chapters</button>`}</div>`
+          : `<div class="wg-submit"><span>${answered} of ${total} answered</span><button class="btn-or" type="button" data-wg-submit>Submit and see my score</button></div>`}`;
+      return;
+    }
+    if (WG.view === 'chars') {
+      box.innerHTML = `<button class="wg-back" type="button" data-wg-list>‹ All chapters</button><div class="wg-chh"><small>Who is who</small><h2>Characters</h2></div>
+        <div class="mgroup">${d.book.characters.map(c => `<div class="mrow"><span class="mtx"><b>${esc(c[0])}</b><small>${esc(c[1])}</small></span></div>`).join('')}</div>`;
+      return;
+    }
+    box.innerHTML = wgHero(d) + `<div class="wg-tools"><button class="wg-tool" type="button" data-wg-mixed><span class="mic c-or">${icon('target')}</span><b>Mixed test</b><small>30 questions from all chapters</small></button><button class="wg-tool" type="button" data-wg-chars><span class="mic c-bl">${icon('user')}</span><b>Characters</b><small>Who is who in the novel</small></button></div>
+      <h4 class="mhd">Chapters</h4><div class="mgroup">${d.chapters.map(c => `<button class="mrow wg-row" type="button" data-wg-ch="${c.n}"><span class="wg-n">${c.n}</span><span class="mtx"><b>${esc(c.title)}</b><small>${best[c.n] != null ? 'Best score: ' + best[c.n] + ' / ' + c.questions.length : 'Summary · ' + c.questions.length + ' questions'}</small></span>${best[c.n] != null ? `<em class="wg-b ${best[c.n] / c.questions.length >= 0.7 ? 'good' : ''}">${Math.round(best[c.n] / c.questions.length * 100)}%</em>` : '<span class="chev">›</span>'}</button>`).join('')}</div>
+      <h4 class="mhd">About the book</h4><div class="card wg-txt">${d.book.about.map(p => `<p>${esc(p)}</p>`).join('')}</div>`;
+  }
+  function wgStart(n) {
+    const d = WG.d, mix = (a) => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+    WG.n = n; WG.ans = {}; WG.done = false; WG.view = 'test';
+    WG.qs = n ? mix(d.chapters.find(c => c.n === n).questions) : mix(d.chapters.flatMap(c => c.questions)).slice(0, 30);
+    paintWings(); window.scrollTo(0, 0);
+  }
+  $('wgBox') && $('wgBox').addEventListener('click', e => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.hasAttribute('data-wg-buy')) { S.joinItem = 'WINGS'; S.plan = 'WINGS'; store.set('lastPay', null); location.hash = '#join'; return; }
+    if (t.hasAttribute('data-wg-list')) { WG.view = 'list'; paintWings(); window.scrollTo(0, 0); return; }
+    if (t.hasAttribute('data-wg-chars')) { WG.view = 'chars'; paintWings(); window.scrollTo(0, 0); return; }
+    if (t.hasAttribute('data-wg-mixed')) { wgStart(0); return; }
+    if (t.dataset.wgCh) { WG.view = 'ch'; WG.n = Number(t.dataset.wgCh); paintWings(); window.scrollTo(0, 0); return; }
+    if (t.dataset.wgTest) { wgStart(Number(t.dataset.wgTest)); return; }
+    if (t.hasAttribute('data-wg-retry')) { wgStart(WG.n); return; }
+    if (t.dataset.wgA && !WG.done) { const [i, j] = t.dataset.wgA.split(':').map(Number); WG.ans[i] = j; const y = window.scrollY; paintWings(); window.scrollTo(0, y); return; }
+    if (t.hasAttribute('data-wg-submit')) {
+      const left = WG.qs.length - Object.keys(WG.ans).length;
+      const finish = () => {
+        WG.done = true; const right = WG.qs.filter((q, i) => WG.ans[i] === q.a).length;
+        if (WG.n) { const b = wgBest(); if (b[WG.n] == null || right > b[WG.n]) { b[WG.n] = right; store.set('wingsBest', b); } }
+        paintWings(); window.scrollTo(0, 0);
+      };
+      if (left > 0) confirmBox('Submit now?', `You have ${left} question${left > 1 ? 's' : ''} not answered. They will count as wrong.`, 'Submit', finish); else finish();
+    }
+  });
+  // Admin → Learn: upload the content file and see sales
+  async function drawWingsAdmin() {
+    const box = $('wingsAdmin'); if (!box) return;
+    let d; try { d = await api('adminWingsStatus', {}, 'staff'); } catch (err) { box.innerHTML = `<h3 class="h3">Wounds to Wings</h3><p class="err">${esc(errMsg(err))}</p>`; return; }
+    if (!$('wingsAdmin') || !d.ok) return;
+    box.innerHTML = `<h3 class="h3">Wounds to Wings</h3><p class="note">The 2027 UTME novel study guide, sold on its own (not part of App Access). ${d.chapters ? `<b>${d.chapters} chapters, ${d.questions} questions</b> are in the app.` : '<b>No content yet.</b> Upload the content file below.'}</p>
+      <p>${d.price ? `Price: <b>${naira(d.price)}</b>` : '<b>No price set yet</b>, so students can see it but cannot buy it.'} Change the price in Settings → "Wounds to Wings study guide". · Sold: <b>${d.sold}</b></p>
+      <label class="f" for="wgFile">Content file (wounds-to-wings.json)</label><input id="wgFile" type="file" accept=".json,application/json">
+      <button class="btn-nv sm" type="button" id="wgUp" style="margin-top:8px">Upload content</button><span class="note" id="wgUpSt"></span>`;
+    $('wgUp').onclick = async () => {
+      const f = $('wgFile').files[0], st = $('wgUpSt'); if (!f) { st.textContent = ' Pick the file first.'; return; }
+      st.textContent = ' Uploading…';
+      try { const txt = await f.text(); const r = await api('adminWingsUpload', { book: txt }, 'staff'); st.textContent = r.ok ? ' Done: ' + r.chapters + ' chapters are in the app.' : ' ' + r.msg; if (r.ok) { WG.d = null; loadPub(); setTimeout(drawWingsAdmin, 800); } } catch (err) { st.textContent = ' ' + errMsg(err); }
+    };
+  }
   // ---------- footer & start ----------
   $('foot').innerHTML = `<b>Perpetual Success Academy</b><br>${Object.values(C.contacts).map(c => `${esc(c.name)} (${esc(c.role)}): <a href="${wa(c.phone)}" target="_blank" rel="noopener">${esc(showPhone(c.phone))}</a>`).join('<br>')}<br><a href="${esc(C.youtube)}" target="_blank" rel="noopener">YouTube</a> · <a href="#terms">Terms &amp; Privacy</a> · <a href="#staff">Staff</a>`;
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });

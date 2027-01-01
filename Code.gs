@@ -9,7 +9,7 @@
  */
 
 const TZ = 'Africa/Lagos';
-const VERSION = '2.9';
+const VERSION = '3.0';
 
 const TABS = {
   Members: ['ID', 'Type', 'Name', 'Phone', 'PIN', 'Subjects', 'ClassExpiry', 'AppExpiry', 'Avatar', 'Badge', 'Active', 'Joined', 'Email', 'PassHash', 'Salt'],
@@ -324,7 +324,11 @@ const ITEMS = {
   CLASS_APP: { label: 'Premium Class + App', key: null, cls: true, app: true }
 };
 /** App Access costs the same for everyone (no Premium discount since Jan 2027). */
+function oneOff_(it) { return /^(BOOK|NOTE):/.test(String(it)) || String(it) === 'WINGS'; }
+/** The Purchases row key for a one-off item: NOTE:<id>, WINGS, or the book id. */
+function buyKey_(it) { it = String(it); return /^NOTE:/.test(it) || it === 'WINGS' ? it : it.slice(5); }
 function priceOf_(item, s) {
+  if (item === 'WINGS') return wingsOn_() ? Number(s.price_wings) || 0 : 0;
   if (item === 'APP_PREMIUM') return Number(s.price_app);
   if (item === 'CLASS_APP') return Number(s.price_class) + Number(s.price_app);
   const nm = String(item).match(/^NOTE:(.+)$/);
@@ -343,7 +347,7 @@ function classTotal_(months, s) {
 }
 /** App Access is paid once and lasts till UTME ends. Premium Class is 1, 2 or 3 months. */
 function itemTotal_(item, months, s) {
-  if (/^(BOOK|NOTE):/.test(item)) return priceOf_(item, s);
+  if (oneOff_(item)) return priceOf_(item, s);
   if (item === 'CLASS') return classTotal_(months, s);
   if (item === 'CLASS_APP') return classTotal_(months, s) + Number(s.price_app);
   if (item === 'APP' || item === 'APP_PREMIUM') return Number(s.price_app);
@@ -448,9 +452,9 @@ function applyPayment_(p, mt) {
   const ext = cur => addMonths_(active_(cur) ? asYmd_(cur) : today, months);
   const info = ITEMS[item];
 
-  if (/^(BOOK|NOTE):/.test(item)) {
+  if (oneOff_(item)) {
     if (!m) m = createMember_(mt, 'FREE', p);
-    append_('Purchases', { Time: new Date(), MemberID: String(m.ID), Phone: phone, BookID: /^NOTE:/.test(item) ? item : item.slice(5) });
+    append_('Purchases', { Time: new Date(), MemberID: String(m.ID), Phone: phone, BookID: buyKey_(item) });
     return 'DONE · ' + m.ID;
   }
   if (!info) throw new Error('unknown item');
@@ -536,8 +540,8 @@ const API = {
     const books = tab_('Books').rows.filter(r => String(r.Status || '').toUpperCase() !== 'HIDDEN').map(bookView_), bookCats = bookCats_(), bookCatImgs = bookCatImgs_();
     const topics = topicCounts_();
     return {
-      ok: true, settings: { utmeStart: s.utme_start, utmeEnd: s.utme_end, jambMock: s.jamb_mock, regStart: s.reg_start, regEnd: s.reg_end, prices: { APP: priceOf_('APP', s), APP_PREMIUM: priceOf_('APP_PREMIUM', s), CLASS: classTotal_(1, s), CLASS2: classTotal_(2, s), CLASS3: classTotal_(3, s), CLASS_APP: priceOf_('CLASS_APP', s), NOTE: Number(s.price_note || 2000) }, paystackKey: /^pk_(test|live)_\w+$/.test(String(s.paystack_pk || '')) ? String(s.paystack_pk) : '' },
-      videos: vids, news, messages: msgs, books, bookCats, bookCatImgs, topics, nextMock: mockPublic_(nextMock_()), qod: safeQod_(), banners: banners_(), timetable: timetable_(), today, now: Date.now()
+      ok: true, settings: { utmeStart: s.utme_start, utmeEnd: s.utme_end, jambMock: s.jamb_mock, regStart: s.reg_start, regEnd: s.reg_end, prices: { APP: priceOf_('APP', s), APP_PREMIUM: priceOf_('APP_PREMIUM', s), CLASS: classTotal_(1, s), CLASS2: classTotal_(2, s), CLASS3: classTotal_(3, s), CLASS_APP: priceOf_('CLASS_APP', s), NOTE: Number(s.price_note || 2000), WINGS: priceOf_('WINGS', s) }, paystackKey: /^pk_(test|live)_\w+$/.test(String(s.paystack_pk || '')) ? String(s.paystack_pk) : '' },
+      videos: vids, news, messages: msgs, books, bookCats, bookCatImgs, topics, nextMock: mockPublic_(nextMock_()), qod: safeQod_(), banners: banners_(), timetable: timetable_(), wings: wingsPub_(), today, now: Date.now()
     };
   },
 
@@ -737,11 +741,11 @@ const API = {
   pay(b) {
     const s = settings_();
     const item = String(b.item || '');
-    if (!ITEMS[item] && !/^(BOOK|NOTE):/.test(item)) return { ok: false, msg: 'Pick a plan.' };
+    if (!ITEMS[item] && !oneOff_(item)) return { ok: false, msg: 'Pick a plan.' };
     const name = clean_(b.name, 80).trim(), phone = phoneKey_(b.phone);
     if (name.length < 3) return { ok: false, msg: 'Type your full name.' };
     if (phone.length !== 10) return { ok: false, msg: 'Type a correct phone number, e.g. 0803 123 4567.' };
-    const months = /^(BOOK|NOTE):/.test(item) ? 1 : Math.min(6, Math.max(1, Number(b.months) || 1));
+    const months = oneOff_(item) ? 1 : Math.min(6, Math.max(1, Number(b.months) || 1));
     let subjects = '';
     if (ITEMS[item] && ITEMS[item].cls) {
       const subs = String(b.subjects || '').split(',').map(x => x.trim()).filter(x => SUBJECTS.indexOf(x) >= 0);
@@ -752,7 +756,7 @@ const API = {
     const amount = itemTotal_(item, months, s);
     if (!amount) return { ok: false, msg: 'That item is not on sale yet.' };
     append_('Payments', { Time: new Date(), Name: name, Phone: phone, Item: item, Months: months, Amount: amount, Subjects: subjects, Approved: false, Status: '', Claim: hash_(b.claim), Method: 'BANK' });
-    return { ok: true, amount, label: ITEMS[item] ? ITEMS[item].label : /^NOTE:/.test(item) ? 'Topic note' : 'Book' };
+    return { ok: true, amount, label: ITEMS[item] ? ITEMS[item].label : item === 'WINGS' ? 'Wounds to Wings' : /^NOTE:/.test(item) ? 'Topic note' : 'Book' };
   },
 
   checkPay(b) {
@@ -852,7 +856,7 @@ const MEMBER_API = {
     const pk = String(s.paystack_pk || '');
     if (!/^pk_(test|live)_\w+$/.test(pk) || !paystackSecret_()) return { ok: false, msg: 'Card payment is not switched on yet. Please pay by bank transfer.' };
     const item = String(b.item || '');
-    if (['APP', 'CLASS'].indexOf(item) < 0 && !/^(BOOK|NOTE):/.test(item)) return { ok: false, msg: 'Pick what you are paying for.' };
+    if (['APP', 'CLASS'].indexOf(item) < 0 && !oneOff_(item)) return { ok: false, msg: 'Pick what you are paying for.' };
     const months = item === 'CLASS' ? Math.min(3, Math.max(1, Number(b.months) || 1)) : 1;
     let subjects = '';
     if (item === 'CLASS') {
@@ -2067,8 +2071,8 @@ const STAFF_API = {
         const info = ITEMS[item], back = v => { const y = asYmd_(v); if (!y) return ''; const z = addMonths_(y, -months); return z >= today ? (z === today ? yest : z) : z; };
         if (info && info.cls) setCell_(mt, m, 'ClassExpiry', back(m.ClassExpiry));
         if (info && info.app) setCell_(mt, m, 'AppExpiry', back(m.AppExpiry));
-        if (/^(BOOK|NOTE):/.test(item)) {
-          const key = /^NOTE:/.test(item) ? item : item.slice(5), pu = tab_('Purchases');
+        if (oneOff_(item)) {
+          const key = buyKey_(item), pu = tab_('Purchases');
           const row = pu.rows.filter(x => String(x.BookID) === key && (String(x.MemberID) === String(m.ID) || phoneKey_(x.Phone) === phoneKey_(r.Phone))).pop();
           if (row) pu.sh.deleteRow(row._r);
         }
@@ -2376,7 +2380,7 @@ const STAFF_API = {
   },
 
   adminSetting(b) {
-    const allowed = ['utme_start', 'utme_end', 'jamb_mock', 'price_app', 'price_class', 'price_class_2', 'price_class_3', 'price_note', 'reg_year', 'reg_start', 'reg_end', 'paystack_pk'];
+    const allowed = ['utme_start', 'utme_end', 'jamb_mock', 'price_app', 'price_class', 'price_class_2', 'price_class_3', 'price_note', 'price_wings', 'reg_year', 'reg_start', 'reg_end', 'paystack_pk'];
     const k = String(b.key);
     if (allowed.indexOf(k) < 0) return { ok: false, msg: 'Unknown setting.' };
     if (k === 'reg_year' && !/^20[2-9]\d$/.test(String(b.value).trim())) return { ok: false, msg: 'Type a 4-digit year, e.g. 2028.' };
@@ -2662,7 +2666,7 @@ function bookPdf_(bk, fileId, sample, part) {
 }
 
 /** Admin "student view": everything unlocked, and nothing the admin does is saved as a student record. */
-const PREVIEW_READ_ = ['me', 'notesList', 'note', 'rapid', 'book', 'topics', 'questions', 'fullMock', 'weekBoard', 'result', 'mockResult', 'boards', 'challenge', 'challengeSubmit', 'videoComments'];
+const PREVIEW_READ_ = ['wings', 'me', 'notesList', 'note', 'rapid', 'book', 'topics', 'questions', 'fullMock', 'weekBoard', 'result', 'mockResult', 'boards', 'challenge', 'challengeSubmit', 'videoComments'];
 function previewApi_(a, b, staff) {
   if (staff.role !== 'OWNER' && staff.perms.indexOf('preview') < 0) return { ok: false, msg: 'Your staff role does not include student view.' };
   if (a === 'practiceLog' || a === 'report' || a === 'avatar') return { ok: true, preview: true };
@@ -2854,7 +2858,7 @@ function revenue_() {
   const lastM = addMonths_(mStart, -1), months = [];
   for (let i = 5; i >= 0; i--) months.push(addMonths_(mStart, -i).slice(0, 7));
   const out = { week: 0, month: 0, lastMonth: 0, all: 0, weekN: 0, monthN: 0, byItem: {}, months: months.map(m => ({ m, total: 0 })), pending: 0, pendingSum: 0 };
-  const kind = it => /^BOOK:/.test(it) ? 'Books' : /^NOTE:/.test(it) ? 'Notes' : ({ APP: 'App Access', APP_PREMIUM: 'App Access', CLASS: 'Premium Class', CLASS_APP: 'Premium + App' }[it] || 'Other');
+  const kind = it => it === 'WINGS' ? 'Wounds to Wings' : /^BOOK:/.test(it) ? 'Books' : /^NOTE:/.test(it) ? 'Notes' : ({ APP: 'App Access', APP_PREMIUM: 'App Access', CLASS: 'Premium Class', CLASS_APP: 'Premium + App' }[it] || 'Other');
   tab_('Payments').rows.forEach(r => {
     const amt = Number(r.Amount) || 0, st = String(r.Status || ''), dt = asDate_(r.Time);
     if (!st && r.Approved !== true) { if (String(r.Method) !== 'PAYSTACK') { out.pending++; out.pendingSum += amt; } return; }
@@ -3116,3 +3120,69 @@ Object.assign(STAFF_API, {
 });
 Object.assign(ACTION_PERM_, { adminPushStatus: 'posts', adminPushSend: 'posts', adminPushTest: 'posts', adminDriveSpace: 'posts' });
 OWNER_ONLY_.push('adminPushSettings');
+
+/* ============================== WOUNDS TO WINGS (Update 4.1) ============================== */
+// The 2027 UTME novel study guide: a separate paid item ('WINGS'). The owner sets its price (Settings: price_wings).
+// Content (chapter summaries + MCQs) lives in the Wings tab, uploaded once from Admin → Learn, so it is never public.
+TABS.Wings = ['N', 'Title', 'Data'];
+DEFAULT_SETTINGS.push(['price_wings', '']);
+function wingsRows_() {
+  const c = CacheService.getScriptCache(), hit = c.get('wings_rows');
+  if (hit) { try { return JSON.parse(hit); } catch (e) { } }
+  ensureTab_('Wings');
+  const rows = tab_('Wings').rows.map(r => { let d = {}; try { d = JSON.parse(String(r.Data || '{}')); } catch (e) { } return { n: Number(r.N), title: String(r.Title), d }; }).filter(r => r.n >= 0).sort((a, b) => a.n - b.n);
+  try { const j = JSON.stringify(rows); if (j.length < 95000) c.put('wings_rows', j, 21600); } catch (e) { }
+  return rows;
+}
+function wingsOn_() { try { return wingsRows_().some(r => r.n > 0); } catch (e) { return false; } }
+function wingsPub_() {
+  try {
+    const rows = wingsRows_(), ch = rows.filter(r => r.n > 0);
+    if (!ch.length) return null;
+    return { chapters: ch.map(r => ({ n: r.n, title: r.title, q: (r.d.questions || []).length })), price: Number(settings_().price_wings) || 0 };
+  } catch (e) { return null; }
+}
+function wingsOwned_(m) {
+  if (m._admin) return true;
+  return tab_('Purchases').rows.some(r => String(r.BookID) === 'WINGS' && (String(r.MemberID) === String(m.ID) || phoneKey_(r.Phone) === phoneKey_(m.Phone)));
+}
+Object.assign(MEMBER_API, {
+  wings(b, m) {
+    const rows = wingsRows_(), info = (rows.find(r => r.n === 0) || { d: {} }).d, ch = rows.filter(r => r.n > 0);
+    if (!ch.length) return { ok: false, msg: 'Wounds to Wings is coming soon.' };
+    const owned = wingsOwned_(m), price = Number(settings_().price_wings) || 0;
+    const chapters = ch.map((r, i) => owned
+      ? { n: r.n, title: r.title, summary: r.d.summary || [], lessons: r.d.lessons || [], questions: r.d.questions || [] }
+      : { n: r.n, title: r.title, q: (r.d.questions || []).length, preview: i === 0 ? (r.d.summary || []).slice(0, 1) : [] });
+    return { ok: true, owned, price, book: { title: info.title || 'Wounds to Wings', subtitle: info.subtitle || '', author: info.author || '', about: info.about || [], characters: owned ? (info.characters || []) : [] }, chapters };
+  }
+});
+Object.assign(STAFF_API, {
+  adminWingsStatus() {
+    const rows = wingsRows_(), ch = rows.filter(r => r.n > 0);
+    const sold = tab_('Purchases').rows.filter(r => String(r.BookID) === 'WINGS').length;
+    return { ok: true, chapters: ch.length, questions: ch.reduce((a, r) => a + (r.d.questions || []).length, 0), price: Number(settings_().price_wings) || 0, sold };
+  },
+  adminWingsUpload(b) {
+    let book = b.book;
+    if (typeof book === 'string') { try { book = JSON.parse(book); } catch (e) { return { ok: false, msg: 'That file is not a Wounds to Wings content file.' }; } }
+    if (!book || !Array.isArray(book.chapters) || !book.chapters.length) return { ok: false, msg: 'That file is not a Wounds to Wings content file.' };
+    const out = [[0, 'About', JSON.stringify({ title: clean_(book.title, 80), subtitle: clean_(book.subtitle, 120), author: clean_(book.author, 80), about: (book.about || []).slice(0, 6).map(x => clean_(x, 1500)), characters: (book.characters || []).slice(0, 40).map(x => [clean_(x[0], 60), clean_(x[1], 160)]) })]];
+    for (const c of book.chapters) {
+      const n = Math.floor(Number(c.n));
+      if (!(n >= 1 && n <= 40) || !String(c.title || '').trim()) return { ok: false, msg: 'A chapter is missing its number or title.' };
+      const qs = (c.questions || []).map(q => ({ q: clean_(q.q, 400), o: (q.o || []).slice(0, 5).map(x => clean_(x, 200)), a: Math.floor(Number(q.a)), e: clean_(q.e, 500) }));
+      if (qs.some(q => !q.q || q.o.length < 2 || !(q.a >= 0 && q.a < q.o.length))) return { ok: false, msg: 'Chapter ' + n + ' has a question with a wrong answer key.' };
+      const data = JSON.stringify({ summary: (c.summary || []).slice(0, 12).map(x => clean_(x, 3000)), lessons: (c.lessons || []).slice(0, 12).map(x => clean_(x, 300)), questions: qs });
+      if (data.length > 45000) return { ok: false, msg: 'Chapter ' + n + ' is too long for one cell.' };
+      out.push([n, clean_(c.title, 120), data]);
+    }
+    ensureTab_('Wings');
+    const t = tab_('Wings');
+    if (t.sh.getLastRow() > 1) t.sh.getRange(2, 1, t.sh.getLastRow() - 1, 3).clearContent();
+    t.sh.getRange(2, 1, out.length, 3).setValues(out);
+    try { CacheService.getScriptCache().remove('wings_rows'); } catch (e) { }
+    return { ok: true, chapters: out.length - 1 };
+  }
+});
+Object.assign(ACTION_PERM_, { adminWingsStatus: 'learn', adminWingsUpload: 'learn' });
